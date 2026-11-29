@@ -134,11 +134,11 @@ describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
       totalUs += 3_000_000
     })
     await handler(
-      fakeReq({ query: { job: 'ana@exemplo.com', user_id: 'b0c9746c' }, body: { email: 'ana@exemplo.com' } }),
+      fakeReq({ query: { job: 'ana@exemplo.com', user_id: 'u-sintetico-01' }, body: { email: 'ana@exemplo.com' } }),
       fakeRes()
     )
     const serialized = JSON.stringify(mockCapture.mock.calls)
-    expect(serialized).not.toMatch(/segredo-jwt|Bearer|9\.9\.9\.9|ana@exemplo|b0c9746c/)
+    expect(serialized).not.toMatch(/segredo-jwt|Bearer|9\.9\.9\.9|ana@exemplo|u-sintetico-01/)
     const ctx = mockCapture.mock.calls[0][1] as { job?: string; userId?: string }
     expect(ctx.job).toBeUndefined()
     expect(ctx.userId).toBeUndefined()
