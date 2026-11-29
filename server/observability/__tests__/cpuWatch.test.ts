@@ -31,6 +31,10 @@ function fakeReq(over: Record<string, unknown> = {}) {
 const ORIGINAL_THRESHOLD = process.env.CPU_WARN_MS
 
 beforeEach(() => {
+  mockCapture.mockReset()
+  mockFlush.mockReset()
+  mockFlush.mockImplementation(async () => {})
+  mockInit.mockReset()
   totalUs = 0
   vi.spyOn(process, 'cpuUsage').mockImplementation(cpuUsageFake as typeof process.cpuUsage)
   _resetCpuWatchForTests({ cold: false })
@@ -91,6 +95,12 @@ describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
     })
     await handler(fakeReq(), fakeRes())
     expect(mockCapture).not.toHaveBeenCalled()
+
+    const expensive = withCpuWatch('notify', async () => {
+      totalUs += 1_100_000
+    })
+    await expensive(fakeReq(), fakeRes())
+    expect(mockCapture).toHaveBeenCalledTimes(1)
   })
 
   it('1ª invocação da instância mede a CPU do processo inteiro (cold) — só na 1ª', async () => {
@@ -116,17 +126,25 @@ describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
       await gate
       totalUs += 1_200_000
     })
-    const fast = withCpuWatch('notify', async () => {})
+    const fast = withCpuWatch('notify', async () => {
+      totalUs += 1_100_000
+    })
 
     const p1 = slow(fakeReq(), fakeRes())
     await fast(fakeReq(), fakeRes())
     release()
     await p1
 
-    const ctx = mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }
-    expect(ctx.extras).toMatchObject({ route: 'report', inflight_start: 1 })
-    // `fast` começou com `slow` em voo e já terminou quando `slow` termina.
-    expect(ctx.extras.inflight_end).toBe(1)
+    const byRoute = Object.fromEntries(
+      mockCapture.mock.calls.map((c) => {
+        const extras = (c[1] as { extras: Record<string, unknown> }).extras
+        return [extras.route, extras]
+      })
+    )
+    // `fast` começou e terminou com `slow` em voo.
+    expect(byRoute.notify).toMatchObject({ inflight_start: 2, inflight_end: 2 })
+    // `slow` começou sozinha e terminou depois de `fast` sair da contagem.
+    expect(byRoute.report).toMatchObject({ inflight_start: 1, inflight_end: 1 })
   })
 
   it('🔴 INV-2: o aviso não carrega token, user_id, e-mail nem IP', async () => {
@@ -169,6 +187,29 @@ describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
     })
     await handler({}, {})
     expect((mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }).extras).toMatchObject({ has_auth: false, statusCode: null })
+  })
+
+  it('vizinha que começa durante o flush do aviso não conta a invocação que já respondeu', async () => {
+    let releaseFlush!: () => void
+    mockFlush.mockImplementation(
+      () =>
+        new Promise<void>((r) => {
+          releaseFlush = r
+        })
+    )
+    const expensive = withCpuWatch('report', async () => {
+      totalUs += 2_000_000
+    })
+    const p1 = expensive(fakeReq(), fakeRes())
+    await vi.waitFor(() => expect(mockFlush).toHaveBeenCalledTimes(1))
+    mockFlush.mockImplementation(async () => {})
+    const neighbor = withCpuWatch('notify', async () => {
+      totalUs += 2_000_000
+    })
+    await neighbor(fakeReq(), fakeRes())
+    releaseFlush()
+    await p1
+    expect((mockCapture.mock.calls[1][1] as { extras: Record<string, unknown> }).extras.inflight_start).toBe(1)
   })
 })
 
@@ -217,7 +258,9 @@ describe('withCpuWatch — transparência (PO-132-5, INV-1)', () => {
       totalUs += 2_000_000
       throw boom
     })
-    await expect(failing(fakeReq(), fakeRes(500))).rejects.toBe(boom)
+    await expect(failing(fakeReq(), fakeRes(200))).rejects.toBe(boom)
     expect(mockCapture).toHaveBeenCalledTimes(1)
+    // `res.statusCode` ainda é o default 200 — não pode virar "sucesso" no aviso.
+    expect((mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }).extras.statusCode).toBeNull()
   })
 })

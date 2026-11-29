@@ -63,6 +63,9 @@ interface Measurement {
   cpu: CpuUsage
   startedAt: number
   inflightStart: number
+  inflightEnd: number
+  /** Handler lançou: o `statusCode` de `res` ainda é o default (200) e não diz nada. */
+  threw: boolean
   cold: boolean
 }
 
@@ -70,7 +73,7 @@ async function reportIfExpensive(m: Measurement): Promise<void> {
   try {
     const cpuMs = Math.round((m.cpu.user + m.cpu.system) / 1000)
     if (cpuMs <= thresholdMs()) return
-    const statusCode = typeof m.res?.statusCode === 'number' ? m.res.statusCode : null
+    const statusCode = !m.threw && typeof m.res?.statusCode === 'number' ? m.res.statusCode : null
     initSentry()
     captureServerEvent('[cpu] invocação cara', {
       level: 'warning',
@@ -82,7 +85,7 @@ async function reportIfExpensive(m: Measurement): Promise<void> {
         statusCode,
         has_auth: typeof m.req?.headers?.authorization === 'string',
         inflight_start: m.inflightStart,
-        inflight_end: inflight,
+        inflight_end: m.inflightEnd,
         cold: m.cold,
       },
     })
@@ -104,33 +107,33 @@ export function withCpuWatch<Req, Res, R>(route: string, handler: (req: Req, res
     const baseline = cold ? undefined : safeCpuUsage()
     const measurable = cold || baseline !== null
 
-    const finish = async () => {
+    const finish = async (threw: boolean) => {
       const cpu = measurable ? safeCpuUsage(baseline ?? undefined) : null
-      try {
-        if (cpu) {
-          await reportIfExpensive({
-            route,
-            req: req as ReqLike | undefined,
-            res: res as ResLike | undefined,
-            cpu,
-            startedAt,
-            inflightStart,
-            cold,
-          })
-        }
-      } finally {
-        inflight -= 1
-      }
+      // Sai da contagem ANTES do envio: o flush é I/O e não pode inflar o `inflight` das vizinhas.
+      const inflightEnd = inflight
+      inflight -= 1
+      if (!cpu) return
+      await reportIfExpensive({
+        route,
+        req: req as ReqLike | undefined,
+        res: res as ResLike | undefined,
+        cpu,
+        startedAt,
+        inflightStart,
+        inflightEnd,
+        threw,
+        cold,
+      })
     }
 
     let result: R
     try {
       result = await handler(req, res)
     } catch (error) {
-      await finish()
+      await finish(true)
       throw error
     }
-    await finish()
+    await finish(false)
     return result
   }
 }
