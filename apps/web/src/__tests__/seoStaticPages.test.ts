@@ -273,3 +273,36 @@ describe('paridade de rodapé Landing SPA × estático (FR-015)', () => {
   })
 })
 
+
+describe('indexação: uma URL por página', () => {
+  const ROOT = path.resolve(__dirname, '../../../..')
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
+
+  it.each([
+    ['apps/web/index.html', `${BASE}/`],
+    ['apps/web/public/politica-de-privacidade.html', `${BASE}/politica-de-privacidade`],
+    ['apps/web/public/termos-de-uso.html', `${BASE}/termos-de-uso`],
+    ['apps/web/public/baixar.html', `${BASE}/baixar`],
+    ['apps/web/public/er.html', `${BASE}/er`],
+  ])('%s declara canonical limpo', (file, url) => {
+    const matches = read(file).match(/<link rel="canonical" href="([^"]+)"/g) ?? []
+    expect(matches).toHaveLength(1)
+    expect(matches[0]).toContain(`href="${url}"`)
+  })
+
+  it.each([
+    'apps/web/public/llms.txt',
+    'apps/mobile/src/shared/constants.ts',
+    'packages/core/src/utils/pruneEmail.ts',
+  ])('%s não aponta política/termos na forma .html', (file) => {
+    expect(read(file)).not.toMatch(/(politica-de-privacidade|termos-de-uso)\.html/)
+  })
+
+  it('vercel.json sem barra final e .md servido como markdown; .vercelignore não descarta .md', () => {
+    const cfg = JSON.parse(read('vercel.json'))
+    expect(cfg.trailingSlash).toBe(false)
+    const md = cfg.headers.find((h: { source: string }) => h.source === '/(.*\\.md)')
+    expect(md?.headers).toContainEqual({ key: 'Content-Type', value: 'text/markdown; charset=utf-8' })
+    expect(read('.vercelignore').split('\n').map((l) => l.trim())).not.toContain('*.md')
+  })
+})

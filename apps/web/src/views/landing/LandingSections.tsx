@@ -54,7 +54,7 @@ export function LandingSolucoes() {
         <div className="lp-card-grid lp-card-grid--three">
           <div className="lp-card">
             <div className="lp-card__icon"><ZapIcon className="lp-text-green" size={24} /></div>
-            <div className="lp-card__eyebrow">Sempre Grátis</div>
+            <div className="lp-card__eyebrow">Sem assinatura</div>
             <h3>100% Gratuito</h3>
             <p>Lembretes e medicamentos ilimitados. Sem paywall para cuidar da sua saúde, sem trials ou cobranças escondidas.</p>
           </div>

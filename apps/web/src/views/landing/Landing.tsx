@@ -101,7 +101,7 @@ function LandingVariantNew({ isAuthenticated, onOpenAuth, onContinue }) {
             <div className="lp-shell">
               <div className="lp-final-cta">
                 <h2>Comece a cuidar da sua saúde hoje.</h2>
-                <p>Gratuito para sempre. Sem pegadinhas. Sem anúncios.</p>
+                <p>100% gratuito. Sem pegadinhas. Sem anúncios.</p>
                 <div className="lp-final-cta__actions">
                   {!isAuthenticated ? (
                     <>
