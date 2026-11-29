@@ -17,6 +17,7 @@ Os injetáveis anticoncepcionais mais usados no Brasil não seguem a mesma regra
 ## Como fazer isso no dosiq
 - **Cadência de Dias Corridos:** Configuração em "A cada 30 dias" ou "A cada X dias" (como 28 dias);
 - **Prévia de 3 Datas:** Visualização prévia das próximas datas e dias da semana para antecipar compras ou idas à UBS;
+- **Na tela Hoje:** A última aplicação (há quantos dias e o local registrado) e a data da próxima, com o dia da semana, ao abrir o app;
 - **Alertas Críticos:** Avisos sonoros no iPhone e Android que tocam no Silencioso e Foco;
 - **Relatório Clínico em PDF:** Comprovação da adesão para consultas ginecológicas ou com especialistas.
 

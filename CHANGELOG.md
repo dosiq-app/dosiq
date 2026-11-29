@@ -7,6 +7,16 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Landings web alinhadas à v0.35 e uma URL por página no Google (spec 130, Fatia A)
+
+- **Web** (`Changed`/`Fixed`, **minor** web 4.42.0 → **4.43.0**; site público, sem mudança no app web logado; `Store Note Readiness: N/A`):
+  - **Home:** o selo do topo passa a dizer "100% Gratuito • Feito no Brasil • Sem assinatura", e o bloco final, "100% gratuito. Sem pegadinhas. Sem anúncios.". O card de preço troca o rótulo "Sempre Grátis" por "Sem assinatura". O escopo "Caneta" do topo passa a citar a dose conferida com as doses da caneta na lista da ANVISA. O hero não muda.
+  - **`/glp-1`:** o print do topo passa a ser a tela Hoje da v0.35 com a Semana do tratamento (última aplicação e local, próxima dose, peso dos últimos 30 dias e etapa da titulação), com texto alternativo que descreve isso. O print antigo de titulação sai do site. O card "Consulta Médica" vira "Cadastro conferido": o app confere a dose com as doses da caneta na lista oficial e, se algo não bate, mostra a correção, que só é salva com a confirmação do paciente. O `glp-1.md` acompanha.
+  - **`/injecao-mensal`:** card novo "Na tela Hoje", com a última aplicação (há quantos dias e o local registrado) e a data da próxima. A prévia das próximas 3 datas continua. O `.md` acompanha.
+  - **`llms.txt`:** o resumo cita a conferência do remédio e da dose com a lista oficial, com a correção salva só com confirmação do usuário.
+  - **Indexação:** home, política de privacidade, termos de uso, `/baixar` e `/er` ganham `rel="canonical"` com a URL limpa. Qualquer caminho desconhecido, que abre a home, passa a declarar a raiz como canônica. O endereço com barra final (`/glp-1/`) redireciona (308) para o sem barra (`trailingSlash: false`). Os guias em Markdown (`/glp-1.md`, `/guia/*.md`), citados no `llms.txt` e nos `alternate` das páginas, deixam de dar 404: o `.vercelignore` não descarta mais `*.md`, e eles saem como `text/markdown`. Os links próprios para política e termos passam à forma sem `.html` (`llms.txt`, `TERMS_OF_USE` do mobile e o e-mail de prune do core). Links antigos seguem caindo no redirecionamento 308. O `sitemap.xml` atualiza o `lastmod` da home, da `/glp-1` e da `/injecao-mensal`.
+- **Mobile / Core** (`Fixed`, **sem bump**: só a URL dos termos sem `.html`, já coberta pelo 308; canal: **próximo build de loja**, R-314, sem OTA dedicado).
+
 ### Painel de crescimento sem as contas na fila de exclusão (spec 131)
 
 - **Backend** (`Changed`, banco; admin; sem bump de versão — só migração, nada na Vercel nem no app; `Store Note Readiness: N/A`): o painel de Crescimento & Wedge deixa de contar e de listar as contas com exclusão agendada na fila da spec 107 (pendente, adiada ou aprovada e ainda não executada), na base total e no recorte pós-v0.34. Elas saem dos totais, do funil de cadastros, das distribuições, das taxas e da tabela de contas. Quem regulariza o consentimento e tem a linha anulada volta ao painel na carga seguinte, sem ação manual. O contador de contas internas excluídas não muda, e o painel não ganha contador da fila (ela já aparece no admin do prune). Migração `20261128_131_growth_exclude_prune_queue` (`get_admin_growth_analytics`, mesma assinatura e mesmo payload).

@@ -30,7 +30,7 @@ export default function LandingHero({
           <div className="lp-hero__copy">
             <div className="lp-pill lp-pill--emerald">
               <ZapIcon size={16} />
-              <span>Gratuito para sempre • Sem paywall em saúde</span>
+              <span>100% Gratuito • Feito no Brasil • Sem assinatura</span>
             </div>
 
             <h1>
@@ -106,7 +106,7 @@ export default function LandingHero({
               <div className="lp-scope">
                 <span className="lp-scope__tag">Caneta</span>
                 <p>
-                  <b>Injetável semanal com titulação.</b> Escada de doses, mapa corporal frente e costas de rodízio, peso por etapa e relatório em PDF para a consulta.{' '}
+                  <b>Injetável semanal com titulação.</b> Escada de doses, dose conferida com as doses da caneta na lista da ANVISA, mapa corporal frente e costas de rodízio, peso por etapa e relatório em PDF para a consulta.{' '}
                   <a href="/glp-1">Ver como funciona →</a>
                 </p>
               </div>

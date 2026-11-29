@@ -59,7 +59,8 @@ Doses semanais são mais fáceis de esquecer que as diárias justamente porque n
 - **Titulação e Peso:** Cada degrau com dose, data de início, semanas restantes e gráfico de evolução de peso por etapa. Ao trocar de caneta ou princípio ativo, o histórico permanece contínuo no mesmo tratamento.
 - **Dia da aplicação:** Notificação no dia e horário escolhidos com repetição persistente. No iPhone, suporte a Alerta Crítico (toca no modo Silencioso ou Foco).
 - **Rodízio Frente e Costas:** Mapa corporal interativo para marcar onde aplicou (abdômen, coxa, parte posterior do braço ou flanco/glúteo) com histórico visual das regiões recentes.
-- **Relatório Clínico:** Cadastro rápido por código de barras (ANVISA), registro de peso na confirmação da dose e exportação de relatório completo em PDF para levar à consulta.
+- **Cadastro conferido:** Cadastro rápido por código de barras (ANVISA). O app confere a dose com as doses da caneta na lista oficial e, se algo não bate, mostra a correção, que só é salva quando você confirma.
+- **Relatório Clínico:** Registro de peso na confirmação da dose e exportação de relatório completo em PDF para levar à consulta.
 
 ---
 

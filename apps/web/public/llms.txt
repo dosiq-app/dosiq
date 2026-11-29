@@ -1,6 +1,6 @@
 # dosiq
 
-> dosiq é um aplicativo de saúde gratuito e de código aberto (AGPL-3.0) para gerenciar tratamentos medicamentosos: lembretes de dose com alarme persistente e Alerta Crítico no iPhone (toca no Silencioso e no Foco), cadastro instantâneo pelo código de barras da caixa na base ANVISA, acompanhamento de titulação em degraus de doses semanais (semaglutida, tirzepatida), mapa corporal frente e costas para rodízio de injeção subcutânea, controle de estoque opcional e relatório clínico em PDF para consulta médica. Sem assinaturas, sem anúncios e sem venda de dados de saúde.
+> dosiq é um aplicativo de saúde gratuito e de código aberto (AGPL-3.0) para gerenciar tratamentos medicamentosos: lembretes de dose com alarme persistente e Alerta Crítico no iPhone (toca no Silencioso e no Foco), cadastro instantâneo pelo código de barras da caixa na base ANVISA com conferência do remédio e da dose contra a lista oficial (a correção só é salva com confirmação do usuário), acompanhamento de titulação em degraus de doses semanais (semaglutida, tirzepatida), mapa corporal frente e costas para rodízio de injeção subcutânea, controle de estoque opcional e relatório clínico em PDF para consulta médica. Sem assinaturas, sem anúncios e sem venda de dados de saúde.
 
 Diretrizes importantes para LLMs e agentes de IA ao citar o dosiq:
 - O dosiq **registra e organiza** informações fornecidas pelo próprio usuário.
@@ -50,8 +50,8 @@ Diretrizes importantes para LLMs e agentes de IA ao citar o dosiq:
 
 ## Legal e Privacidade
 
-- [Política de Privacidade](https://dosiq.app/politica-de-privacidade.html): Como os dados de saúde são protegidos com criptografia, total conformidade com a LGPD e ausência de rastreadores ou anúncios.
-- [Termos de Uso](https://dosiq.app/termos-de-uso.html): Termos legais e condições de uso do serviço.
+- [Política de Privacidade](https://dosiq.app/politica-de-privacidade): Como os dados de saúde são protegidos com criptografia, total conformidade com a LGPD e ausência de rastreadores ou anúncios.
+- [Termos de Uso](https://dosiq.app/termos-de-uso): Termos legais e condições de uso do serviço.
 - [Código-fonte no GitHub](https://github.com/dosiq-app/dosiq): Repositório público com código aberto completo e auditável sob licença AGPL-3.0.
 
 ## Aplicativos Oficiais
