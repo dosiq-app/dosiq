@@ -7,6 +7,10 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Painel de crescimento sem as contas na fila de exclusão (spec 131)
+
+- **Backend** (`Changed`, banco; admin; sem bump de versão — só migração, nada na Vercel nem no app; `Store Note Readiness: N/A`): o painel de Crescimento & Wedge deixa de contar e de listar as contas com exclusão agendada na fila da spec 107 (pendente, adiada ou aprovada e ainda não executada), na base total e no recorte pós-v0.34. Elas saem dos totais, do funil de cadastros, das distribuições, das taxas e da tabela de contas. Quem regulariza o consentimento e tem a linha anulada volta ao painel na carga seguinte, sem ação manual. O contador de contas internas excluídas não muda, e o painel não ganha contador da fila (ela já aparece no admin do prune). Migração `20261128_131_growth_exclude_prune_queue` (`get_admin_growth_analytics`, mesma assinatura e mesmo payload).
+
 ## [Mobile 0.35.0 · Web 4.42.0] — 2026-11-27 — corte do trem v0.35 (loja)
 
 > Cobre 0.34.5 → 0.35.0 (builds internos 0.34.5–0.34.43). Notas de loja: `docs/standards/RELEASES.md` §v0.35.0.

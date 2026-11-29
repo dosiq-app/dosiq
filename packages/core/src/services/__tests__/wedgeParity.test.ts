@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WEDGE_CLASS_PREFIXES, classifyWedge, inferMeasure } from '../trackedMeasure'
 
-const MIGRATION = resolve(__dirname, '../../../../../docs/migrations/20261115_119_growth_probable_wedge.sql')
+const MIGRATION = resolve(__dirname, '../../../../../docs/migrations/20261128_131_growth_exclude_prune_queue.sql')
 
 /** Extrai a lista marcada `-- WEDGE_CLASS_PREFIXES` do SQL (linha seguinte ao marcador). */
 function sqlWedgePrefixes(): string[] {
