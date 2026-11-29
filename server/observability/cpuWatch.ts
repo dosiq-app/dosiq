@@ -11,6 +11,8 @@
  *   quantas outras estavam em voo. Com `inflight` > 1, a conta pode ser de uma vizinha.
  * - `cold: true` = 1ª invocação da instância: `cpu_ms` cobre o processo inteiro desde que subiu
  *   (bootstrap + imports pesados, que rodam antes do handler).
+ * - `cpuUsage()` NÃO conta processos filhos. Rota que delega trabalho a um filho (o Chromium do
+ *   relatório) usa `wallClock: true`: avisa também pela duração, e `trigger` diz qual limiar passou.
  *
  * Nunca derruba a função: toda falha de medição ou de envio é engolida; erro do handler repropaga
  * intacto. O aviso não carrega token, id de usuário, e-mail nem IP — só rota, contadores e status.
@@ -67,12 +69,16 @@ interface Measurement {
   /** Handler lançou: o `statusCode` de `res` ainda é o default (200) e não diz nada. */
   threw: boolean
   cold: boolean
+  wallClock: boolean
 }
 
 async function reportIfExpensive(m: Measurement): Promise<void> {
   try {
     const cpuMs = Math.round((m.cpu.user + m.cpu.system) / 1000)
-    if (cpuMs <= thresholdMs()) return
+    const durationMs = Date.now() - m.startedAt
+    const limit = thresholdMs()
+    const trigger = cpuMs > limit ? 'cpu' : m.wallClock && durationMs > limit ? 'duration' : null
+    if (!trigger) return
     const statusCode = !m.threw && typeof m.res?.statusCode === 'number' ? m.res.statusCode : null
     initSentry()
     captureServerEvent('[cpu] invocação cara', {
@@ -81,7 +87,8 @@ async function reportIfExpensive(m: Measurement): Promise<void> {
       extras: {
         route: m.route,
         cpu_ms: cpuMs,
-        duration_ms: Date.now() - m.startedAt,
+        duration_ms: durationMs,
+        trigger,
         statusCode,
         has_auth: typeof m.req?.headers?.authorization === 'string',
         inflight_start: m.inflightStart,
@@ -95,8 +102,18 @@ async function reportIfExpensive(m: Measurement): Promise<void> {
   }
 }
 
+export interface CpuWatchOptions {
+  /** Avisa também pela duração — para rotas cujo custo roda num processo filho, invisível ao `cpuUsage()`. */
+  wallClock?: boolean
+}
+
 /** Envolve o handler de uma função de `api/` com a medição de CPU. Transparente para o chamador. */
-export function withCpuWatch<Req, Res, R>(route: string, handler: (req: Req, res: Res) => Promise<R> | R) {
+export function withCpuWatch<Req, Res, R>(
+  route: string,
+  handler: (req: Req, res: Res) => Promise<R> | R,
+  options: CpuWatchOptions = {}
+) {
+  const wallClock = options.wallClock === true
   return async function cpuWatchedHandler(req: Req, res: Res): Promise<R> {
     const cold = coldStart
     coldStart = false
@@ -123,6 +140,7 @@ export function withCpuWatch<Req, Res, R>(route: string, handler: (req: Req, res
         inflightEnd,
         threw,
         cold,
+        wallClock,
       })
     }
 

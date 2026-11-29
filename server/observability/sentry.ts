@@ -56,6 +56,7 @@ const EXTRA_ALLOWLIST = new Set([
   'inflight_start',
   'inflight_end',
   'cold',
+  'trigger',
 ])
 
 /** Contextos padrão do SDK que são seguros; qualquer contexto custom é removido. */

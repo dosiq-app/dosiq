@@ -202,6 +202,8 @@ Invocação acima de `CPU_WARN_MS` (env, padrão 1000) ⇒ aviso `[cpu] invocaç
 - `cpu_ms` é a CPU da **instância** na janela (Fluid atende requisições concorrentes): com
   `inflight_start`/`inflight_end` > 1 a conta pode ser de uma vizinha.
 - `cold: true` = 1ª invocação da instância; `cpu_ms` inclui bootstrap + imports.
+- `cpuUsage()` não vê processo filho: o `report` (Chromium) usa `{ wallClock: true }` e avisa também
+  pela duração; `trigger` (`cpu` | `duration`) diz qual limiar passou.
 - Função nova na raiz nasce envolvida. Chave nova no aviso ⇒ entra na `EXTRA_ALLOWLIST` do
   `sentry.ts`, senão o scrub a apaga em silêncio.
 

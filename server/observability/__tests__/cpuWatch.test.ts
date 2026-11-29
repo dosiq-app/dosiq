@@ -79,6 +79,60 @@ describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
     expect(mockFlush).not.toHaveBeenCalled()
   })
 
+  it('aviso por CPU marca trigger "cpu"', async () => {
+    const handler = withCpuWatch('notify', async () => {
+      totalUs += 1_500_000
+    })
+    await handler(fakeReq(), fakeRes())
+    expect((mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }).extras.trigger).toBe('cpu')
+  })
+
+  it('wallClock: CPU do Node baixa mas duração acima do limiar ⇒ avisa com trigger "duration" (Chromium é filho)', async () => {
+    let now = 10_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const handler = withCpuWatch(
+      'report',
+      async () => {
+        totalUs += 50_000
+        now += 2_500
+      },
+      { wallClock: true }
+    )
+    await handler(fakeReq(), fakeRes(204))
+    expect(mockCapture).toHaveBeenCalledTimes(1)
+    expect((mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }).extras).toMatchObject({
+      route: 'report',
+      trigger: 'duration',
+      cpu_ms: 50,
+      duration_ms: 2500,
+    })
+  })
+
+  it('sem wallClock, duração longa com CPU baixa ⇒ nenhum aviso', async () => {
+    let now = 10_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const handler = withCpuWatch('notify', async () => {
+      totalUs += 50_000
+      now += 30_000
+    })
+    await handler(fakeReq(), fakeRes())
+    expect(mockCapture).not.toHaveBeenCalled()
+  })
+
+  it('wallClock com duração abaixo do limiar ⇒ nenhum aviso', async () => {
+    let now = 10_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const handler = withCpuWatch(
+      'report',
+      async () => {
+        now += 400
+      },
+      { wallClock: true }
+    )
+    await handler(fakeReq(), fakeRes())
+    expect(mockCapture).not.toHaveBeenCalled()
+  })
+
   it('limiar via CPU_WARN_MS', async () => {
     process.env.CPU_WARN_MS = '100'
     const handler = withCpuWatch('notify', async () => {

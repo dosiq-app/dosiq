@@ -15,6 +15,7 @@ const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
 const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
 if (!supabaseUrl || !anonKey) throw new Error('SUPABASE_URL ou SUPABASE_ANON_KEY não configurada')
 
+// O Chromium é processo filho: `cpuUsage()` não o vê, então o aviso também olha a duração.
 export default withCpuWatch('report', createReportHandler({
   supabaseUrl,
   anonKey,
@@ -28,4 +29,4 @@ export default withCpuWatch('report', createReportHandler({
   warmUserLimiter: createRateLimiter({ max: 1, windowMs: 600_000 }),
   // Instante UTC bruto: o dia local do usuário vem do corpo (`to`) e do fuso de user_settings.
   now: getRawNow,
-}))
+}), { wallClock: true })
