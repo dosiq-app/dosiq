@@ -186,7 +186,8 @@ describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
   })
 
   it('CPU_WARN_COLD_MS ajusta só o limiar de cold; quente segue em CPU_WARN_MS', async () => {
-    process.env.CPU_WARN_COLD_MS = '1000'
+    // 500 < 900 < 1000: se o limiar de cold vazasse para a quente, a 2ª chamada avisaria.
+    process.env.CPU_WARN_COLD_MS = '500'
     _resetCpuWatchForTests({ cold: true })
     totalUs = 1_300_000
     const handler = withCpuWatch('ops', async () => {})
