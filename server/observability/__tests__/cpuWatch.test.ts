@@ -1,0 +1,223 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mockCapture = vi.fn()
+const mockFlush = vi.fn(async () => {})
+const mockInit = vi.fn()
+vi.mock('../sentry.js', () => ({
+  initSentry: () => mockInit(),
+  captureServerEvent: (...a: unknown[]) => mockCapture(...a),
+  flushSentry: () => mockFlush(),
+}))
+
+const { withCpuWatch, _resetCpuWatchForTests } = await import('../cpuWatch.js')
+
+/** `process.cpuUsage` fake: `total` = CPU acumulada do processo em µs; com `prev`, devolve o delta. */
+type CpuUsage = ReturnType<typeof process.cpuUsage>
+
+let totalUs = 0
+function cpuUsageFake(prev?: CpuUsage): CpuUsage {
+  if (prev) return { user: totalUs - prev.user - prev.system, system: 0 }
+  return { user: totalUs, system: 0 }
+}
+
+function fakeRes(status = 200) {
+  return { statusCode: status }
+}
+
+function fakeReq(over: Record<string, unknown> = {}) {
+  return { headers: { authorization: 'Bearer segredo-jwt', 'x-forwarded-for': '9.9.9.9' }, query: {}, ...over }
+}
+
+const ORIGINAL_THRESHOLD = process.env.CPU_WARN_MS
+
+beforeEach(() => {
+  totalUs = 0
+  vi.spyOn(process, 'cpuUsage').mockImplementation(cpuUsageFake as typeof process.cpuUsage)
+  _resetCpuWatchForTests({ cold: false })
+  delete process.env.CPU_WARN_MS
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+  vi.clearAllTimers()
+  if (ORIGINAL_THRESHOLD === undefined) delete process.env.CPU_WARN_MS
+  else process.env.CPU_WARN_MS = ORIGINAL_THRESHOLD
+})
+
+describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
+  it('acima do limiar ⇒ 1 aviso com rota, job, CPU, duração, status e has_auth', async () => {
+    const handler = withCpuWatch('ops', async (_req: unknown, res: { statusCode: number }) => {
+      totalUs += 1_500_000
+      res.statusCode = 200
+      return 'ok'
+    })
+    const out = await handler(fakeReq({ query: { job: 'prune_execute' } }), fakeRes())
+
+    expect(out).toBe('ok')
+    expect(mockCapture).toHaveBeenCalledTimes(1)
+    const [message, ctx] = mockCapture.mock.calls[0] as [string, { level: string; job?: string; extras: Record<string, unknown> }]
+    expect(message).toBe('[cpu] invocação cara')
+    expect(ctx.level).toBe('warning')
+    expect(ctx.job).toBe('prune_execute')
+    expect(ctx.extras).toMatchObject({ route: 'ops', cpu_ms: 1500, statusCode: 200, has_auth: true, cold: false, inflight_start: 1, inflight_end: 1 })
+    expect(typeof ctx.extras.duration_ms).toBe('number')
+    expect(mockInit).toHaveBeenCalledTimes(1)
+    expect(mockFlush).toHaveBeenCalledTimes(1)
+  })
+
+  it('abaixo do limiar ⇒ nenhum aviso, nem init/flush do Sentry', async () => {
+    const handler = withCpuWatch('notify', async () => {
+      totalUs += 900_000
+    })
+    await handler(fakeReq(), fakeRes())
+    expect(mockCapture).not.toHaveBeenCalled()
+    expect(mockFlush).not.toHaveBeenCalled()
+  })
+
+  it('limiar via CPU_WARN_MS', async () => {
+    process.env.CPU_WARN_MS = '100'
+    const handler = withCpuWatch('notify', async () => {
+      totalUs += 200_000
+    })
+    await handler(fakeReq(), fakeRes())
+    expect(mockCapture).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['', 'abc', '0', '-5'])('CPU_WARN_MS inválido (%j) ⇒ limiar padrão de 1000 ms', async (v) => {
+    process.env.CPU_WARN_MS = v
+    const handler = withCpuWatch('notify', async () => {
+      totalUs += 900_000
+    })
+    await handler(fakeReq(), fakeRes())
+    expect(mockCapture).not.toHaveBeenCalled()
+  })
+
+  it('1ª invocação da instância mede a CPU do processo inteiro (cold) — só na 1ª', async () => {
+    _resetCpuWatchForTests({ cold: true })
+    totalUs = 2_000_000 // carregamento do módulo (imports pesados) antes do handler
+    const handler = withCpuWatch('report', async () => {
+      totalUs += 100_000
+    })
+    await handler(fakeReq(), fakeRes(204))
+    await handler(fakeReq(), fakeRes(204))
+
+    expect(mockCapture).toHaveBeenCalledTimes(1)
+    const ctx = mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }
+    expect(ctx.extras).toMatchObject({ cold: true, cpu_ms: 2100, statusCode: 204 })
+  })
+
+  it('invocações sobrepostas ⇒ inflight_start/inflight_end refletem a concorrência', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    const slow = withCpuWatch('report', async () => {
+      await gate
+      totalUs += 1_200_000
+    })
+    const fast = withCpuWatch('notify', async () => {})
+
+    const p1 = slow(fakeReq(), fakeRes())
+    await fast(fakeReq(), fakeRes())
+    release()
+    await p1
+
+    const ctx = mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }
+    expect(ctx.extras).toMatchObject({ route: 'report', inflight_start: 1 })
+    // `fast` começou com `slow` em voo e já terminou quando `slow` termina.
+    expect(ctx.extras.inflight_end).toBe(1)
+  })
+
+  it('🔴 INV-2: o aviso não carrega token, user_id, e-mail nem IP', async () => {
+    const handler = withCpuWatch('report', async () => {
+      totalUs += 3_000_000
+    })
+    await handler(
+      fakeReq({ query: { job: 'ana@exemplo.com', user_id: 'b0c9746c' }, body: { email: 'ana@exemplo.com' } }),
+      fakeRes()
+    )
+    const serialized = JSON.stringify(mockCapture.mock.calls)
+    expect(serialized).not.toMatch(/segredo-jwt|Bearer|9\.9\.9\.9|ana@exemplo|b0c9746c/)
+    const ctx = mockCapture.mock.calls[0][1] as { job?: string; userId?: string }
+    expect(ctx.job).toBeUndefined()
+    expect(ctx.userId).toBeUndefined()
+  })
+
+  it.each([[{ job: ['a', 'b'] }], [{ job: { x: 1 } }], [{ job: 'com espaço' }], [{ job: 'x'.repeat(41) }]])(
+    'job fora do formato (%j) ⇒ omitido',
+    async (query) => {
+      const handler = withCpuWatch('ops', async () => {
+        totalUs += 2_000_000
+      })
+      await handler(fakeReq({ query }), fakeRes())
+      expect((mockCapture.mock.calls[0][1] as { job?: string }).job).toBeUndefined()
+    }
+  )
+
+  it('job vem de resource/action quando não há job', async () => {
+    const handler = withCpuWatch('admin', async () => {
+      totalUs += 2_000_000
+    })
+    await handler(fakeReq({ query: { resource: 'health' } }), fakeRes())
+    expect((mockCapture.mock.calls[0][1] as { job?: string }).job).toBe('health')
+  })
+
+  it('sem headers e sem statusCode ⇒ has_auth false, statusCode null', async () => {
+    const handler = withCpuWatch('telegram', async () => {
+      totalUs += 2_000_000
+    })
+    await handler({}, {})
+    expect((mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }).extras).toMatchObject({ has_auth: false, statusCode: null })
+  })
+})
+
+describe('withCpuWatch — transparência (PO-132-5, INV-1)', () => {
+  it('🔴 captura do Sentry lançando ⇒ handler devolve o mesmo resultado', async () => {
+    mockCapture.mockImplementation(() => {
+      throw new Error('sentry fora')
+    })
+    const handler = withCpuWatch('notify', async (_req: unknown, res: { statusCode: number }) => {
+      totalUs += 5_000_000
+      res.statusCode = 200
+      return 'resposta'
+    })
+    const res = fakeRes()
+    await expect(handler(fakeReq(), res)).resolves.toBe('resposta')
+    expect(res.statusCode).toBe(200)
+  })
+
+  it('🔴 process.cpuUsage lançando ⇒ handler roda e responde normal', async () => {
+    vi.spyOn(process, 'cpuUsage').mockImplementation(() => {
+      throw new Error('cpuUsage indisponível')
+    })
+    const inner = vi.fn(async () => 'ok')
+    const handler = withCpuWatch('notify', inner)
+    await expect(handler(fakeReq(), fakeRes())).resolves.toBe('ok')
+    expect(inner).toHaveBeenCalledTimes(1)
+  })
+
+  it('erro do handler repropaga intacto e o contador inflight volta a zero', async () => {
+    const boom = new Error('handler quebrou')
+    const failing = withCpuWatch('ops', async () => {
+      throw boom
+    })
+    await expect(failing(fakeReq(), fakeRes())).rejects.toBe(boom)
+
+    const next = withCpuWatch('ops', async () => {
+      totalUs += 2_000_000
+    })
+    await next(fakeReq(), fakeRes())
+    expect((mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }).extras.inflight_start).toBe(1)
+  })
+
+  it('handler cuja CPU passa do limiar e lança ⇒ avisa e repropaga', async () => {
+    const boom = new Error('lento e quebrado')
+    const failing = withCpuWatch('ops', async () => {
+      totalUs += 2_000_000
+      throw boom
+    })
+    await expect(failing(fakeReq(), fakeRes(500))).rejects.toBe(boom)
+    expect(mockCapture).toHaveBeenCalledTimes(1)
+  })
+})

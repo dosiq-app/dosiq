@@ -60,6 +60,10 @@ function req(over: Partial<{ method: string; headers: Record<string, string>; qu
   }
 }
 
+function warmReq(authorization: string) {
+  return req({ method: 'GET', headers: { authorization }, query: { warm: '1' }, body: undefined })
+}
+
 let deps: ReportHandlerDeps & {
   createClient: ReturnType<typeof vi.fn>
   getUser: ReturnType<typeof vi.fn>
@@ -81,6 +85,7 @@ beforeEach(() => {
     warmUp: vi.fn().mockResolvedValue(undefined),
     rateLimiter: createRateLimiter({ max: 5, windowMs: 60_000, now: () => 1_000 }),
     warmLimiter: createRateLimiter({ max: 10, windowMs: 60_000, now: () => 1_000 }),
+    warmUserLimiter: createRateLimiter({ max: 1, windowMs: 600_000, now: () => 1_000 }),
     now: () => new Date('2026-10-03T15:00:00Z'),
   } as typeof deps
 })
@@ -149,6 +154,8 @@ describe('api/report — PO-SEC-6', () => {
 
   it('(d) GET ?warm=1 acima de 10/min do mesmo IP → 429', async () => {
     const h = { authorization: 'Bearer x', 'x-forwarded-for': '1.2.3.4, 10.0.0.1' }
+    let n = 0
+    deps.getUser.mockImplementation(async () => ({ data: { user: { id: `user-${(n += 1)}` } }, error: null }))
     const handler = createReportHandler(deps)
     for (let i = 0; i < 10; i += 1) await handler(req({ method: 'GET', headers: h, query: { warm: '1' }, body: undefined }) as never, fakeRes() as never)
     const res = fakeRes()
@@ -157,13 +164,58 @@ describe('api/report — PO-SEC-6', () => {
     expect(deps.warmUp).toHaveBeenCalledTimes(10)
   })
 
-  it('(d) GET ?warm=1 → 204 sem client nem leitura de banco', async () => {
+  it('(d) GET ?warm=1 com sessão válida → 204, warm-up 1×, sem coletar dados [PO-132-2]', async () => {
     const res = fakeRes()
-    await createReportHandler(deps)(req({ method: 'GET', headers: { authorization: 'Bearer x' }, query: { warm: '1' }, body: undefined }) as never, res as never)
+    await createReportHandler(deps)(warmReq('Bearer jwt-do-usuario') as never, res as never)
     expect(res.statusCode).toBe(204)
-    expect(deps.warmUp).toHaveBeenCalled()
-    expect(deps.createClient).not.toHaveBeenCalled()
+    expect(deps.warmUp).toHaveBeenCalledTimes(1)
+    expect(deps.getUser).toHaveBeenCalledWith('jwt-do-usuario')
     expect(deps.collect).not.toHaveBeenCalled()
+  })
+
+  it('GET ?warm=1 com Bearer lixo (sessão rejeitada) → 401, sem subir o Chromium [PO-132-1]', async () => {
+    deps.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'invalid JWT' } })
+    const res = fakeRes()
+    await createReportHandler(deps)(warmReq('Bearer lixo') as never, res as never)
+    expect(res.statusCode).toBe(401)
+    expect(deps.warmUp).not.toHaveBeenCalled()
+  })
+
+  it('GET ?warm=1 com Auth indisponível (getUser lança) → 401, sem subir o Chromium [PO-132-1]', async () => {
+    deps.getUser.mockRejectedValue(new Error('fetch failed'))
+    const res = fakeRes()
+    await createReportHandler(deps)(warmReq('Bearer jwt-do-usuario') as never, res as never)
+    expect(res.statusCode).toBe(401)
+    expect(deps.warmUp).not.toHaveBeenCalled()
+  })
+
+  it('GET ?warm=1 com "Bearer " vazio → 401 sem chamar o Auth [PO-132-1]', async () => {
+    const res = fakeRes()
+    await createReportHandler(deps)(warmReq('Bearer   ') as never, res as never)
+    expect(res.statusCode).toBe(401)
+    expect(deps.getUser).not.toHaveBeenCalled()
+    expect(deps.warmUp).not.toHaveBeenCalled()
+  })
+
+  it('GET ?warm=1 repetido pelo mesmo usuário na janela → warm-up 1× [PO-132-3]', async () => {
+    const handler = createReportHandler(deps)
+    const codes: number[] = []
+    for (let i = 0; i < 3; i += 1) {
+      const res = fakeRes()
+      await handler(warmReq('Bearer jwt-do-usuario') as never, res as never)
+      codes.push(res.statusCode)
+    }
+    expect(deps.warmUp).toHaveBeenCalledTimes(1)
+    expect(codes).toEqual([204, 204, 204])
+  })
+
+  it('GET ?warm=1 de usuários diferentes → warm-up 1× cada [PO-132-3]', async () => {
+    deps.getUser.mockImplementation(async (jwt: string) => ({ data: { user: { id: `id-${jwt}` } }, error: null }))
+    const handler = createReportHandler(deps)
+    await handler(warmReq('Bearer a') as never, fakeRes() as never)
+    await handler(warmReq('Bearer b') as never, fakeRes() as never)
+    await handler(warmReq('Bearer a') as never, fakeRes() as never)
+    expect(deps.warmUp).toHaveBeenCalledTimes(2)
   })
 
   it('(e) 6ª chamada do mesmo usuário na janela → 429', async () => {

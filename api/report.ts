@@ -8,13 +8,14 @@ import { getRawNow } from '@dosiq/core/utils'
 import { createReportHandler } from './_report/handler.js'
 import { createRateLimiter } from './_report/rateLimit.js'
 import { renderPdf, warmUp } from './_report/renderPdf.js'
+import { withCpuWatch } from '../server/observability/cpuWatch.js'
 
 // Fallback de env (api/CLAUDE.md). Chave ANON: os dados são lidos com o JWT de quem chama.
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
 const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
 if (!supabaseUrl || !anonKey) throw new Error('SUPABASE_URL ou SUPABASE_ANON_KEY não configurada')
 
-export default createReportHandler({
+export default withCpuWatch('report', createReportHandler({
   supabaseUrl,
   anonKey,
   createClient: (url, key, options) => createClient(url, key, options),
@@ -24,6 +25,7 @@ export default createReportHandler({
   warmUp,
   rateLimiter: createRateLimiter({ max: 5, windowMs: 60_000 }),
   warmLimiter: createRateLimiter({ max: 10, windowMs: 60_000 }),
+  warmUserLimiter: createRateLimiter({ max: 1, windowMs: 600_000 }),
   // Instante UTC bruto: o dia local do usuário vem do corpo (`to`) e do fuso de user_settings.
   now: getRawNow,
-})
+}))

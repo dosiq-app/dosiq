@@ -50,6 +50,7 @@ import {
   FAIL_OPEN_PLAN,
   TickGateTimeoutError,
 } from '../server/notifications/tick/tickGate.js';
+import { withCpuWatch } from '../server/observability/cpuWatch.js';
 
 const logger = createLogger('CronNotify');
 
@@ -422,7 +423,7 @@ async function _executeCronJobs(notificationDispatcher, bot, correlationId, spDa
   return results;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   initSentry();
   const correlationId = generateCorrelationId();
 
@@ -523,3 +524,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default withCpuWatch('notify', handler);

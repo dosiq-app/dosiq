@@ -22,6 +22,7 @@ import {
 import { handleGetGrowthAnalytics } from './admin/_handlers/growth.js';
 import { handleReactivation } from './admin/_handlers/reactivation.js';
 import { DLQStatus } from '../server/services/deadLetterQueue.js';
+import { withCpuWatch } from '../server/observability/cpuWatch.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -199,7 +200,7 @@ async function _routePrune(req, res, action, supabase, adminUserId) {
 /**
  * Main Router
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   // `adminUserId` é lido NA CHAMADA, não no escopo do módulo: um `dotenv/config` transitivo injeta
   // o `.env` durante o grafo de import, e a leitura em escopo de módulo enxergava valores diferentes
   // dependendo da ordem dos imports (medido 2026-07-25 — ver a nota em server/utils/auth.ts).
@@ -260,3 +261,5 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ error: 'Method or action not allowed' });
 }
+
+export default withCpuWatch('admin', handler);

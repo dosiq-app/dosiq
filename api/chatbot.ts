@@ -15,6 +15,7 @@ import {
   buildStaticSystemRules,
 } from '../apps/web/src/features/chatbot/config/chatbotConfig.js'
 import { getServerTimestamp } from '@dosiq/core/utils'
+import { withCpuWatch } from '../server/observability/cpuWatch.js'
 
 // Modelo instruct fixo (sem web search — alinha com o grounding clínico).
 // Override via env GROQ_MODEL na Vercel p/ A/B (ex.: openai/gpt-oss-120b como secundário).
@@ -154,7 +155,7 @@ const chatbotRequestSchema = z.object({
   patientContext: z.string().max(4000).optional().default(''),
 })
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
@@ -251,3 +252,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Erro ao processar mensagem' })
   }
 }
+
+export default withCpuWatch('chatbot', handler)

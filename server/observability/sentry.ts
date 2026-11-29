@@ -48,6 +48,14 @@ const EXTRA_ALLOWLIST = new Set([
   // (`aparelho_inativo` × `sem_canal_configurado`) + dias desde o último aparelho visto. Sem dado clínico.
   'persistentNoChannelItems',
   'logRate',
+  // 132 — aviso de CPU por invocação (`cpuWatch.ts`): rota fixa, contadores e booleanos. Sem PII.
+  'route',
+  'cpu_ms',
+  'duration_ms',
+  'has_auth',
+  'inflight_start',
+  'inflight_end',
+  'cold',
 ])
 
 /** Contextos padrão do SDK que são seguros; qualquer contexto custom é removido. */

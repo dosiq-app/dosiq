@@ -17,7 +17,7 @@ Cada arquivo `.ts` (ou `.js` legado) na raiz do diretório `api/` conta como uma
 | 3 | `api/chatbot.ts` | Chatbot AI Endpoint | default |
 | 4 | `api/generate-doses.ts` | Geração batch de doses (cron de suporte) | 60s |
 | 5 | `api/notify.ts` | Cron orchestrator (reminders, digests, reports) | 60s |
-| 6 | `api/report.ts` | Relatório clínico em PDF (Chromium headless, JWT do usuário — spec 097) | 30s · 2 GB |
+| 6 | `api/report.ts` | Relatório clínico em PDF (Chromium headless, JWT do usuário — spec 097). `GET ?warm=1` valida a sessão (`getUser`) antes de subir o Chromium; limite por IP (pré-filtro) + 1 aquecimento/10 min por usuário (spec 132) | 30s · 2 GB |
 | 7 | `api/telegram.ts` | Telegram webhook | 10s |
 | 8 | `api/ops.ts` | Jobs operacionais (não-notificação) por `?job=`: `prune_enqueue`, `prune_execute` (spec 107), `brevo_contacts_sync` (spec 026 2A) | 60s |
 
@@ -195,6 +195,18 @@ if (!supabaseUrl) throw new Error('SUPABASE_URL not set')
 
 ---
 
+## CPU por função (spec 132)
+
+Toda função da raiz exporta `withCpuWatch('<rota>', handler)` (`server/observability/cpuWatch.ts`).
+Invocação acima de `CPU_WARN_MS` (env, padrão 1000) ⇒ aviso `[cpu] invocação cara` no Sentry. Ler:
+- `cpu_ms` é a CPU da **instância** na janela (Fluid atende requisições concorrentes): com
+  `inflight_start`/`inflight_end` > 1 a conta pode ser de uma vizinha.
+- `cold: true` = 1ª invocação da instância; `cpu_ms` inclui bootstrap + imports.
+- Função nova na raiz nasce envolvida. Chave nova no aviso ⇒ entra na `EXTRA_ALLOWLIST` do
+  `sentry.ts`, senão o scrub a apaga em silêncio.
+
+---
+
 ## Cron Jobs
 
 > **Jobs operacionais (spec 107, CON-043):** o que NÃO é notificação mora em `api/ops.ts?job=<nome>`,
@@ -261,4 +273,4 @@ api/
 
 ---
 
-*Última atualização: 2026-10-29*
+*Última atualização: 2026-11-29*
