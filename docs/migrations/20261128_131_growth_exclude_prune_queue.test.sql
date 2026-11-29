@@ -13,6 +13,9 @@
 --   verde: RESULT OK — PO-131-1 (2 modos, service_role) + PO-131-2 (void) + INV-2 (16 pré-existentes excluídos; desfeito)
 --   guard 123: RESULT OK — PO-123-7/11 + PO-118-1/2 + INV-4 + PO-115-1/2/3/4/6/8 + PO-SEC-1/4/5 (… 16 pré-existentes …)
 --   guard 119: RESULT OK — PO-119-4 + PO-SEC-119-1/3 + PO-119-5 (RPC 29 ms; 16 pré-existentes excluídos; desfeito)
+-- RESULTADO REGISTRADO — PROD (kwqjtdsqkkbebfiaxubb), 2026-11-28, aprovação do PO no #985 (fixture NÃO roda em prod):
+--   SC-001 (RPC com p_excluded_user_ids '{}'): total_users 128 → 96 e signups 128 → 96 (−32 = fila viva, todas confirmadas)
+--   md5(prosrc) 6279403d… = arquivo · prosecdef true · proconfig {search_path=""} · anon/authenticated sem EXECUTE
 --
 -- Fixture (só ela conta: todo usuário pré-existente vai em p_excluded_user_ids). Confirmadas, salvo nota:
 --   A  pending                       → oculta (tem tratamento: não pode contar em protocols)
