@@ -13,6 +13,7 @@ import { handleConversationalCallbacks } from '../server/bot/callbacks/conversat
 import { createLogger } from '../server/bot/logger.js';
 import { isChatTransferBlocked, isTransferFreeCommand, TRANSFER_BLOCKED_TEXT, TRANSFER_BLOCKED_ALERT } from '../server/bot/middleware/transferGate.js';
 import { initSentry, captureServerException, flushSentry, withServerIsolation } from '../server/observability/sentry.js';
+import { withCpuWatch } from '../server/observability/cpuWatch.js';
 
 // --- Configuration ---
 const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -180,7 +181,7 @@ async function _handleCallbackQuery(bot, callbackQuery) {
   await bot._emit('callback_query', callbackQuery);
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   initSentry();
   logger.info('📨 Webhook recebido', {
     method: req.method,
@@ -231,3 +232,5 @@ export default async function handler(req, res) {
     res.status(200).json({ error: 'Internal Error', details: error.message });
   }
 }
+
+export default withCpuWatch('telegram', handler);

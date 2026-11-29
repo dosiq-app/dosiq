@@ -101,4 +101,8 @@ describe('scrubEvent', () => {
     const ev: SentryEventLike = { message: 'ETIMEDOUT', extra: { correlationId: 'x' }, level: 'error' }
     expect(scrubEvent(ev)).toEqual({ message: 'ETIMEDOUT', extra: { correlationId: 'x' }, level: 'error' })
   })
+  it('mantém as chaves do aviso de CPU (spec 132) — sem elas o aviso chegaria vazio', () => {
+    const extra = { route: 'report', job: 'x', cpu_ms: 2100, duration_ms: 3000, statusCode: 204, has_auth: true, inflight_start: 1, inflight_end: 2, cold: true, trigger: 'duration' }
+    expect(scrubEvent({ extra: { ...extra } }).extra).toEqual(extra)
+  })
 })

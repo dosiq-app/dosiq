@@ -4,8 +4,12 @@
  * Regras (vinculantes):
  * - Dados lidos com o JWT de QUEM CHAMA (chave anon + `Authorization`): a RLS do próprio usuário vale.
  *   Nunca service role.
- * - `GET ?warm=1` só sobe o Chromium (pré-aquecimento ao abrir a tela): exige o header Bearer (sem
- *   validar — validar seria I/O) e tem limite por IP, para não virar gatilho anônimo de custo (RC6 #857).
+ * - `GET ?warm=1` só sobe o Chromium (pré-aquecimento ao abrir a tela) e VALIDA a sessão antes: um
+ *   Chromium frio custa ~2 s de CPU, e a cota de CPU do plano é finita — estourá-la pausa todas as
+ *   funções, inclusive a entrega de lembretes. Uma chamada ao Auth é ordens de grandeza mais barata.
+ *   (Reverte a escolha anterior de aceitar qualquer Bearer sem validar para poupar I/O.)
+ *   Ordem: Bearer presente → limite por IP (pré-filtro do Auth) → `getUser` → limite por usuário →
+ *   aquecimento. Auth indisponível ⇒ 401 sem aquecer (o cliente ignora a resposta do warm).
  * - Mesmo coletor/montador/template do `@dosiq/core` que o resto do app — nada é calculado aqui.
  * - Nada é guardado. Erro responde e loga só o código da etapa (PO-SEC-5), nunca conteúdo.
  */
@@ -32,8 +36,10 @@ export interface ReportHandlerDeps {
   renderPdf: (html: string, footer: string) => Promise<Uint8Array>
   warmUp: () => Promise<void>
   rateLimiter: RateLimiter
-  /** Limite do `?warm` por IP. */
+  /** Limite do `?warm` por IP — pré-filtro antes de chamar o Auth. */
   warmLimiter: RateLimiter
+  /** Limite do `?warm` por usuário: 1 aquecimento por janela. */
+  warmUserLimiter: RateLimiter
   now: () => Date
 }
 
@@ -61,14 +67,38 @@ function clientIp(req: VercelRequest): string {
   return first || 'unknown'
 }
 
+function bearerToken(req: VercelRequest): string {
+  const auth = req.headers?.authorization
+  return typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+}
+
+function userClient(deps: ReportHandlerDeps, jwt: string): ReportClient {
+  return deps.createClient(deps.supabaseUrl, deps.anonKey, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false },
+  }) as ReportClient
+}
+
 async function warm(req: VercelRequest, res: VercelResponse, deps: ReportHandlerDeps) {
-  const bearer = req.headers?.authorization
-  if (typeof bearer !== 'string' || !bearer.startsWith('Bearer ')) return res.status(401).json({ error: 'unauthorized' })
+  const jwt = bearerToken(req)
+  if (!jwt) return res.status(401).json({ error: 'unauthorized' })
   if (!deps.warmLimiter.take(`warm:${clientIp(req)}`)) return res.status(429).json({ error: 'too_many_requests' })
+
+  let userId: string | undefined
   try {
-    await deps.warmUp()
+    const { data, error } = await userClient(deps, jwt).auth.getUser(jwt)
+    if (!error) userId = data?.user?.id
   } catch {
-    // Aquecimento é otimização: falhar aqui não pode virar erro na tela.
+    userId = undefined
+  }
+  if (!userId) return res.status(401).json({ error: 'unauthorized' })
+
+  if (deps.warmUserLimiter.take(`warm:${userId}`)) {
+    try {
+      await deps.warmUp()
+    } catch {
+      // Aquecimento é otimização: falhar aqui não pode virar erro na tela.
+    }
   }
   return res.status(204).end()
 }
@@ -78,17 +108,13 @@ export function createReportHandler(deps: ReportHandlerDeps) {
     if (req.method === 'GET' && req.query?.warm) return warm(req, res, deps)
     if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' })
 
-    const auth = req.headers?.authorization
-    const jwt = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+    const jwt = bearerToken(req)
     if (!jwt) return res.status(401).json({ error: 'unauthorized' })
 
     const args = parseBody(req.body, deps.now())
     if (!args) return res.status(400).json({ error: 'invalid_body' })
 
-    const client = deps.createClient(deps.supabaseUrl, deps.anonKey, {
-      global: { headers: { Authorization: `Bearer ${jwt}` } },
-      auth: { persistSession: false },
-    }) as ReportClient
+    const client = userClient(deps, jwt)
     const { data, error } = await client.auth.getUser(jwt)
     const userId = data?.user?.id
     if (error || !userId) return res.status(401).json({ error: 'unauthorized' })

@@ -9,10 +9,11 @@
 
 import { generateDoseInstances, cleanupPausedProtocols, sweepMissedInstances } from '../server/bot/doseInstanceScheduler.js'
 import { createLogger } from '../server/bot/logger.js'
+import { withCpuWatch } from '../server/observability/cpuWatch.js'
 
 const logger = createLogger('GenerateDosesCron')
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed. Use GET or POST.' })
   }
@@ -48,3 +49,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Internal server error' })
   }
 }
+
+export default withCpuWatch('generate-doses', handler)

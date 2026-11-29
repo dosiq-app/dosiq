@@ -16,6 +16,7 @@ import { runPruneEnqueue } from './_ops/pruneEnqueue.js';
 import { runPruneExecute } from './_ops/pruneExecute.js';
 import { runBrevoContactsSync } from './_ops/brevoContactsSync.js';
 import { createCronDispatcher, createNotifyBotAdapter } from './_shared/cronDispatcher.js';
+import { withCpuWatch } from '../server/observability/cpuWatch.js';
 
 const logger = createLogger('Ops');
 
@@ -52,7 +53,7 @@ export const OPS_JOBS: Record<string, Job> = {
   }),
 };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   initSentry();
   const correlationId = generateCorrelationId();
 
@@ -88,3 +89,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ status: 'error', job, correlationId });
   }
 }
+
+export default withCpuWatch('ops', handler);
