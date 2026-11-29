@@ -29,6 +29,7 @@ function fakeReq(over: Record<string, unknown> = {}) {
 }
 
 const ORIGINAL_THRESHOLD = process.env.CPU_WARN_MS
+const ORIGINAL_COLD = process.env.CPU_WARN_COLD_MS
 
 beforeEach(() => {
   mockCapture.mockReset()
@@ -39,6 +40,7 @@ beforeEach(() => {
   vi.spyOn(process, 'cpuUsage').mockImplementation(cpuUsageFake as typeof process.cpuUsage)
   _resetCpuWatchForTests({ cold: false })
   delete process.env.CPU_WARN_MS
+  delete process.env.CPU_WARN_COLD_MS
 })
 
 afterEach(() => {
@@ -47,6 +49,8 @@ afterEach(() => {
   vi.clearAllTimers()
   if (ORIGINAL_THRESHOLD === undefined) delete process.env.CPU_WARN_MS
   else process.env.CPU_WARN_MS = ORIGINAL_THRESHOLD
+  if (ORIGINAL_COLD === undefined) delete process.env.CPU_WARN_COLD_MS
+  else process.env.CPU_WARN_COLD_MS = ORIGINAL_COLD
 })
 
 describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
@@ -159,7 +163,7 @@ describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
 
   it('1ª invocação da instância mede a CPU do processo inteiro (cold) — só na 1ª', async () => {
     _resetCpuWatchForTests({ cold: true })
-    totalUs = 2_000_000 // carregamento do módulo (imports pesados) antes do handler
+    totalUs = 3_000_000 // carregamento do módulo (imports pesados) antes do handler
     const handler = withCpuWatch('report', async () => {
       totalUs += 100_000
     })
@@ -168,7 +172,32 @@ describe('withCpuWatch — aviso de CPU cara (spec 132, PO-132-4)', () => {
 
     expect(mockCapture).toHaveBeenCalledTimes(1)
     const ctx = mockCapture.mock.calls[0][1] as { extras: Record<string, unknown> }
-    expect(ctx.extras).toMatchObject({ cold: true, cpu_ms: 2100, statusCode: 204 })
+    expect(ctx.extras).toMatchObject({ cold: true, cpu_ms: 3100, statusCode: 204 })
+  })
+
+  it('cold start típico (~1,3 s) fica abaixo do limiar de cold (3 s) ⇒ nenhum aviso', async () => {
+    _resetCpuWatchForTests({ cold: true })
+    totalUs = 1_300_000
+    const handler = withCpuWatch('ops', async () => {
+      totalUs += 50_000
+    })
+    await handler(fakeReq({ query: { job: 'brevo_contacts_sync' } }), fakeRes())
+    expect(mockCapture).not.toHaveBeenCalled()
+  })
+
+  it('CPU_WARN_COLD_MS ajusta só o limiar de cold; quente segue em CPU_WARN_MS', async () => {
+    process.env.CPU_WARN_COLD_MS = '1000'
+    _resetCpuWatchForTests({ cold: true })
+    totalUs = 1_300_000
+    const handler = withCpuWatch('ops', async () => {})
+    await handler(fakeReq(), fakeRes())
+    expect(mockCapture).toHaveBeenCalledTimes(1)
+
+    const warm = withCpuWatch('ops', async () => {
+      totalUs += 900_000
+    })
+    await warm(fakeReq(), fakeRes())
+    expect(mockCapture).toHaveBeenCalledTimes(1)
   })
 
   it('invocações sobrepostas ⇒ inflight_start/inflight_end refletem a concorrência', async () => {

@@ -10,7 +10,8 @@
  *   é a CPU da instância durante a janela da invocação — `inflight_start`/`inflight_end` dizem
  *   quantas outras estavam em voo. Com `inflight` > 1, a conta pode ser de uma vizinha.
  * - `cold: true` = 1ª invocação da instância: `cpu_ms` cobre o processo inteiro desde que subiu
- *   (bootstrap + imports pesados, que rodam antes do handler).
+ *   (bootstrap + imports pesados, que rodam antes do handler). Limiar próprio (`CPU_WARN_COLD_MS`,
+ *   padrão 3 s): todo cold start passa de 1 s e afogaria o sinal das invocações quentes.
  * - `cpuUsage()` NÃO conta processos filhos. Rota que delega trabalho a um filho (o Chromium do
  *   relatório) usa `wallClock: true`: avisa também pela duração, e `trigger` diz qual limiar passou.
  *
@@ -22,6 +23,8 @@ import { captureServerEvent, flushSentry, initSentry } from './sentry.js'
 type CpuUsage = ReturnType<typeof process.cpuUsage>
 
 const DEFAULT_THRESHOLD_MS = 1000
+/** Cold start custa ~1,0–1,5 s de CPU (bootstrap + imports, medido em produção): limiar próprio. */
+const DEFAULT_COLD_THRESHOLD_MS = 3000
 const JOB_PATTERN = /^[a-z0-9_-]{1,40}$/i
 
 let coldStart = true
@@ -36,9 +39,13 @@ interface ResLike {
   statusCode?: number
 }
 
-function thresholdMs(): number {
-  const raw = Number(process.env.CPU_WARN_MS)
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_THRESHOLD_MS
+function envMs(name: string, fallback: number): number {
+  const raw = Number(process.env[name])
+  return Number.isFinite(raw) && raw > 0 ? raw : fallback
+}
+
+function thresholdMs(cold: boolean): number {
+  return cold ? envMs('CPU_WARN_COLD_MS', DEFAULT_COLD_THRESHOLD_MS) : envMs('CPU_WARN_MS', DEFAULT_THRESHOLD_MS)
 }
 
 function pickJob(query: Record<string, unknown> | undefined): string | undefined {
@@ -76,7 +83,7 @@ async function reportIfExpensive(m: Measurement): Promise<void> {
   try {
     const cpuMs = Math.round((m.cpu.user + m.cpu.system) / 1000)
     const durationMs = Date.now() - m.startedAt
-    const limit = thresholdMs()
+    const limit = thresholdMs(m.cold)
     const trigger = cpuMs > limit ? 'cpu' : m.wallClock && durationMs > limit ? 'duration' : null
     if (!trigger) return
     const statusCode = !m.threw && typeof m.res?.statusCode === 'number' ? m.res.statusCode : null

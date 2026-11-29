@@ -201,7 +201,8 @@ Toda função da raiz exporta `withCpuWatch('<rota>', handler)` (`server/observa
 Invocação acima de `CPU_WARN_MS` (env, padrão 1000) ⇒ aviso `[cpu] invocação cara` no Sentry. Ler:
 - `cpu_ms` é a CPU da **instância** na janela (Fluid atende requisições concorrentes): com
   `inflight_start`/`inflight_end` > 1 a conta pode ser de uma vizinha.
-- `cold: true` = 1ª invocação da instância; `cpu_ms` inclui bootstrap + imports.
+- `cold: true` = 1ª invocação da instância; `cpu_ms` inclui bootstrap + imports. Limiar próprio
+  `CPU_WARN_COLD_MS` (padrão 3000): cold start típico custa ~1,0–1,5 s (medido em prod, 29/11).
 - `cpuUsage()` não vê processo filho: o `report` (Chromium) usa `{ wallClock: true }` e avisa também
   pela duração; `trigger` (`cpu` | `duration`) diz qual limiar passou.
 - Função nova na raiz nasce envolvida. Chave nova no aviso ⇒ entra na `EXTRA_ALLOWLIST` do
