@@ -7,6 +7,10 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Dose crítica sem prova de alarme sempre recebe aviso do servidor (spec 134, Fatia A)
+
+- **Backend** (`Fixed`, só servidor/Vercel; sem bump — app de loja v0.35 e web seguem compatíveis; `Store Note Readiness: N/A`): o lembrete de dose crítica deixa de suprimir o push quando não há prova de que o alarme local daquela dose foi armado. Antes, o paciente que nunca tinha armado alarme (tratamento semanal ou mensal, com a dose sempre além das 72 h que o app arma) ficava sem nenhum aviso, para sempre. A prova de alarme também passa a exigir sinal recente do aparelho: só suprime o push se o app registrou algum evento nas 72 h antes do horário da dose (adiada: horário da soneca); sem isso, ou com erro de leitura, o push sai. Quem não abre o app há mais de 3 dias pode receber alarme e push da mesma dose, custo aceito (ADR-133). O status `suprimida_sem_prova` deixa de ser gravado e fica no banco só para o histórico. Payload antigo guardado na fila de reenvio com o motivo revogado é reenviado como push normal.
+
 ### Landings web alinhadas à v0.35 e uma URL por página no Google (spec 130, Fatia A)
 
 - **Web** (`Changed`/`Fixed`, **minor** web 4.42.0 → **4.43.0**; site público, sem mudança no app web logado; `Store Note Readiness: N/A`):

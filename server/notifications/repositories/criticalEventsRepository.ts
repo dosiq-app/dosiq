@@ -8,7 +8,7 @@
 //
 // Três eixos que NÃO coincidem e que este arquivo mantém separados de propósito (spec §6):
 //   evidência  → por OCORRÊNCIA (`dose_instance_id`)
-//   capacidade → por USUÁRIO (emitiu `alarm_scheduled` na janela)
+//   contato    → por USUÁRIO (último evento de aparelho; valida a prova — ADR-133)
 //   envio      → por APARELHO (decidido no canal, não aqui)
 
 import { createLogger } from '../../bot/logger.js'
@@ -237,40 +237,40 @@ export async function findInstancesWithSnoozeEvidence(
 }
 
 /**
- * O USUÁRIO é capaz de produzir evidência de alarme? (FR-012)
+ * Instante (servidor) do último sinal do APARELHO do usuário — qualquer evento com
+ * `platform ∈ {android, ios}` (ADR-133, spec 134 FR-008).
  *
- * Capaz + sem prova ⇒ o push SAI: a ausência é informativa, o aparelho sabe registrar e não
- * registrou. Incapaz + sem prova ⇒ a ausência é ambígua e o push é suprimido (política
- * conservadora do D1), gravando `suprimida_sem_prova` para que o silêncio seja CONTADO.
+ * A prova de alarme é append-only e não descreve o presente: desinstalar, trocar ou perder o
+ * aparelho não emite boletim negativo, e a prova sobreviveria ao alarme. O gate só aceita a prova
+ * se o aparelho deu sinal perto do horário da dose. Evento do servidor (`push_sent`, …) não conta:
+ * o próprio push enviado reabilitaria a prova velha.
  *
- * 🔴 Capacidade = o usuário JÁ emitiu `alarm_scheduled` alguma vez — SEM janela de tempo. Até a
- * correção (DOSIQ-SERVER-4, 2026-11-14) a janela era de 7 d, e ela confundia duas populações: o app
- * antigo que não sabe emitir e o app que SABE emitir mas parou de ser aberto. O segundo perdia o
- * alarme local (cobre 72 h) e, no 8º dia sem abrir o app, virava "incapaz" — o servidor suprimia o
- * push justamente do paciente para quem ele era o último canal (2 pacientes em 0.34.0, ~3 doses
- * críticas/dia caladas em prod). Saber emitir é propriedade do app instalado, não da semana; o
- * aparelho 0.34.2+ que perde o alarme avisa por `device_capability` (`findLatestIncapableAt`).
- *
- * @returns `true` também em erro de leitura — fail-open aqui significa "trate como capaz", que é
- *          o ramo que envia.
+ * @returns ISO do último contato, ou `null` sem contato. Erro de leitura ou `created_at` ilegível
+ *          também devolvem `null` — "sem contato" é o lado que envia (fail-open, FR-013).
  */
-export async function isUserAlarmCapable(
+export async function findLatestDeviceContactAt(
   client: SupabaseLike,
   userId: string
-): Promise<boolean> {
+): Promise<string | null> {
+  if (!userId) return null
+
   const { data, error } = await client
     .from('dose_critical_events')
-    .select('id')
+    .select('created_at')
     .eq('user_id', userId)
-    .eq('event', EVENT_ALARM_SCHEDULED)
+    .in('platform', DEVICE_PLATFORMS)
+    .order('created_at', { ascending: false })
     .limit(1)
 
   if (error) {
-    logger.error('Leitura de capacidade de alarme indisponível — fail-open (capaz)', error, { userId })
-    return true
+    logger.error('Leitura de contato do aparelho indisponível — fail-open (envia)', error, { userId })
+    return null
   }
 
-  return (data ?? []).length > 0
+  const rows = (data ?? []) as Array<{ created_at: string | null }>
+  const createdAt = rows[0]?.created_at ?? null
+  if (!createdAt || Number.isNaN(Date.parse(createdAt))) return null
+  return createdAt
 }
 
 /** Boletim de capacidade de alarme que o app 0.34.2+ emite (082 D2 · FR-015/FR-016a). */

@@ -451,21 +451,20 @@ describe('dispatchNotification — status da entrega (082/ADR-100)', () => {
     expect(logged.channels.find((c) => c.channel === 'mobile_push')?.reason).toBe('native_alarm')
   })
 
-  it('🔴 suprimida SEM prova de alarme ⇒ suprimida_sem_prova, NUNCA suprimida_alarme (FR-012b)', async () => {
-    // O desfecho oposto em risco: ninguém avisou a paciente. Se gravar `suprimida_alarme`, a
-    // apuração diária do Slice B o classifica como `coberta` e NÃO alerta — a dose some do
-    // relatório com carimbo de cobertura, que é a família do defeito que abriu esta spec.
+  it('🔴 ADR-133: payload legado da DLQ com `no_alarm_evidence` ⇒ push SAI (enviada), nunca erro de parse', async () => {
+    // O motivo foi revogado, mas uma entrada `falhou` da DLQ pode trazê-lo no payload guardado. O
+    // retry não pode quebrar no Zod nem reproduzir o silêncio: valor desconhecido = sem decisão.
     mockRepositories.devices.listActiveByUser.mockResolvedValue([
-      { push_token: 'ExponentPushToken[sem-prova]', native_alarm_enabled: true },
+      { push_token: 'ExponentPushToken[legado]', native_alarm_enabled: true },
     ])
+    mockExpoClient.sendPushNotificationsAsync.mockResolvedValue([{ status: 'ok' }])
 
-    await dispatchCritical('user-sem-prova', { suppress_push_reason: 'no_alarm_evidence' })
+    await dispatchCritical('user-dlq-legado', { suppress_push_reason: 'no_alarm_evidence' })
     const logged = await loggedStatus()
 
-    expect(logged.status).toBe('suprimida_sem_prova')
-    expect(logged.status).not.toBe('suprimida_alarme')
-    expect(mockExpoClient.sendPushNotificationsAsync).not.toHaveBeenCalled()
-    expect(logged.channels.find((c) => c.channel === 'mobile_push')?.reason).toBe('no_alarm_evidence')
+    expect(mockExpoClient.sendPushNotificationsAsync).toHaveBeenCalled()
+    expect(logged.status).toBe('enviada')
+    expect(logged.status).not.toBe('suprimida_sem_prova')
   })
 
   it('🔴 RC3/F3: dose crítica SEM decisão de supressão recebe push mesmo com native_alarm_enabled', async () => {
@@ -487,16 +486,16 @@ describe('dispatchNotification — status da entrega (082/ADR-100)', () => {
 
   it('🔴 D-C1: supressão pedida SEM nenhum aparelho ativo ⇒ sem_canal (não é silêncio do gate)', async () => {
     // Sem aparelho não havia push a suprimir: o desfecho honesto é ausência de canal, que é o que
-    // o Slice B persegue. Carimbar `suprimida_sem_prova` aqui atribuiria ao gate um silêncio que é
-    // falta de canal e inflaria o SC-002a com população que ele não descreve.
+    // o Slice B persegue. Carimbar `suprimida_alarme` aqui atribuiria cobertura a quem não tem
+    // nenhum canal.
     mockRepositories.preferences.hasTelegramChat.mockResolvedValueOnce(false)
     mockRepositories.devices.listActiveByUser.mockResolvedValue([])
 
-    await dispatchCritical('user-sem-aparelho', { suppress_push_reason: 'no_alarm_evidence' })
+    await dispatchCritical('user-sem-aparelho', { suppress_push_reason: 'native_alarm' })
     const logged = await loggedStatus()
 
     expect(logged.status).toBe('sem_canal')
-    expect(logged.status).not.toBe('suprimida_sem_prova')
+    expect(logged.status).not.toBe('suprimida_alarme')
   })
 
   it('FR-014: dose NÃO-crítica ignora a decisão de supressão e segue recebendo push', async () => {

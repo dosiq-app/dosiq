@@ -53,7 +53,7 @@ export type DoseOutcome =
   | 'sem_canal'
   | 'falhou'
   | 'sem_registro'
-  /** Silêncio residual do D1 (FR-012a/SC-002a): suprimida sem prova de alarme. */
+  /** Silêncio residual do D1 (FR-012a/SC-002a): suprimida sem prova de alarme. Sem produtor desde o ADR-133 — deve ficar em 0. */
   | 'nao_avisada'
   /**
    * 082 D1 · S-1: sem linha de entrega, mas a dose já está `taken` — a paciente tomou no minuto do

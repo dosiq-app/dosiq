@@ -16,7 +16,7 @@ import {
   findInstancesWithAlarmEvidence,
   findInstancesWithSnoozeEvidence,
   findLatestIncapableAt,
-  isUserAlarmCapable,
+  findLatestDeviceContactAt,
 } from '../../notifications/repositories/criticalEventsRepository.js';
 
 const logger = createLogger('DoseReminders');
@@ -577,20 +577,37 @@ function _isDoseCovered(dose, evidenceByInstance, snoozeEvidence) {
   return evidenceByInstance.has(dose.instanceId);
 }
 
+/** Prova de alarme só vale com sinal do aparelho até 72 h antes do disparo da dose (ADR-133). */
+const DEVICE_CONTACT_WINDOW_MS = 72 * 60 * 60 * 1000;
+
+/** Disparo mais CEDO do bloco (`snoozedUntil || scheduledFor`); `null` se algum é ilegível. @private */
+function _earliestFireAt(doses) {
+  let earliest = null;
+  for (const d of doses) {
+    const t = Date.parse(d.snoozedUntil || d.scheduledFor);
+    if (Number.isNaN(t)) return null;
+    if (earliest === null || t < earliest) earliest = t;
+  }
+  return earliest;
+}
+
 /**
- * Decide, POR BLOCO, se o push crítico deve ser suprimido (082 Slice C · FR-011/012/013).
- *
- * Três eixos que NÃO coincidem (spec §6): a evidência é por OCORRÊNCIA, a capacidade é por
- * USUÁRIO e o envio é por APARELHO. Aqui só os dois primeiros — o terceiro é do canal.
+ * Decide, POR BLOCO, se o push crítico deve ser suprimido (082 Slice C · ADR-133).
  *
  * Regra do bloco (RC3/F5): o R-191 manda UM push por bloco de N doses, mas a evidência é por dose.
- * Suprime só se TODAS as doses do bloco têm prova; qualquer uma sem prova ⇒ o push sai. O lado
- * conservador aqui é enviar: um aviso a mais incomoda, um a menos é a dose que ninguém lembrou.
+ * Suprime só se TODAS as doses do bloco têm prova E o aparelho deu sinal nas 72 h antes do disparo
+ * mais cedo do bloco. Qualquer outra combinação envia: um aviso a mais incomoda, um a menos é a dose
+ * que ninguém lembrou.
  *
- * @returns motivo da supressão (`native_alarm` | `no_alarm_evidence`) ou `null` para enviar.
+ * Sem prova o push sai sempre — não existe mais o ramo "usuário incapaz" (D1 revogado, ADR-133): o
+ * paciente de tratamento semanal/mensal nunca armava alarme dentro de 72 h e ficava em silêncio
+ * permanente. Prova sem contato recente também envia: desinstalar ou perder o aparelho não emite
+ * boletim negativo, e a prova sobreviveria ao alarme.
+ *
+ * @returns `'native_alarm'` para suprimir, ou `null` para enviar.
  * @private
  */
-function _resolveBlockSuppression(block, evidenceByInstance, snoozeEvidence, isCapable) {
+function _resolveBlockSuppression(block, evidenceByInstance, snoozeEvidence, lastDeviceContactAt) {
   const criticalDoses = block.doses.filter(d => d.critical_alarm === true);
   if (criticalDoses.length === 0) return null;  // FR-014: dose não-crítica, caminho intacto
 
@@ -603,31 +620,33 @@ function _resolveBlockSuppression(block, evidenceByInstance, snoozeEvidence, isC
 
   // Dose sem `instanceId` não tem como ter prova — conta como sem prova (lado que envia).
   const allHaveEvidence = criticalDoses.every(d => _isDoseCovered(d, evidenceByInstance, snoozeEvidence));
-  if (allHaveEvidence) return 'native_alarm';        // dose COBERTA pelo alarme local
+  if (!allHaveEvidence) return null;
 
-  // Sem prova: o que ela significa depende de o usuário SABER produzi-la.
-  //   capaz   → a ausência é informativa (o aparelho registra e não registrou) ⇒ envia
-  //   incapaz → a ausência é ambígua (D1) ⇒ suprime, e o silêncio vai CONTADO (SC-002a)
-  return isCapable ? null : 'no_alarm_evidence';
+  const contactAt = lastDeviceContactAt ? Date.parse(lastDeviceContactAt) : NaN;
+  const fireAt = _earliestFireAt(criticalDoses);
+  if (Number.isNaN(contactAt) || fireAt === null) return null;  // sem referência ⇒ envia
+  return contactAt >= fireAt - DEVICE_CONTACT_WINDOW_MS ? 'native_alarm' : null;
 }
 
 /**
- * Lê, UMA vez por ciclo do usuário, a evidência de alarme das doses críticas e a capacidade dele.
- * Fail-open em bloco (FR-013): qualquer erro de leitura devolve "sem prova + capaz", que é a
- * combinação que ENVIA o push. Indisponibilidade de banco não pode virar dose não avisada.
+ * Lê, UMA vez por ciclo do usuário, a evidência de alarme das doses críticas e o último contato do
+ * aparelho. Fail-open em bloco (FR-013): qualquer erro de leitura devolve "sem prova" ou "sem
+ * contato", que são os lados que ENVIAM o push. Indisponibilidade de banco não pode virar dose não
+ * avisada.
  * @private
  */
 async function _loadCriticalEvidence(userId, criticalDoses) {
-  if (criticalDoses.length === 0) return { evidenceByInstance: new Set(), isCapable: true };
+  const empty = { evidenceByInstance: new Set(), snoozeEvidence: new Set(), lastDeviceContactAt: null };
+  if (criticalDoses.length === 0) return empty;
 
   const instanceIds = criticalDoses.map(d => d.instanceId).filter(Boolean);
-  const evidenceByInstance = await findInstancesWithAlarmEvidence(supabase, instanceIds);
+  let evidenceByInstance = await findInstancesWithAlarmEvidence(supabase, instanceIds);
 
   // 082 D1: só paga a leitura de `snoozed` quando há dose ADIADA no ciclo (caminho comum = zero).
   const snoozed = criticalDoses
     .filter(d => d.instanceId && d.snoozedUntil)
     .map(d => ({ instanceId: d.instanceId, snoozedUntil: d.snoozedUntil }));
-  const snoozeEvidence = snoozed.length > 0
+  let snoozeEvidence = snoozed.length > 0
     ? await findInstancesWithSnoozeEvidence(supabase, snoozed)
     : new Set();
   if (snoozeEvidence.size > 0) {
@@ -637,40 +656,37 @@ async function _loadCriticalEvidence(userId, criticalDoses) {
     });
   }
 
-  // A capacidade só muda o desfecho quando falta prova a alguma dose — não pagar a consulta quando
-  // todas já têm prova.
-  const someWithoutEvidence = criticalDoses.some(d => !_isDoseCovered(d, evidenceByInstance, snoozeEvidence));
-  const isCapable = someWithoutEvidence ? await isUserAlarmCapable(supabase, userId) : true;
+  // Sem prova nenhuma, todo bloco envia: corte D2 e contato não mudam nada e não são pagos (RC3 F5).
+  const anyCovered = () => criticalDoses.some(d => _isDoseCovered(d, evidenceByInstance, snoozeEvidence));
+  if (!anyCovered()) return { evidenceByInstance, snoozeEvidence, lastDeviceContactAt: null };
 
-  // 082 D2 (FR-016a): o boletim NEGATIVO do aparelho invalida a prova anterior a ele. Só é lido quando
-  // algum bloco SERIA suprimido (RC3 F5) — prova presente ou usuário incapaz; no caminho que já envia
-  // a leitura não muda nada e não é paga.
-  const anyCovered = criticalDoses.some(d => _isDoseCovered(d, evidenceByInstance, snoozeEvidence));
-  if (anyCovered || !isCapable) {
-    // 120 B (X-3): negativo emitido depois do disparo não corta a prova da dose que já tocou.
-    const cut = await findLatestIncapableAt(supabase, userId, undefined, _latestFireAt(criticalDoses));
-    if (cut) {
-      // Releitura com corte (e não filtro em memória): os leitores devolvem `Set`, sem `created_at`.
-      // O negativo é declaração explícita "não alarmo" de app 0.34.2+ ⇒ a ausência de prova passa a
-      // ser INFORMATIVA ⇒ trata como capaz (envia), nunca `no_alarm_evidence`.
-      const evidenceAfterCut = await findInstancesWithAlarmEvidence(supabase, instanceIds, cut);
-      const snoozeAfterCut = snoozed.length > 0
-        ? await findInstancesWithSnoozeEvidence(supabase, snoozed, cut)
-        : new Set();
-      logger.info('boletim negativo do aparelho: prova anterior invalidada', {
-        userId, corte: cut, comProvaAntes: evidenceByInstance.size + snoozeEvidence.size,
-        comProvaDepois: evidenceAfterCut.size + snoozeAfterCut.size,
-      });
-      return { evidenceByInstance: evidenceAfterCut, snoozeEvidence: snoozeAfterCut, isCapable: true };
-    }
+  // 082 D2 (FR-016a): o boletim NEGATIVO do aparelho invalida a prova anterior a ele.
+  // 120 B (X-3): negativo emitido depois do disparo não corta a prova da dose que já tocou.
+  const cut = await findLatestIncapableAt(supabase, userId, undefined, _latestFireAt(criticalDoses));
+  if (cut) {
+    // Releitura com corte (e não filtro em memória): os leitores devolvem `Set`, sem `created_at`.
+    const evidenceAfterCut = await findInstancesWithAlarmEvidence(supabase, instanceIds, cut);
+    const snoozeAfterCut = snoozed.length > 0
+      ? await findInstancesWithSnoozeEvidence(supabase, snoozed, cut)
+      : new Set();
+    logger.info('boletim negativo do aparelho: prova anterior invalidada', {
+      userId, corte: cut, comProvaAntes: evidenceByInstance.size + snoozeEvidence.size,
+      comProvaDepois: evidenceAfterCut.size + snoozeAfterCut.size,
+    });
+    evidenceByInstance = evidenceAfterCut;
+    snoozeEvidence = snoozeAfterCut;
+    if (!anyCovered()) return { evidenceByInstance, snoozeEvidence, lastDeviceContactAt: null };
   }
+
+  // ADR-133: a prova sobrevive ao aparelho (desinstalar não emite negativo) — só vale com sinal recente.
+  const lastDeviceContactAt = await findLatestDeviceContactAt(supabase, userId);
 
   logger.debug('Evidência de alarme lida para o ciclo', {
     userId, criticas: criticalDoses.length, comProva: evidenceByInstance.size,
-    comProvaDeSoneca: snoozeEvidence.size, isCapable,
+    comProvaDeSoneca: snoozeEvidence.size, lastDeviceContactAt,
   });
 
-  return { evidenceByInstance, snoozeEvidence, isCapable };
+  return { evidenceByInstance, snoozeEvidence, lastDeviceContactAt };
 }
 
 /**
@@ -713,10 +729,10 @@ async function _dispatchUserReminderBlocks(
   // bloco), ela pode ter sido tomada olhando uma dose que não será notificada aqui — e o desvio só
   // acontece para o lado de ENVIAR, porque suprimir exige que TODAS tenham prova e todo subconjunto
   // de um bloco com prova completa também tem. O pior caso é um push a mais, nunca um a menos.
-  const { evidenceByInstance, snoozeEvidence, isCapable } = await _loadCriticalEvidence(userId, criticalDoses);
+  const { evidenceByInstance, snoozeEvidence, lastDeviceContactAt } = await _loadCriticalEvidence(userId, criticalDoses);
 
   for (const block of blocks) {
-    const suppressPushReason = _resolveBlockSuppression(block, evidenceByInstance, snoozeEvidence, isCapable);
+    const suppressPushReason = _resolveBlockSuppression(block, evidenceByInstance, snoozeEvidence, lastDeviceContactAt);
     await _dispatchSingleBlock(userId, block, currentHHMM, currentHour, dispatcher, correlationId, userTz, suppressPushReason);
   }
 }

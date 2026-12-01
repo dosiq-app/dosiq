@@ -207,12 +207,12 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
   // aqui que existe o `instanceId` de cada dose (RC3/F2). O canal só obedece o motivo recebido.
   // ---------------------------------------------------------------------------------------------
   describe('gate por evidência de alarme (082 Slice C)', () => {
-    /** Monta a fila do caminho crítico: settings → instâncias → snoozed → [evidência] → [capacidade] → claim. */
+    /** Monta a fila do caminho crítico: settings → instâncias → snoozed → [evidência] → [negativo] → [contato] → claim. */
     // 082 D2: `negativo` = linhas do último boletim negativo (só lido quando algum bloco SERIA
     // suprimido — omitir quando o ciclo não chega lá); `erroNegativo` simula a falha da leitura;
     // `evidenciaAposCorte`/`sonecaAposCorte` = releitura com `since` quando há corte.
     const armarCiclo = ({
-      instancias, evidencia, capaz = undefined, erroEvidencia = false, soneca = [],
+      instancias, evidencia, contato = undefined, erroEvidencia = false, soneca = [],
       negativo = undefined, erroNegativo = false, evidenciaAposCorte = [], sonecaAposCorte = [],
     }: any) => {
       setMockData([{ user_id: 'user1', notification_mode: 'realtime', timezone: 'America/Sao_Paulo' }]);
@@ -225,7 +225,6 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
       }
       // 082 D1: a leitura de `snoozed` só acontece quando há dose ADIADA no ciclo.
       if (instancias.some(i => i.snoozed_until)) setMockData(soneca);
-      if (capaz !== undefined) setMockData(capaz ? [{ id: 'ev-1' }] : []);
       if (erroNegativo) {
         mockDataQueue.push({ data: null, error: { message: 'connection reset' } });
       } else if (negativo !== undefined) {
@@ -235,6 +234,8 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
         setMockData(evidenciaAposCorte.map(id => ({ dose_instance_id: id })));
         if (instancias.some(i => i.snoozed_until)) setMockData(sonecaAposCorte);
       }
+      // ADR-133: contato do aparelho só é lido quando alguma dose segue com prova após o corte D2.
+      if (contato !== undefined) setMockData(contato);
       setMockData(instancias.map(i => ({ id: i.id })));  // claim
     };
 
@@ -251,12 +252,15 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
       },
     });
 
+    // ADR-133: último sinal do aparelho 15 min antes do disparo (15:15Z) ⇒ prova vale.
+    const CONTATO_RECENTE = [{ created_at: '2026-06-30T15:00:00.000Z' }];
+
     const motivoDespachado = () =>
       mockDispatcher.dispatch.mock.calls[0]?.[0]?.data?.suppress_push_reason;
 
     it('🔴 TODAS as doses do bloco com prova ⇒ suprime como `native_alarm` (dose coberta) [PO-1]', async () => {
       process.env.REMINDER_SOURCE = 'instances';
-      armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: ['inst-1'], negativo: [] });
+      armarCiclo({ contato: CONTATO_RECENTE, instancias: [instanciaCritica('inst-1')], evidencia: ['inst-1'], negativo: [] });
 
       await checkRemindersViaDispatcher(mockDispatcher, 'corr-prova');
 
@@ -269,7 +273,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
 
     it('🔴 sem prova + usuário CAPAZ ⇒ push SAI (nenhum motivo de supressão) [PO-2]', async () => {
       process.env.REMINDER_SOURCE = 'instances';
-      armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [], capaz: true });
+      armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [] });
 
       await checkRemindersViaDispatcher(mockDispatcher, 'corr-capaz');
 
@@ -277,16 +281,70 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
       expect(motivoDespachado()).toBeUndefined();
     });
 
-    it('🔴 sem prova + usuário INCAPAZ ⇒ suprime como `no_alarm_evidence` (silêncio residual do D1) [PO-2]', async () => {
+    it('🔴 sem prova ⇒ push SAI mesmo sem NENHUM evento de aparelho na história (D1 revogado, ADR-133) [PO-134-1]', async () => {
+      // O paciente de tratamento semanal/mensal nunca arma alarme dentro de 72 h: antes ele era
+      // "incapaz" para sempre e todo push crítico dele era suprimido (909abe88, prod 26/11).
       process.env.REMINDER_SOURCE = 'instances';
-      armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [], capaz: false, negativo: [] });
+      armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [] });
 
-      await checkRemindersViaDispatcher(mockDispatcher, 'corr-incapaz');
+      await checkRemindersViaDispatcher(mockDispatcher, 'corr-sem-prova');
 
-      expect(motivoDespachado()).toBe('no_alarm_evidence');
-      // O motivo NÃO pode ser o da dose coberta: são opostos em risco e o relatório do Slice B
-      // trata `suprimida_alarme` como cobertura, que não alerta.
-      expect(motivoDespachado()).not.toBe('native_alarm');
+      expect(mockDispatcher.dispatch).toHaveBeenCalledTimes(1);
+      expect(motivoDespachado()).toBeUndefined();
+      // Sem prova, nem negativo nem contato mudam o desfecho: nenhuma leitura extra (RC3 F5).
+      expect(mockSupabase.order).not.toHaveBeenCalled();
+    });
+
+    describe('ADR-133 — prova exige contato do aparelho nas 72 h antes do disparo', () => {
+      it.each([
+        ['contato 15 min antes', '2026-06-30T15:00:00.000Z', 'native_alarm'],
+        ['contato exatamente 72 h antes (fronteira inclusiva)', '2026-06-27T15:15:00.000Z', 'native_alarm'],
+        ['contato 72 h + 1 s antes', '2026-06-27T15:14:59.000Z', undefined],
+        ['contato há 30 dias (app desinstalado sem boletim)', '2026-05-31T15:15:00.000Z', undefined],
+      ])('%s ⇒ %s [PO-134-7]', async (_caso, contatoEm, esperado) => {
+        process.env.REMINDER_SOURCE = 'instances';
+        armarCiclo({
+          instancias: [instanciaCritica('inst-1')], evidencia: ['inst-1'], negativo: [],
+          contato: [{ created_at: contatoEm }],
+        });
+
+        await checkRemindersViaDispatcher(mockDispatcher, 'corr-contato');
+
+        expect(mockDispatcher.dispatch).toHaveBeenCalledTimes(1);
+        expect(motivoDespachado()).toBe(esperado);
+        expect(mockSupabase.in).toHaveBeenCalledWith('platform', ['android', 'ios']);
+      });
+
+      it('🔴 prova sem NENHUM evento de aparelho ⇒ push SAI [PO-134-7]', async () => {
+        process.env.REMINDER_SOURCE = 'instances';
+        armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: ['inst-1'], negativo: [], contato: [] });
+
+        await checkRemindersViaDispatcher(mockDispatcher, 'corr-contato-nenhum');
+
+        expect(motivoDespachado()).toBeUndefined();
+      });
+
+      it('🔴 erro ao ler o contato ⇒ push SAI (fail-open, INV-3) [PO-134-7]', async () => {
+        process.env.REMINDER_SOURCE = 'instances';
+        armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: ['inst-1'], negativo: [] });
+        mockDataQueue.splice(mockDataQueue.length - 1, 0, { data: null, error: { message: 'connection reset' } });
+
+        await checkRemindersViaDispatcher(mockDispatcher, 'corr-contato-erro');
+
+        expect(mockDispatcher.dispatch).toHaveBeenCalledTimes(1);
+        expect(motivoDespachado()).toBeUndefined();
+      });
+
+      it('🔴 dose ADIADA: referência é snoozed_until (contato recente à soneca vale)', async () => {
+        process.env.REMINDER_SOURCE = 'instances';
+        const adiada = { ...instanciaCritica('inst-1'), scheduled_for: '2026-06-20T15:15:00.000Z', snoozed_until: '2026-06-30T15:25:00.000Z' };
+        const soneca = [{ dose_instance_id: 'inst-1', created_at: '2026-06-30T15:20:04.000Z', platform: 'android' }];
+        armarCiclo({ instancias: [adiada], evidencia: [], soneca, negativo: [], contato: [{ created_at: '2026-06-30T15:20:04.000Z' }] });
+
+        await checkRemindersViaDispatcher(mockDispatcher, 'corr-contato-soneca');
+
+        expect(motivoDespachado()).toBe('native_alarm');
+      });
     });
 
     it('🔴 a supressão da crítica NÃO cala a não-crítica do mesmo ciclo (R-191 + spec §6)', async () => {
@@ -295,7 +353,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
       // (O guard de bloco misto dentro de `_resolveBlockSuppression` é defesa para um chamador
       // futuro — por este caminho ele é inalcançável, e é isso que este teste demonstra.)
       process.env.REMINDER_SOURCE = 'instances';
-      armarCiclo({
+      armarCiclo({ contato: CONTATO_RECENTE,
         instancias: [
           instanciaCritica('inst-1'),
           { ...instanciaCritica('inst-2'), critical_alarm: false },
@@ -321,7 +379,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
       armarCiclo({
         instancias: [{ ...instanciaCritica('inst-1'), snoozed_until: '2026-06-30T15:45:00.000Z' }],
         evidencia: ['inst-1'],
-        capaz: true,
+        
       });
 
       await checkRemindersViaDispatcher(mockDispatcher, 'corr-snooze');
@@ -343,7 +401,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
 
       it('🔴 D1: snoozed android na janela ⇒ suprime como `native_alarm` [PO-D1-1]', async () => {
         process.env.REMINDER_SOURCE = 'instances';
-        armarCiclo({
+        armarCiclo({ contato: CONTATO_RECENTE,
           instancias: [adiada()],
           evidencia: [],
           soneca: [snoozedRow('2026-06-30T15:40:04.000Z')],
@@ -358,7 +416,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
 
       it('🔴 D1: snoozed ios na janela + alarm_scheduled velho ⇒ suprime (a prova é a soneca)', async () => {
         process.env.REMINDER_SOURCE = 'instances';
-        armarCiclo({
+        armarCiclo({ contato: CONTATO_RECENTE,
           instancias: [adiada()],
           evidencia: ['inst-1'],
           soneca: [snoozedRow('2026-06-30T15:41:30.000Z', 'ios')],
@@ -384,7 +442,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
           instancias: [adiada('inst-1', snoozedUntil)],
           evidencia: ['inst-1'],  // alarm_scheduled velho NUNCA prova dose adiada (AP-353)
           soneca: [snoozedRow(createdAt, platform)],
-          capaz: true,
+          
         });
 
         await checkRemindersViaDispatcher(mockDispatcher, 'corr-d1-mutacao');
@@ -400,7 +458,6 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
         setMockData([]);                                                   // snoozed (claim)
         setMockData([]);                                                   // alarm_scheduled
         mockDataQueue.push({ data: null, error: { message: 'connection reset' } }); // snoozed (prova)
-        setMockData([{ id: 'ev-1' }]);                                     // capaz
         setMockData([{ id: 'inst-1' }]);                                   // claim
 
         await checkRemindersViaDispatcher(mockDispatcher, 'corr-d1-erro');
@@ -412,10 +469,10 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
 
     it('🔴 bloco MISTO (uma dose sem prova) ⇒ envia (RC3/F5 — o R-191 manda 1 push por bloco)', async () => {
       process.env.REMINDER_SOURCE = 'instances';
-      armarCiclo({
+      armarCiclo({ contato: CONTATO_RECENTE,
         instancias: [instanciaCritica('inst-1'), instanciaCritica('inst-2')],
         evidencia: ['inst-1'],
-        capaz: true,
+        
         negativo: [],
       });
 
@@ -427,7 +484,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
 
     it('🔴 fail-open: erro ao ler a evidência não suprime nem derruba o lembrete (FR-013)', async () => {
       process.env.REMINDER_SOURCE = 'instances';
-      armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [], capaz: true, erroEvidencia: true });
+      armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [], erroEvidencia: true });
 
       await checkRemindersViaDispatcher(mockDispatcher, 'corr-falha');
 
@@ -459,7 +516,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
 
       it('🟢 prova POSTERIOR ao negativo (re-emitida ao voltar a capaz) ⇒ suprime [PO-D2-1]', async () => {
         process.env.REMINDER_SOURCE = 'instances';
-        armarCiclo({
+        armarCiclo({ contato: CONTATO_RECENTE,
           instancias: [instanciaCritica('inst-1')],
           evidencia: ['inst-1'],
           negativo: [{ created_at: CORTE }],
@@ -476,7 +533,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
       // conta se for ANTERIOR ao disparo da dose (teto = scheduled_for, ou snoozed_until se adiada).
       it('🟢 X-3: leitura do negativo tem teto no disparo da dose (scheduled_for) ⇒ negativo pós-disparo não corta', async () => {
         process.env.REMINDER_SOURCE = 'instances';
-        armarCiclo({
+        armarCiclo({ contato: CONTATO_RECENTE,
           instancias: [instanciaCritica('inst-1')],
           evidencia: ['inst-1'],
           negativo: [],          // o banco aplica o teto: o negativo de 15 s depois não volta
@@ -492,7 +549,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
         process.env.REMINDER_SOURCE = 'instances';
         const noHorario = instanciaCritica('inst-1');
         const adiada = { ...instanciaCritica('inst-2'), snoozed_until: '2026-06-30T15:25:00.000Z' };
-        armarCiclo({ instancias: [noHorario, adiada], evidencia: ['inst-1', 'inst-2'], soneca: [], negativo: [] });
+        armarCiclo({ contato: CONTATO_RECENTE, instancias: [noHorario, adiada], evidencia: ['inst-1', 'inst-2'], soneca: [], negativo: [] });
 
         await checkRemindersViaDispatcher(mockDispatcher, 'corr-x3-duas');
 
@@ -503,7 +560,9 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
       it('🟢 X-3: dose ADIADA usa snoozed_until como disparo', async () => {
         process.env.REMINDER_SOURCE = 'instances';
         const adiada = { ...instanciaCritica('inst-1'), snoozed_until: '2026-06-30T15:25:00.000Z' };
-        armarCiclo({ instancias: [adiada], evidencia: ['inst-1'], soneca: [], negativo: [] });
+        // Prova da soneca (snoozed ~5 min antes de snoozed_until) leva o ciclo até o corte D2.
+        const soneca = [{ dose_instance_id: 'inst-1', created_at: '2026-06-30T15:20:04.000Z', platform: 'android' }];
+        armarCiclo({ contato: CONTATO_RECENTE, instancias: [adiada], evidencia: ['inst-1'], soneca, negativo: [] });
 
         await checkRemindersViaDispatcher(mockDispatcher, 'corr-x3-soneca');
 
@@ -525,19 +584,14 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
         expect(motivoDespachado()).toBeUndefined();
       });
 
-      it('🔴 incapaz + negativo ⇒ push SAI, nunca `no_alarm_evidence` (o negativo é informativo)', async () => {
+      it('🔴 sem prova + negativo ⇒ push SAI, sem pagar a leitura do negativo (RC3 E-3)', async () => {
         process.env.REMINDER_SOURCE = 'instances';
-        armarCiclo({
-          instancias: [instanciaCritica('inst-1')],
-          evidencia: [],
-          capaz: false,
-          negativo: [{ created_at: CORTE }],
-          evidenciaAposCorte: [],
-        });
+        armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [] });
 
-        await checkRemindersViaDispatcher(mockDispatcher, 'corr-d2-incapaz');
+        await checkRemindersViaDispatcher(mockDispatcher, 'corr-d2-sem-prova');
 
         expect(motivoDespachado()).toBeUndefined();
+        expect(mockSupabase.order).not.toHaveBeenCalled();
       });
 
       it('🔴 dose ADIADA com `snoozed` anterior ao negativo ⇒ push SAI [PO-D2-1]', async () => {
@@ -558,7 +612,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
 
       it('F5: ciclo que já ENVIA não paga a leitura do negativo', async () => {
         process.env.REMINDER_SOURCE = 'instances';
-        armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [], capaz: true });
+        armarCiclo({ instancias: [instanciaCritica('inst-1')], evidencia: [] });
 
         await checkRemindersViaDispatcher(mockDispatcher, 'corr-d2-f5');
 
@@ -618,14 +672,13 @@ describe('checkRemindersViaDispatcher — recriação da LA na soneca (spec 101)
     },
     ...over,
   });
-  // settings → instâncias → snoozed → evidência(vazia) → soneca(vazia) → capacidade → claim
+  // settings → instâncias → snoozed → evidência(vazia) → soneca(vazia) → claim
   const armar = (inst) => {
     setMockData([{ user_id: 'user1', notification_mode: 'realtime', timezone: 'America/Sao_Paulo' }]);
     setMockData([inst]);
     setMockData([]);
     setMockData([]);
     if (inst.snoozed_until) setMockData([]);
-    setMockData([{ id: 'ev-1' }]);
     setMockData([{ id: inst.id }]);
   };
 

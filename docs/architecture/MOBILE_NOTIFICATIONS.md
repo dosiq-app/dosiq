@@ -23,7 +23,7 @@ epic: "049"
 
 O Dosiq precisa notificar os usuários sobre lembretes de dose, alertas de estoque e eventos promocionais. Para isso, utilizamos dois sistemas distintos que operam em paralelo: push remoto e alarmes locais.
 
-O push remoto é acionado pelo servidor (tick minuto a minuto de `api/notify.ts`). Ele funciona via Expo Notifications e requer conectividade ativa com a internet. Por essa via saem **os lembretes de dose não crítica** (único caminho que eles têm), o push de dose crítica quando não há prova de alarme local (supressão por evidência — `NOTIFICATION_DELIVERY.md`), relatórios, nudges e alertas de estoque.
+O push remoto é acionado pelo servidor (tick minuto a minuto de `api/notify.ts`). Ele funciona via Expo Notifications e requer conectividade ativa com a internet. Por essa via saem **os lembretes de dose não crítica** (único caminho que eles têm), o push de dose crítica quando não há prova de alarme local, ou quando o aparelho não deu sinal nas 72 h antes da dose (supressão por evidência — `NOTIFICATION_DELIVERY.md` §3, ADR-133), relatórios, nudges e alertas de estoque.
 
 Os alarmes locais operam 100% offline. Eles são baseados no Notifee e processados diretamente no dispositivo. Utilizamos alarmes nativos estritamente para os lembretes críticos de dose: `syncAlarms` (`platform/alarms/useAlarmScheduler.ts`) reconstrói, a cada sincronização, os alarmes das doses críticas `pending` das **próximas 72h** (`LOOK_AHEAD_DAYS = 3`, limitado pela cota de alarmes exatos do Android 12+). Dose não crítica **não** ganha alarme local; aparelho que passa mais de 72h sem sincronizar fica sem alarme agendado. O Notifee permite bypass do modo Não Perturbe, garante precisão no disparo e habilita ações customizadas na tela de bloqueio.
 
