@@ -321,6 +321,7 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
 
         await checkRemindersViaDispatcher(mockDispatcher, 'corr-contato-nenhum');
 
+        expect(mockDispatcher.dispatch).toHaveBeenCalledTimes(1);
         expect(motivoDespachado()).toBeUndefined();
       });
 
@@ -330,6 +331,39 @@ describe('checkRemindersViaDispatcher — dose_instances path', () => {
         mockDataQueue.splice(mockDataQueue.length - 1, 0, { data: null, error: { message: 'connection reset' } });
 
         await checkRemindersViaDispatcher(mockDispatcher, 'corr-contato-erro');
+
+        expect(mockDispatcher.dispatch).toHaveBeenCalledTimes(1);
+        expect(motivoDespachado()).toBeUndefined();
+      });
+
+      it.each([
+        // inst-1 dispara 06-30 15:15, inst-2 (adiada) 07-02 15:15. Contato em 06-28 15:15 cobre a 1ª
+        // (≤ 72 h antes) mas não a 2ª (> 72 h): o bloco precisa ENVIAR.
+        ['contato cobre só a dose mais cedo', '2026-06-28T15:15:00.000Z', undefined],
+        ['contato cobre as duas', '2026-06-29T15:15:00.000Z', 'native_alarm'],
+      ])('🔴 bloco com 2 disparos: %s (contato %s) (referência = disparo mais TARDE)', async (_caso, contatoEm, esperado) => {
+        process.env.REMINDER_SOURCE = 'instances';
+        const tarde = { ...instanciaCritica('inst-2'), snoozed_until: '2026-07-02T15:15:00.000Z' };
+        const soneca = [{ dose_instance_id: 'inst-2', created_at: '2026-07-02T15:10:04.000Z', platform: 'android' }];
+        armarCiclo({
+          instancias: [instanciaCritica('inst-1'), tarde], evidencia: ['inst-1'], soneca, negativo: [],
+          contato: [{ created_at: contatoEm }],
+        });
+
+        await checkRemindersViaDispatcher(mockDispatcher, 'corr-contato-bloco');
+
+        expect(mockDispatcher.dispatch).toHaveBeenCalledTimes(1);
+        expect(motivoDespachado()).toBe(esperado);
+      });
+
+      it('🔴 horário de disparo ilegível ⇒ push SAI (sem referência)', async () => {
+        process.env.REMINDER_SOURCE = 'instances';
+        armarCiclo({
+          instancias: [{ ...instanciaCritica('inst-1'), scheduled_for: 'nao-e-data' }],
+          evidencia: ['inst-1'], negativo: [], contato: CONTATO_RECENTE,
+        });
+
+        await checkRemindersViaDispatcher(mockDispatcher, 'corr-contato-ilegivel');
 
         expect(mockDispatcher.dispatch).toHaveBeenCalledTimes(1);
         expect(motivoDespachado()).toBeUndefined();

@@ -580,15 +580,19 @@ function _isDoseCovered(dose, evidenceByInstance, snoozeEvidence) {
 /** Prova de alarme só vale com sinal do aparelho até 72 h antes do disparo da dose (ADR-133). */
 const DEVICE_CONTACT_WINDOW_MS = 72 * 60 * 60 * 1000;
 
-/** Disparo mais CEDO do bloco (`snoozedUntil || scheduledFor`); `null` se algum é ilegível. @private */
-function _earliestFireAt(doses) {
-  let earliest = null;
+/**
+ * Disparo mais TARDE do bloco (`snoozedUntil || scheduledFor`), em ms; `null` se algum é ilegível.
+ * Suprimir o bloco exige contato recente para TODAS as doses: a referência mais tarde é a mais
+ * exigente, e errar para o lado que envia. @private
+ */
+function _latestFireAtMs(doses) {
+  let latest = null;
   for (const d of doses) {
     const t = Date.parse(d.snoozedUntil || d.scheduledFor);
     if (Number.isNaN(t)) return null;
-    if (earliest === null || t < earliest) earliest = t;
+    if (latest === null || t > latest) latest = t;
   }
-  return earliest;
+  return latest;
 }
 
 /**
@@ -596,7 +600,7 @@ function _earliestFireAt(doses) {
  *
  * Regra do bloco (RC3/F5): o R-191 manda UM push por bloco de N doses, mas a evidência é por dose.
  * Suprime só se TODAS as doses do bloco têm prova E o aparelho deu sinal nas 72 h antes do disparo
- * mais cedo do bloco. Qualquer outra combinação envia: um aviso a mais incomoda, um a menos é a dose
+ * de CADA uma (referência = o disparo mais tarde do bloco). Qualquer outra combinação envia: um aviso a mais incomoda, um a menos é a dose
  * que ninguém lembrou.
  *
  * Sem prova o push sai sempre — não existe mais o ramo "usuário incapaz" (D1 revogado, ADR-133): o
@@ -623,7 +627,7 @@ function _resolveBlockSuppression(block, evidenceByInstance, snoozeEvidence, las
   if (!allHaveEvidence) return null;
 
   const contactAt = lastDeviceContactAt ? Date.parse(lastDeviceContactAt) : NaN;
-  const fireAt = _earliestFireAt(criticalDoses);
+  const fireAt = _latestFireAtMs(criticalDoses);
   if (Number.isNaN(contactAt) || fireAt === null) return null;  // sem referência ⇒ envia
   return contactAt >= fireAt - DEVICE_CONTACT_WINDOW_MS ? 'native_alarm' : null;
 }

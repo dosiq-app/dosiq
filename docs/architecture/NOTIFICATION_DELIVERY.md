@@ -110,7 +110,7 @@ desfazer:
 
 - **Prova exige contato recente (ADR-133).** Desinstalar, trocar ou perder o aparelho não emite
   boletim negativo e a prova sobrevive ao alarme. Por isso a prova só suprime com sinal do aparelho
-  nas 72 h antes do disparo mais cedo do bloco (`snoozed_until || scheduled_for`). Evento do servidor
+  nas 72 h antes do disparo de CADA dose do bloco (referência = o mais tarde, `snoozed_until || scheduled_for`). Evento do servidor
   (`push_sent`) não conta. Custo aceito: quem não abre o app há > 72 h recebe alarme **e** push.
 
 Não é hipotético: um paciente tem **zero** aparelho (só Telegram); o maior consumidor
