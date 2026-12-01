@@ -186,7 +186,9 @@ function _resolveSuppressReason(
   isCriticalDose: boolean
 ): ChannelResultReason | undefined {
   if (!isDoseReminder || !isCriticalDose) return undefined
-  return payload?.metadata?.suppress_push_reason
+  // Só a prova de alarme suprime. Valor desconhecido (ex.: `no_alarm_evidence`, revogado no ADR-133)
+  // nunca cala o push, mesmo que chegue sem passar pelo schema.
+  return payload?.metadata?.suppress_push_reason === 'native_alarm' ? 'native_alarm' : undefined
 }
 
 interface LogSuppressionParams {
@@ -225,8 +227,8 @@ export async function sendExpoPushNotification({ userId, payload, context, repos
 
   // Gate per-dose-criticality (Spec 010 / ADR-056 · 082 Slice C):
   // - Dose crítica (critical_alarm=true): o push é suprimido SÓ quando o reminder mandou
-  //   `suppress_push_reason` — ou seja, quando existe PROVA de alarme para aquela ocorrência, ou
-  //   quando a ausência de prova é ambígua (usuário incapaz de produzi-la, D1).
+  //   `suppress_push_reason = 'native_alarm'` — ou seja, quando existe PROVA de alarme para aquela
+  //   ocorrência com contato recente do aparelho (ADR-133).
   //   O filtro por `native_alarm_enabled` NÃO se aplica mais aqui (RC3/F3): a flag nasce `true` por
   //   omissão no registro do device e está `true` em 9 de 9 aparelhos ativos — ela significa "o app
   //   abriu uma vez", não "o alarme desta dose está armado". Era ela que suprimia o push de quem

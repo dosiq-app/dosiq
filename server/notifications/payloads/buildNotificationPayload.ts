@@ -69,7 +69,7 @@ interface NotificationEventData {
   nudge?: string;
   critical_alarm?: boolean;
   /** 082 Slice C (FR-013b) — ver `metadataSchema.suppress_push_reason`. */
-  suppress_push_reason?: 'native_alarm' | 'no_alarm_evidence';
+  suppress_push_reason?: 'native_alarm';
   doses?: Array<{ protocolId?: string; instanceId?: string | null; [key: string]: unknown }>;
   /** 082 D2 — ver `metadataSchema.doseInstanceIds`. */
   doseInstanceIds?: string[];

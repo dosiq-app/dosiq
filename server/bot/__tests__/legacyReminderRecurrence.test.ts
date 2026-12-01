@@ -15,7 +15,8 @@ vi.mock('../../notifications/apns/dispatchLiveActivityLifecycle.js', () => ({ di
 vi.mock('../../notifications/repositories/criticalEventsRepository.js', () => ({
   findInstancesWithAlarmEvidence: vi.fn(async () => new Set()),
   findInstancesWithSnoozeEvidence: vi.fn(async () => new Set()),
-  isUserAlarmCapable: vi.fn(async () => false),
+  findLatestIncapableAt: vi.fn(async () => null),
+  findLatestDeviceContactAt: vi.fn(async () => null),
 }));
 
 const { checkRemindersViaDispatcher } = await import('../reminders/doseReminders.js');

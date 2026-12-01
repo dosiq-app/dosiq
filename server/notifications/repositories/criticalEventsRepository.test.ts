@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { parseISO } from '../../utils/dateUtils.js'
 import {
   findInstancesWithAlarmEvidence,
-  isUserAlarmCapable,
+  findLatestDeviceContactAt,
   findInstancesWithSnoozeEvidence,
   findLatestIncapableAt,
 } from './criticalEventsRepository'
@@ -96,32 +96,45 @@ describe('findInstancesWithAlarmEvidence', () => {
   })
 })
 
-describe('isUserAlarmCapable', () => {
-  it('usuário com evento na janela é capaz', async () => {
-    const client = makeClient({ data: [{ id: 'e1' }] })
-    expect(await isUserAlarmCapable(client, 'u1')).toBe(true)
+describe('findLatestDeviceContactAt', () => {
+  it('devolve o created_at do último evento de APARELHO do usuário', async () => {
+    const client = makeClient({ data: [{ created_at: '2026-12-01T10:00:00Z' }] })
+
+    expect(await findLatestDeviceContactAt(client, 'u1')).toBe('2026-12-01T10:00:00Z')
+    expect(client._spy.mock.calls).toContainEqual(['eq', 'user_id', 'u1'])
+    expect(client._spy.mock.calls).toContainEqual(['order', 'created_at', { ascending: false }])
+    expect(client._spy.mock.calls).toContainEqual(['limit', 1])
   })
 
-  it('🔴 usuário sem nenhum evento NÃO é capaz (a ausência de prova vira ambígua — D1)', async () => {
+  it('🔴 evento do servidor (push_sent) não é contato: o filtro de platform vai na query', async () => {
+    // O servidor grava `platform = 'server'` a cada push. Sem o filtro, o próprio push enviado
+    // "provaria" que o aparelho está vivo e a prova antiga voltaria a calar o push (ADR-133).
     const client = makeClient({ data: [] })
-    expect(await isUserAlarmCapable(client, 'u1')).toBe(false)
-  })
+    await findLatestDeviceContactAt(client, 'u1')
 
-  it('🔴 fail-open: erro de leitura trata como CAPAZ (o ramo que envia)', async () => {
-    const client = makeClient({ error: { message: 'timeout' } })
-    expect(await isUserAlarmCapable(client, 'u1')).toBe(true)
-  })
-
-  it('🔴 SEM janela de tempo: quem emitiu há meses continua capaz (DOSIQ-SERVER-4)', async () => {
-    // Paciente em 0.34.0 que parou de abrir o app: o último `alarm_scheduled` é antigo. Com janela
-    // ele virava incapaz e o push crítico era suprimido — o filtro por data não pode voltar.
-    const client = makeClient({ data: [{ id: 'e-antigo' }] })
-
-    expect(await isUserAlarmCapable(client, 'u1')).toBe(true)
-
+    expect(client._spy.mock.calls).toContainEqual(['in', 'platform', ['android', 'ios']])
     const methods = client._spy.mock.calls.map((c: unknown[]) => c[0])
     expect(methods).not.toContain('gte')
-    expect(client._spy.mock.calls).toContainEqual(['eq', 'event', 'alarm_scheduled'])
+  })
+
+  it('sem evento de aparelho ⇒ null (o gate envia)', async () => {
+    expect(await findLatestDeviceContactAt(makeClient({ data: [] }), 'u1')).toBeNull()
+  })
+
+  it('🔴 fail-open: erro de leitura ⇒ null (sem contato ⇒ o push sai)', async () => {
+    const client = makeClient({ error: { message: 'timeout' } })
+    expect(await findLatestDeviceContactAt(client, 'u1')).toBeNull()
+  })
+
+  it('🔴 created_at nulo ou ilegível ⇒ null', async () => {
+    expect(await findLatestDeviceContactAt(makeClient({ data: [{ created_at: null }] }), 'u1')).toBeNull()
+    expect(await findLatestDeviceContactAt(makeClient({ data: [{ created_at: 'lixo' }] }), 'u1')).toBeNull()
+  })
+
+  it('userId vazio não vai ao banco', async () => {
+    const client = makeClient({ data: [{ created_at: '2026-12-01T10:00:00Z' }] })
+    expect(await findLatestDeviceContactAt(client, '')).toBeNull()
+    expect(client.from).not.toHaveBeenCalled()
   })
 })
 

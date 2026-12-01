@@ -219,10 +219,11 @@ export const metadataSchema = z.object({
    * o `instanceId` de cada dose existe) e lida pelo canal. Precisa estar declarada AQUI: o
    * `metadataSchema` é whitelist estrita e campo não declarado é removido em silêncio no parse,
    * sem erro e sem teste vermelho (AP-214) — o canal nunca veria a decisão e o gate não teria efeito.
-   *   native_alarm      → todas as doses do bloco têm prova de alarme ⇒ dose COBERTA
-   *   no_alarm_evidence → sem prova e usuário incapaz de produzi-la ⇒ dose NÃO avisada (D1)
+   *   native_alarm → todas as doses do bloco têm prova de alarme ⇒ dose COBERTA
+   * Valor desconhecido (ex.: `no_alarm_evidence`, revogado no ADR-133, ainda guardado em payload da
+   * DLQ) vira `undefined` em vez de erro de parse: sem decisão o push SAI, o lado conservador.
    */
-  suppress_push_reason: z.enum(['native_alarm', 'no_alarm_evidence']).optional(),
+  suppress_push_reason: z.enum(['native_alarm']).optional().catch(undefined),
   /**
    * 082 D2 (smoke T101) — ocorrências que o push avisa. O app registra a dose pelo `instanceId` e
    * apaga da bandeja o push daquela dose; sem o id, o aviso de dose já tomada ficava exibido.

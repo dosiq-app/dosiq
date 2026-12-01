@@ -133,7 +133,7 @@ describe('expoPushChannel — gate alarme nativo (dose)', () => {
     critical_alarm: boolean
     builtAt: string
     /** 082 Slice C — decisão de supressão que o reminder manda ao canal (FR-013b). */
-    suppress_push_reason?: 'native_alarm' | 'no_alarm_evidence'
+    suppress_push_reason?: 'native_alarm'
   }
 
   const doseReminder = (kind = 'dose_reminder') => ({
@@ -199,33 +199,34 @@ describe('expoPushChannel — gate alarme nativo (dose)', () => {
     }
   )
 
-  it('🔴 decisão `no_alarm_evidence` devolve o motivo próprio (vira suprimida_sem_prova)', async () => {
+  it('🔴 ADR-133: motivo desconhecido (`no_alarm_evidence` legado) NÃO suprime ⇒ push sai', async () => {
     mockRepositories.devices.listActiveByUser.mockResolvedValue([
-      { push_token: 'ExponentPushToken[a]', native_alarm_enabled: true },
+      { push_token: 'ExponentPushToken[legado]', native_alarm_enabled: true },
     ])
+    mockExpoClient.sendPushNotificationsAsync.mockResolvedValue([{ status: 'ok' }])
 
     const payload = doseReminder()
-    payload.metadata.suppress_push_reason = 'no_alarm_evidence'
+    ;(payload.metadata as Record<string, unknown>).suppress_push_reason = 'no_alarm_evidence'
 
     const result = await sendExpoPushNotification({
-      userId: 'user-gate-sem-prova',
+      userId: 'user-legado',
       payload,
       context: makeContext(),
       repositories: mockRepositories,
       expoClient: mockExpoClient,
     })
 
-    expect(result.attempted).toBe(0)
-    expect(motivoDe(result)).toBe('no_alarm_evidence')
+    expect(mockExpoClient.sendPushNotificationsAsync).toHaveBeenCalled()
+    expect(result.attempted).toBe(1)
   })
 
   it('🔴 D-C1: supressão SEM nenhum device ⇒ motivo é `no_devices`, não a supressão', async () => {
     // Sem aparelho não havia push a suprimir. Carimbar a supressão aqui atribuiria ao gate um
-    // silêncio que é falta de canal — e inflaria o silêncio residual do D1 (SC-002a).
+    // silêncio que é falta de canal.
     mockRepositories.devices.listActiveByUser.mockResolvedValue([])
 
     const payload = doseReminder()
-    payload.metadata.suppress_push_reason = 'no_alarm_evidence'
+    payload.metadata.suppress_push_reason = 'native_alarm'
 
     const result = await sendExpoPushNotification({
       userId: 'user-gate-sem-device',

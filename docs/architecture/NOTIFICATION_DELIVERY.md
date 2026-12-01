@@ -56,18 +56,19 @@ entrega**.
 | `falhou` | ao menos um canal tentou e errou (`mensagem_erro` preenchida) | **sim** |
 | `sem_canal` | o paciente não tem nenhum canal físico ativo — **nada foi entregue** | **sim** |
 | `suprimida_alarme` | push omitido de propósito: **há prova** de que o alarme local cobre a dose | não — dose **coberta** |
-| `suprimida_sem_prova` | push omitido **sem** prova de alarme, porque o usuário não é capaz de produzi-la | **sim** — ninguém avisou |
+| `suprimida_sem_prova` | **histórico** — sem produtor desde o ADR-133 (2026-12). Era: push omitido sem prova de alarme, porque o usuário não era capaz de produzi-la | **sim** — ninguém avisou |
 | `silenciada` | suprimida por política (quiet hours / consentimento revogado) | não |
 
 **As duas supressões são desfechos opostos em risco e por isso têm nomes diferentes.** Com prova, a
 paciente *vai* ser avisada pelo alarme do aparelho. Sem prova e sem capacidade de produzi-la,
-ninguém a avisou — é o silêncio residual que o SC-002a mede. Colapsar as duas faria a dose não
+ninguém a avisou — era o silêncio residual que o SC-002a media. Desde o ADR-133 a dose sem prova
+sempre recebe push e o status não é mais produzido; a apuração segue contando-o (deve ficar em 0). Colapsar as duas faria a dose não
 avisada sair do relatório diário carimbada como cobertura: a mesma família do defeito do §1.
 
 Duas regras que o ADR-100 fixa e que valem para qualquer canal novo:
 
 - **O canal informa o motivo, o dispatcher decide o status** (R-200). O canal devolve um `reason`
-  (`native_alarm` · `no_alarm_evidence` · `no_devices` · `no_chat` · `not_configured`); quem
+  (`native_alarm` · `no_devices` · `no_chat` · `not_configured`); quem
   converte motivo em status é `determineOverallStatus`.
 - **Resultado sem tentativa não é sucesso.** `attempted: 0` deixou de ser descartado antes de
   compor o status — era exatamente ali que as 930 linhas nasciam.
@@ -87,12 +88,13 @@ A supressão exige **prova daquela ocorrência** — um evento `alarm_scheduled`
 ```
 reminder (tem o instanceId de cada dose)
   ├─ lê evidência EM LOTE para as doses críticas do ciclo
-  ├─ lê capacidade do USUÁRIO (já emitiu alarm_scheduled alguma vez — sem janela)
+  ├─ (só se há prova) corta pelo último boletim negativo (D2)
+  ├─ (só se ainda há prova) lê o último CONTATO do aparelho (platform android/ios)
   ▼
-decide POR BLOCO:
-   todas as doses com prova          → suprime  → status suprimida_alarme   (dose COBERTA)
-   alguma sem prova + usuário capaz  → ENVIA
-   alguma sem prova + não capaz      → suprime  → status suprimida_sem_prova (silêncio residual)
+decide POR BLOCO (ADR-133):
+   alguma sem prova                                   → ENVIA
+   todas com prova + contato ≥ disparo − 72 h         → suprime → status suprimida_alarme (COBERTA)
+   todas com prova + sem contato recente / erro       → ENVIA
   ▼
 dispatcher → metadata.suppress_push_reason → o canal obedece, não decide
 ```
@@ -103,10 +105,15 @@ desfazer:
 | eixo | granularidade | onde vive |
 |---|---|---|
 | evidência | por **OCORRÊNCIA** | `dose_critical_events.dose_instance_id` |
-| capacidade | por **USUÁRIO** | já emitiu `alarm_scheduled` alguma vez (sem janela desde 2026-11-14 — a janela de 7 d calava o paciente que parou de abrir o app; DOSIQ-SERVER-4) |
+| contato | por **USUÁRIO** | último evento com `platform ∈ {android, ios}` (ADR-133). Substitui a "capacidade" do D1, revogada: o paciente de tratamento semanal/mensal nunca armava alarme dentro de 72 h e ficava "incapaz" para sempre — todo push crítico dele era suprimido (spec 134) |
 | envio | por **APARELHO** | `notification_devices` |
 
-Não é hipotético: um paciente é capaz e tem **zero** aparelho (só Telegram); o maior consumidor
+- **Prova exige contato recente (ADR-133).** Desinstalar, trocar ou perder o aparelho não emite
+  boletim negativo e a prova sobrevive ao alarme. Por isso a prova só suprime com sinal do aparelho
+  nas 72 h antes do disparo de CADA dose do bloco (referência = o mais tarde, `snoozed_until || scheduled_for`). Evento do servidor
+  (`push_sent`) não conta. Custo aceito: quem não abre o app há > 72 h recebe alarme **e** push.
+
+Não é hipotético: um paciente tem **zero** aparelho (só Telegram); o maior consumidor
 crítico tem **6** aparelhos.
 
 ### Regras que não são negociáveis
