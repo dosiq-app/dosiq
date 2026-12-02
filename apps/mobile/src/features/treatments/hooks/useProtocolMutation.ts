@@ -29,6 +29,9 @@ const TREATMENTS_CACHE_KEY = '@dosiq/treatments-snapshot'
 const TODAY_CACHE_KEY = '@dosiq/today-snapshot'
 const STOCK_CACHE_KEY = '@dosiq/stock-snapshot'
 
+/** Snapshots que uma edição de tratamento invalida (R-236) — reusado por quem grava fora deste hook. */
+export const PROTOCOL_UPDATE_INVALIDATE_KEYS = [PROTOCOLS_CACHE_KEY, TREATMENTS_CACHE_KEY, TODAY_CACHE_KEY, STOCK_CACHE_KEY]
+
 // 085 (FR-008a): retomar diz QUANDO é a próxima dose. Em dias alternados a âncora é o início do
 // tratamento (D-1), então retomar num dia sem dose deixaria o app calado — a cópia paga esse custo.
 function resumeMessage(protocol) {
@@ -85,12 +88,7 @@ export function useProtocolMutation() {
    *     altera consumo diário → daysRemaining recalcula)
    */
   const mutationUpdate = useMutation({
-    invalidateKeys: [
-      PROTOCOLS_CACHE_KEY,
-      TREATMENTS_CACHE_KEY,
-      TODAY_CACHE_KEY,
-      STOCK_CACHE_KEY,
-    ],
+    invalidateKeys: PROTOCOL_UPDATE_INVALIDATE_KEYS,
     onSuccess: () => {
       show('Tratamento atualizado', { variant: 'success' })
     },

@@ -11,7 +11,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
 import { formatNumberPtBR, normalizeText } from '@dosiq/core'
-import { boxText, treatmentDoseText, scheduleQuestion, formLabel, treatmentSetupLine, concentrationLabel } from '@dashboard/utils/setupCopy'
+import { boxText, linkReasonText, treatmentDoseLine, scheduleQuestion, formLabel, treatmentSetupLine, concentrationLabel } from '@dashboard/utils/setupCopy'
 import type { SetupCardPick } from '@dosiq/core'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
 
@@ -37,6 +37,8 @@ interface SetupCardProps {
   onDismissLink?: () => void
   onFixForm?: () => void
   onKeepForm?: () => void
+  /** "Está certo" do Confira a dose por volume: confirma o tratamento como está. */
+  onKeepDose?: () => void
   /** Foco da Hoje (emenda PO 20/11): só o foco tem botão cheio; fora dele, contorno. */
   emphasis?: boolean
 }
@@ -148,7 +150,7 @@ function MissingStepCard({ medicine, onDefine, emphasis }: SetupCardProps) {
   )
 }
 
-function CheckCard({ card, protocol, medicine, onAdjust, onCheck, onUseUnit, onPickBox, emphasis }: SetupCardProps) {
+function CheckCard({ card, protocol, medicine, onAdjust, onCheck, onUseUnit, onPickBox, onKeepDose, emphasis }: SetupCardProps) {
   if (card.kind !== 'confira') return null
   const v = card.verdict
   const name = medicine?.name ?? protocol?.name ?? 'Remédio'
@@ -167,6 +169,25 @@ function CheckCard({ card, protocol, medicine, onAdjust, onCheck, onUseUnit, onP
       </Shell>
     )
   }
+  if (v.reason === 'volume') {
+    const ml = formatNumberPtBR(Number(protocol?.dosage_per_intake))
+    return (
+      <Shell tone="warning" eyebrow="Confira a dose" testID="setup-card-volume" emphasis={emphasis}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>{name}</Text>
+          <ConcentrationChip medicine={medicine} />
+        </View>
+        <Text style={styles.line}>
+          <Text style={styles.bold}>No tratamento:</Text>{` ${treatmentDoseLine(protocol, medicine)}`}
+        </Text>
+        <Text style={styles.muted}>{`${ml} mL de uma vez é muito para uma aplicação. Confira na receita quanto você aplica.`}</Text>
+        <View style={styles.buttons}>
+          <Button kind={main(emphasis)} label="Ajustar a dose" onPress={onAdjust} testID="setup-adjust-dose" />
+          {onKeepDose ? <Button kind="secondary" label="Está certo" onPress={onKeepDose} testID="setup-keep-dose" /> : null}
+        </View>
+      </Shell>
+    )
+  }
   if (v.reason === 'unidade') {
     const useLabel = `Usar ${formatNumberPtBR(Number(protocol?.dosage_per_intake))} ${v.box?.unit ?? 'mg'}`
     return (
@@ -176,7 +197,7 @@ function CheckCard({ card, protocol, medicine, onAdjust, onCheck, onUseUnit, onP
           <ConcentrationChip medicine={medicine} />
         </View>
         <Text style={styles.line}>
-          <Text style={styles.bold}>No tratamento:</Text>{` ${treatmentDoseText(protocol)} por aplicação`}
+          <Text style={styles.bold}>No tratamento:</Text>{` ${treatmentDoseLine(protocol, medicine)}`}
         </Text>
         {/* "Usar X mg" só troca a unidade e mantém o número — certo só se a receita diz isso (não é conversão). */}
         <Text style={styles.muted}>Injetável não se mede em gotas. Confira a receita.</Text>
@@ -198,7 +219,7 @@ function CheckCard({ card, protocol, medicine, onAdjust, onCheck, onUseUnit, onP
         {v.multidose ? ` ${boxText(v.box)}` : ` ${boxText(v.box)} por aplicação`}
       </Text>
       <Text style={styles.line}>
-        <Text style={styles.bold}>No tratamento:</Text>{` ${treatmentDoseText(protocol)} por aplicação`}
+        <Text style={styles.bold}>No tratamento:</Text>{` ${treatmentDoseLine(protocol, medicine)}`}
       </Text>
       <View style={styles.buttons}>
         <Button kind={main(emphasis)} label="Conferir" onPress={onCheck} testID="setup-check" />
@@ -255,7 +276,7 @@ function LinkCard({ medicine, linkMatches = [], onLink, onDismissLink, emphasis 
       {sameName ? (
         <View style={styles.head}>
           <Text style={styles.title} accessibilityRole="header">{`${item.name} na lista oficial`}</Text>
-          <Text style={styles.muted}>Confira e vincule para corrigir a forma.</Text>
+          <Text style={styles.muted}>{linkReasonText(medicine, item)}</Text>
         </View>
       ) : (
         // Sem chip aqui: depois de "é o Mounjaro?" ele pareceria a concentração do PROPOSTO.

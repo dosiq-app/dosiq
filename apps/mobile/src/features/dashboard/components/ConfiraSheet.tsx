@@ -11,10 +11,10 @@
 import { useState } from 'react'
 import { View, Text, Modal, Pressable, StyleSheet, Platform, StatusBar, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { describeTreatment, formatDose } from '@dosiq/core'
+import { describeTreatment, entriesHaveDose, formatDose } from '@dosiq/core'
 import type { StrengthEntry } from '@dosiq/core'
 import SetupMedHeader from '@dashboard/components/SetupMedHeader'
-import { boxText, treatmentDoseText, labelText, isCurrentBox, concentrationLabel } from '@dashboard/utils/setupCopy'
+import { boxText, treatmentDoseText, treatmentDoseLine, labelText, isCurrentBox, concentrationLabel } from '@dashboard/utils/setupCopy'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
 
 type Step = 'ask' | 'box' | 'dose'
@@ -90,7 +90,7 @@ function Row({ title, sub, onPress, testID }: { title: string; sub: string; onPr
 function AskStep({ protocol, medicine, verdict, entries, onKeep, onEditTreatment, onStep }: ConfiraSheetProps & { onStep: (s: Step) => void }) {
   const box = verdict?.box
   const single = box?.dose !== null && box?.dose !== undefined
-  const treat = treatmentDoseText(protocol)
+  const treat = treatmentDoseText(protocol, medicine)
   const caixa = <Row key="box" title="A caixa" sub={"Escolher pelo rótulo da caixa.\nAjusta o cadastro do remédio."} onPress={() => onStep('box')} testID="confira-row-box" />
   const dose = single
     ? <Row key="dose" title="A dose" sub={`A receita diz ${boxText(box)}, a dose do rótulo.\nAjusta o tratamento.`} onPress={() => onStep('dose')} testID="confira-row-dose" />
@@ -103,7 +103,10 @@ function AskStep({ protocol, medicine, verdict, entries, onKeep, onEditTreatment
   // Multidose (smoke 20/11, P6): a caneta só marca as doses do mostrador — dose fora dele é o erro provável
   // (`probableSide: 'dose'` no core) ⇒ "A dose" primeiro. Antes caía na ordem da dose única ("Nada" 1º).
   let ordered = [keep, caixa, dose]
-  if (verdict?.probableSide === 'caixa') ordered = [caixa, dose, keep]
+  // "A caixa" só vem primeiro se alguma caixa da lista aplica a dose do tratamento; senão, a dose.
+  const boxFitsDose = entriesHaveDose(entries, protocol?.dosage_per_intake, protocol?.intake_unit)
+  if (verdict?.probableSide === 'caixa' && boxFitsDose) ordered = [caixa, dose, keep]
+  else if (verdict?.probableSide === 'caixa') ordered = [dose, caixa, keep]
   else if (verdict?.multidose) ordered = [dose, caixa, keep]
   const rows = hasOtherBox ? ordered : ordered.filter((r) => r !== caixa)
   return (
@@ -118,7 +121,7 @@ function AskStep({ protocol, medicine, verdict, entries, onKeep, onEditTreatment
         </View>
         <View style={styles.side} testID="confira-side-treatment">
           <Text style={styles.sideLabel}>NO TRATAMENTO</Text>
-          <Text style={styles.sideValue}>{`${treat} por aplicação`}</Text>
+          <Text style={styles.sideValue}>{treatmentDoseLine(protocol, medicine)}</Text>
         </View>
       </View>
       <View style={styles.ask}>
@@ -223,7 +226,7 @@ function DoseStep({ protocol, medicine, verdict, today, busy, onApplyDose, onBac
       <SetupMedHeader protocol={protocol} medicine={medicine} />
       <Text style={styles.title} accessibilityRole="header">A dose do tratamento passa a ser:</Text>
       <View style={styles.side} testID="confira-sentence">
-        <Text style={styles.sideValue}>{`${treatmentDoseText(protocol)}  →  ${boxText(box)} por aplicação`}</Text>
+        <Text style={styles.sideValue}>{`${treatmentDoseText(protocol, medicine)}  →  ${boxText(box)} por aplicação`}</Text>
         {desc.frequency ? <Text style={styles.sideNote}>{desc.frequency}</Text> : null}
       </View>
       <Text style={styles.body}>{`A dose única inteira (${formatDose(box?.volumeMl, 'ml')}) em cada aplicação.`}</Text>

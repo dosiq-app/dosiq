@@ -128,3 +128,21 @@ describe('pickSetupCard (AC6.1 · AC6.3 · AC6.6)', () => {
     expect(pickSetupCard({ ...base, protocols: [{ id: 'p', created_at: null }], verdicts: { p: { status: 'indeterminado' } } })).toBeNull()
   })
 })
+
+describe('classifyCoherence — volume digitado em mL (teto de leitura, sem catálogo)', () => {
+  const noregyna = { presentation: 'injetavel', dosage_per_pill: 50, dosage_unit: 'mg/ml' }
+  const t = (dose: number | string, intake_unit: string | null = 'ml') => ({ dosage_per_intake: dose, intake_unit })
+  it('Noregyna 50 mL sem entradas do catálogo ⇒ incoerente por volume, sem caixa', () => {
+    expect(classifyCoherence(t(50), noregyna, [])).toEqual({ status: 'incoerente', reason: 'volume', box: null, doseMass: null, probableSide: 'dose', fixAvailable: false, multidose: false })
+  })
+  it('mesmo com catálogo, o volume vence', () => {
+    expect(classifyCoherence(t(6), noregyna, [{ d: 50, u: 'mg/ml', lv: null, dd: [] }])).toMatchObject({ reason: 'volume' })
+  })
+  it.each([[5, 'ml'], [2, 'ml'], [50, 'mg'], [50, null]])('dose %s %s ⇒ não é volume', (dose, unit) => {
+    const v = classifyCoherence(t(dose, unit as any), noregyna, [])
+    expect(v.status === 'incoerente' && v.reason === 'volume').toBe(false)
+  })
+  it('líquido oral em mL não entra', () => {
+    expect(classifyCoherence(t(50), { ...noregyna, presentation: 'liquido' }, []).status).toBe('indeterminado')
+  })
+})

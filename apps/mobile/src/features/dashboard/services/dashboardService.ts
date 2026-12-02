@@ -127,7 +127,9 @@ export async function getMedicinesData(medicineIds) {
     // R-295: coluna `text` com SELECT de `authenticated` em prod e QA (MCP 2026-11-15).
     // 125 fatia 2 (FR-019): `anvisa_registration` busca as forças do registro no sidecar 127. R-295: prod e QA 2026-11-19.
     // 125 fatia 2a (FR-037): `active_ingredient` casa o remédio sem código com a lista (Vincular). R-295: prod e QA 2026-11-22.
-    .select('id, name, type, presentation, dosage_per_pill, dosage_unit, concentration_volume_ml, units_per_ml, therapeutic_class_code, anvisa_registration, active_ingredient')
+    // Código com descrição = catálogo; sem descrição = backfill curado, nunca tratado como catálogo
+    // (`classCodeOrigin`). R-295: `therapeutic_class` conferida em prod 2026-12-02.
+    .select('id, name, type, presentation, dosage_per_pill, dosage_unit, concentration_volume_ml, units_per_ml, therapeutic_class_code, therapeutic_class, anvisa_registration, active_ingredient')
     .in('id', medicineIds)
 
   if (error) throw error
@@ -144,6 +146,7 @@ export async function getMedicinesData(medicineIds) {
       concentration_volume_ml: m.concentration_volume_ml,
       units_per_ml: m.units_per_ml,
       therapeutic_class_code: m.therapeutic_class_code ?? null,
+      therapeutic_class: m.therapeutic_class ?? null,
       anvisa_registration: m.anvisa_registration ?? null
     }
     return acc

@@ -7,6 +7,19 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Cards de conferência e tratamento antigo coerentes em todas as telas (spec 135, Fatia A)
+
+- **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS sobre telas que já existem; canal: **OTA** junto da spec 134 B, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):
+  - Tratamento de injetável cadastrado sem unidade de dose passa a ler "1 aplicação" (ou "N aplicações") no card da Hoje, no miolo e na aba Tratamentos, em vez de "1 mL" numa tela e "1 aplicação de 1,34 mg/mL" na outra. O miolo mostra a força como no rótulo ("15 mg / 0,5 mL") quando o volume é conhecido.
+  - Aviso de volume: dose digitada em mL num injetável acima de 5 mL avisa, com ou sem catálogo (ampola de 2 a 5 mL não avisa), no form e na Hoje: o card "Confira a dose" aponta o volume ("50 mL de uma vez é muito para uma aplicação") com "Ajustar a dose", que abre o tratamento, e "Está certo". O card não propõe outra dose. Tratamento sem unidade de dose deixa de comparar aplicações com os mg da caneta e nenhum aviso sai com unidade vazia.
+  - Editar um tratamento sem unidade de dose não marca nenhuma unidade sozinho: salvar pede a escolha. Tratamento novo segue o padrão de antes.
+  - Folha "A dose pode ter mudado": abre também quando a força troca de mg para mg/mL (ou UI para mg/mL). Quando o remédio deixa de ser comprimido e vira caneta de dose única confirmada pela lista oficial, e a dose em mg é a mesma da caneta, a folha oferece "Usar {dose}"; só o toque grava. Tratamento com escada nunca recebe a oferta.
+  - Seletor "Acompanhar" distingue dois tratamentos do mesmo remédio (nome do tratamento ou horário). A busca na lista oficial mostra o ícone da forma do remédio. O "Confira o remédio" diz o motivo real (forma, dosagem ou identidade).
+  - Injetável sem registro com nome exato de uma marca da lista passa pela conferência da dose com as forças da marca, sem gravar o registro. Casamento aproximado de nome cuja forma contradiz a lista deixa de convidar a vincular. Na folha "O que precisa ajustar?", "A dose" vem antes de "A caixa" quando nenhuma caixa da lista tem a dose do tratamento. Código de classe do preenchimento curado (sem descrição) deixa de ser tratado como catálogo.
+  - A Hoje sem adesão, com Agenda só no dia de dose e sem lembrete de última medida passa a valer para quem tem só tratamentos GLP-1 ou de cadência de 7 dias ou mais (antes, só GLP-1).
+  - Evento `medicine_presentation_selected` ganha `position` e `list_size` na escolha da concentração (sem a força).
+- **Backend / relatório** (`Fixed`): o relatório para o médico mostra o injetável sem unidade de dose como "N aplicações", não "N mL". Push, Telegram, Live Activity, cartão de emergência e chatbot seguem com o mesmo texto.
+
 ### Alarme de dose crítica armado também para tratamento semanal e mensal (spec 134, Fatia B)
 
 - **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias OTA da spec 135, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):

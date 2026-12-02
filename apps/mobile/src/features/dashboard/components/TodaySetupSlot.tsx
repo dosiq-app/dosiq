@@ -138,6 +138,7 @@ export default function TodaySetupSlot({ setup, protocols, today, nowTime, refre
         onDismissLink={() => { void setup.dismissLink() }}
         onFixForm={() => { void fixForm() }}
         onKeepForm={() => { void setup.confirmForm() }}
+        onKeepDose={() => { void keep() }}
       />
       {sheet === 'link' && medicine ? (
         <MedicineAnvisaSheet

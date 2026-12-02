@@ -358,3 +358,46 @@ describe('checkDosePlausibility — contagem alta por tomada (smoke 1c, PO 19/11
     expect(w.message).toBe('São 3 aplicações de uma vez. Cada aplicação costuma ser 1 caneta ou 1 ampola. Confira na receita quantas você aplica.')
   })
 })
+
+describe('checkDosePlausibility — volume em mL de injetável e unidade nula (spec 135 A1/A2/C2, PO-135-4)', () => {
+  const kinds = (input: Parameters<typeof checkDosePlausibility>[0]) => checkDosePlausibility(input).map((w) => w.kind)
+  it('Noregyna "50 mL" sem catálogo ⇒ aviso de volume', () => {
+    const w = checkDosePlausibility({ dose: 50, doseUnit: 'ml', presentation: 'injetavel' })
+    expect(w.map((x) => x.kind)).toEqual(['exceeds_injection_volume'])
+    expect(w[0].message).toBe('50 mL de uma vez é muito para uma aplicação. Confira a dose na receita.')
+  })
+  it('mL acima de 5 avisa também com catálogo (concentração e caneta)', () => {
+    expect(kinds({ dose: 6, doseUnit: 'ml', presentation: 'injetavel', concentrationMgPerMl: 30, penContent: 15, denominatorMl: 0.5 })).toContain('exceeds_injection_volume')
+  })
+  it.each([2, 3, 5])('ampola IM de %s mL não avisa', (dose) => {
+    expect(kinds({ dose, doseUnit: 'ml', presentation: 'injetavel' })).toEqual([])
+  })
+  it('mL em líquido oral não entra nesta regra', () => {
+    expect(kinds({ dose: 10, doseUnit: 'ml', presentation: 'liquido' })).not.toContain('exceeds_injection_volume')
+  })
+  it('unidade nula: sem exceeds_pen (aplicações × mg), count_looks_high cobre', () => {
+    expect(kinds({ dose: 8, doseUnit: null, presentation: 'injetavel', penContent: 2.5 })).toEqual(['count_looks_high'])
+  })
+  it('nenhum aviso sai com unidade vazia ou espaço duplo', () => {
+    for (const doseUnit of [null, undefined, '']) {
+      for (const w of checkDosePlausibility({ dose: 8, doseUnit, presentation: 'injetavel', penContent: 2.5, concentrationMgPerMl: 1.34 })) {
+        expect(w.message).not.toMatch(/ {2}| \.|\d  /)
+      }
+    }
+  })
+})
+
+describe('describeTreatment — força no formato do rótulo (spec 135 A7, PO-135-6)', () => {
+  const base = { medicineName: null, presentation: 'injetavel', dose: 1, frequency: 'semanal', weekdays: ['terça'], today: TODAY }
+  it('com volume ⇒ "15 mg / 0,5 mL", nunca a concentração por mL', () => {
+    const d = describeTreatment({ ...base, dosagePerPill: 30, dosageUnit: 'mg/ml', concentrationVolumeMl: 0.5 })
+    expect(d.dose).toBe('1 aplicação de 15 mg / 0,5 mL')
+  })
+  it('sem volume ⇒ força salva como antes', () => {
+    expect(describeTreatment({ ...base, dosagePerPill: 2.5, dosageUnit: 'mg' }).dose).toBe('1 aplicação de 2,5 mg')
+  })
+  it('força sem unidade ou zero ⇒ sem número solto na frase', () => {
+    expect(describeTreatment({ ...base, presentation: 'comprimido', dosagePerPill: 2.5, dosageUnit: null }).dose).toBe('1 comprimido')
+    expect(describeTreatment({ ...base, presentation: 'comprimido', dosagePerPill: 0, dosageUnit: 'mg' }).dose).toBe('1 comprimido')
+  })
+})

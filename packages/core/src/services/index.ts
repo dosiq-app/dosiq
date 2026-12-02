@@ -130,6 +130,10 @@ export {
   pickSetupCard,
   SETUP_WINDOW_DAYS,
   diffCatalogBox,
+  strengthClassChanged,
+  convertCountDoseOnFormChange,
+  classCodeOrigin,
+  entriesHaveDose,
   describeBoxChange,
   formMismatch,
 } from './treatmentSetup'
@@ -184,6 +188,7 @@ export {
   summarizeWedgeProfile,
   summarizeTrackedProfile,
   trackableCadence,
+  isLongCadenceProfile,
   normalizeClassCode,
   inferMeasure,
   effectiveMeasure,
@@ -247,6 +252,7 @@ export {
   isStrengthsAligned,
   indexByRegistration,
   strengthEntriesFor,
+  strengthEntriesAtPosition,
 } from './cmed/cmedStrengths'
 export type { CmedStrengths, CmedStrengthsDecodeResult, StrengthEntry } from './cmed/cmedStrengths'
 export { packageFromText, presentationFromRow } from './cmed/cmedPackage'

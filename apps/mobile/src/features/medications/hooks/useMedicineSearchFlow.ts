@@ -33,6 +33,12 @@ export interface AnvisaSheetSelection {
   cmedDraft?: CmedMedicineDraft
 }
 
+/** Índice da concentração que contém a linha escolhida (ela ou um dos laboratórios); fora ⇒ null. */
+export function presentationPosition(options: ReadonlyArray<{ rowIdx: number; laboratories?: ReadonlyArray<{ rowIdx: number }> }>, rowIdx: number): number | null {
+  const i = options.findIndex((o) => o.rowIdx === rowIdx || (o.laboratories ?? []).some((l) => l.rowIdx === rowIdx))
+  return i >= 0 ? i : null
+}
+
 type PresentationOutcome = 'single' | 'picked' | 'not_listed' | 'back' | 'unavailable'
 
 function optionsForItem(index: CmedIndex | null, item: any): PickerConcentration[] {
@@ -141,11 +147,15 @@ export function useMedicineSearchFlow({ active, onSelect, linkTarget = null }: S
       console.warn('[useMedicineSearchFlow] item sem embalagem CMED:', item?.name)
     }
     const draft = row && cmed.index ? withDialDoses(medicineDraftFromRow(row), cmed.index, item, row) : undefined
+    const options = optionsForItem(cmed.index, item)
+    // Posição 0-based da concentração escolhida na lista e o tamanho dela — nunca a força (dado de dose, CON-034).
+    const position = outcome === 'picked' && rowIdx !== undefined ? presentationPosition(options, rowIdx) : null
     logEvent(EVENTS.MEDICINE_PRESENTATION_SELECTED, {
       surface: SURFACES.MOBILE,
       outcome,
-      presentation_count: countConcentrationChoices(optionsForItem(cmed.index, item)),
+      presentation_count: countConcentrationChoices(options),
       dose_ambiguous: draft?.doseAmbiguous ?? false,
+      ...(position !== null ? { position, list_size: options.length } : {}),
     })
     onSelect?.(draft ? { anvisaItem: item, cmedDraft: draft } : { anvisaItem: item })
     selectingRef.current = false

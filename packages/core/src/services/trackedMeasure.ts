@@ -171,6 +171,7 @@ export function trackableCadence(
 export interface TrackedProfileProtocol extends WedgeProfileProtocol {
   frequency?: string | null
   interval_days?: number | null
+  weekdays?: ReadonlyArray<string> | null
 }
 
 export interface TrackedEligible {
@@ -186,6 +187,8 @@ export interface TrackedProfileSummary extends WedgeProfileSummary {
    *  mais recentemente (empate ⇒ maior `id`). `null` ⇒ sem módulo. */
   moduleProtocolId: string | null
   moduleIsWedge: boolean
+  /** Modo cadência longa da Hoje (`isLongCadenceProfile`). */
+  longCadence: boolean
 }
 
 function latestStarted<T extends { id: string; start_date?: string | null }>(list: readonly T[]): T | null {
@@ -216,6 +219,26 @@ export function summarizeTrackedProfile(
     eligible.push({ id: p.id, isWedge, cadence })
     if (!isWedge) nonWedge.push(p)
   }
-  if (wedge.wedgeProtocolId) return { ...wedge, eligible, moduleProtocolId: wedge.wedgeProtocolId, moduleIsWedge: true }
-  return { ...wedge, eligible, moduleProtocolId: latestStarted(nonWedge)?.id ?? null, moduleIsWedge: false }
+  const longCadence = isLongCadenceProfile(protocols, classCodeByMedicine)
+  if (wedge.wedgeProtocolId) return { ...wedge, eligible, moduleProtocolId: wedge.wedgeProtocolId, moduleIsWedge: true, longCadence }
+  return { ...wedge, eligible, moduleProtocolId: latestStarted(nonWedge)?.id ?? null, moduleIsWedge: false, longCadence }
+}
+
+/**
+ * Modo cadência longa da Hoje: sem adesão, Agenda só no dia de dose, sem nudge de medida.
+ * Liga quando CADA tratamento ativo é wedge ou tem cadência ≥ 7 dias — estende o perfil só wedge, que
+ * continua decidido por `classifyWedge`. Semanal com 2+ dias da semana não é cadência longa (doses na
+ * mesma semana). Lista vazia ⇒ false (sem tratamento, a Hoje é a de sempre).
+ */
+export function isLongCadenceProfile(
+  protocols: ReadonlyArray<TrackedProfileProtocol>,
+  classCodeByMedicine: Readonly<Record<string, string | null | undefined>>
+): boolean {
+  if (protocols.length === 0) return false
+  return protocols.every((p) => {
+    const wedge = !!p.medicine_id && classifyWedge(classCodeByMedicine[p.medicine_id]) === 'glp1_antiobesidade'
+    if (wedge) return true
+    if (p.frequency === 'semanal' && Array.isArray(p.weekdays) && p.weekdays.length > 1) return false
+    return (weeklyCadenceDays(p) ?? 0) >= 7
+  })
 }

@@ -45,6 +45,7 @@ jest.mock('@dosiq/core', () => {
   return {
     ...actual,
     strengthEntriesFor: jest.fn(() => [5, 10, 15, 20, 25, 30].map((d) => ({ d, u: 'mg/ml', lv: 0.5, dd: [], amb: false }))),
+    strengthEntriesAtPosition: jest.fn(() => [5, 10, 15, 20, 25, 30].map((d) => ({ d, u: 'mg/ml', lv: 0.5, dd: [], amb: false }))),
   }
 })
 
@@ -202,12 +203,45 @@ describe('useTodaySetup', () => {
     await waitFor(() => expect(result.current.card).toEqual({ kind: 'cadastrado', protocolId: 'p1' }))
   })
 
+  describe('135 C1 — marca exata sem registro (PO-135-7)', () => {
+    const semRegistro = { ...mounjaro, anvisa_registration: null }
+    it('Mounjaro "2,5 mg": a caixa fecha ⇒ sem Confira', async () => {
+      mockStrengths.current = readyStrengths()
+      mockDatabase.current = { items: [{ name: 'Mounjaro', forms: ['injetavel'] }], version: '1', isReady: true, error: null }
+      const { result } = renderHook(() => useTodaySetup({ data: data([proto({ medicine: semRegistro, dosage_per_intake: 2.5 })]), stale: false }))
+      await waitFor(() => expect(result.current.card).not.toBeNull())
+      expect(result.current.card?.kind).not.toBe('confira')
+    })
+    it('Mounjaro "60 mg": a caixa não fecha ⇒ Confira, com as forças da marca', async () => {
+      mockStrengths.current = readyStrengths()
+      mockDatabase.current = { items: [{ name: 'Mounjaro', forms: ['injetavel'] }], version: '1', isReady: true, error: null }
+      const { result } = renderHook(() => useTodaySetup({ data: data([proto({ medicine: semRegistro, dosage_per_intake: 60 })]), stale: false }))
+      await waitFor(() => expect(result.current.card?.kind).toBe('confira'))
+      expect(result.current.entries.length).toBe(6)
+    })
+    it('base e sidecar desalinhados (medCount ≠ itens) ⇒ sem inferência', async () => {
+      mockStrengths.current = readyStrengths()
+      mockDatabase.current = { items: [{ name: 'Mounjaro', forms: ['injetavel'] }, { name: 'Outro' }], version: '1', isReady: true, error: null }
+      const { result } = renderHook(() => useTodaySetup({ data: data([proto({ medicine: semRegistro, dosage_per_intake: 60 })]), stale: false }))
+      await waitFor(() => expect(result.current.card).not.toBeNull())
+      expect(result.current.card?.kind).not.toBe('confira')
+    })
+    it('mesma contagem, versão diferente ⇒ sem inferência', async () => {
+      mockStrengths.current = readyStrengths()
+      mockDatabase.current = { items: [{ name: 'Mounjaro', forms: ['injetavel'] }], version: '2', isReady: true, error: null }
+      const { result } = renderHook(() => useTodaySetup({ data: data([proto({ medicine: semRegistro, dosage_per_intake: 60 })]), stale: false }))
+      await waitFor(() => expect(result.current.card).not.toBeNull())
+      expect(result.current.card?.kind).not.toBe('confira')
+    })
+  })
+
   describe('2a — Vincular e Corrigir forma', () => {
     const OLD = iso('2026-01-01')
     // Mapa real da Hoje: remédio SEM `id` (S-4 — fixture com id mascarou o 22P02 no #971).
     const tizerpatida = { name: 'Tizerpatida', presentation: 'comprimido', dosage_per_pill: 5, dosage_unit: 'mg', anvisa_registration: null, therapeutic_class_code: null, active_ingredient: null }
     const mounjaroItem = { name: 'Mounjaro', activeIngredient: 'Tirzepatida', forms: ['injetavel'] }
-    const coded = (over: any) => ({ presentation: 'comprimido', dosage_per_pill: 1, dosage_unit: 'mg', therapeutic_class_code: 'A10S1', active_ingredient: null, ...over })
+    // Código do catálogo = com a descrição da classe (sem ela é o backfill curado — 135 C6).
+    const coded = (over: any) => ({ presentation: 'comprimido', dosage_per_pill: 1, dosage_unit: 'mg', therapeutic_class_code: 'A10S1', therapeutic_class: 'Antiobesidade', active_ingredient: null, ...over })
     const linkProto = proto({ id: 'p7', medicine_id: 'm7', medicine: tizerpatida, created_at: OLD, logs: [] })
 
     it('sem remédio sem código nem código sem registro ⇒ a base leve não carrega (C-2a-1)', async () => {
@@ -218,11 +252,30 @@ describe('useTodaySetup', () => {
 
     it('sem código + casa com a lista ⇒ Vincular (cadastro antigo, sem janela de 14 d); escrita pelo medicine_id', async () => {
       mockDatabase.current = { items: [mounjaroItem, { name: 'Losartana', activeIngredient: 'Losartana' }], isReady: true, error: null }
-      const { result } = renderHook(() => useTodaySetup({ data: data([{ ...linkProto, medicine: { ...tizerpatida, name: 'Mounjaro caneta' } }]), stale: false }))
+      const { result } = renderHook(() => useTodaySetup({ data: data([{ ...linkProto, medicine: { ...tizerpatida, name: 'Mounjaro caneta', presentation: null } }]), stale: false }))
       await waitFor(() => expect(result.current.card).toEqual({ kind: 'vincular', medicineId: 'm7', protocolId: 'p7' }))
       expect(result.current.medicine).toMatchObject({ id: 'm7' })
       expect(result.current.linkMatches.map((i: any) => i.name)).toEqual(['Mounjaro'])
       expect(useMedicineDatabase).toHaveBeenLastCalledWith({ enabled: true })
+    })
+
+    it('135 C3: aproximado com forma fora da lista (Lipoless injetável × Lipless oral) ⇒ sem convite', async () => {
+      mockDatabase.current = { items: [{ name: 'Lipless', activeIngredient: 'Ciprofibrato', forms: ['comprimido'] }], isReady: true, error: null }
+      const lipoless = { ...tizerpatida, name: 'Lipoless', presentation: 'injetavel', dosage_unit: 'mg/ml' }
+      const { result } = renderHook(() => useTodaySetup({ data: data([{ ...linkProto, frequency: 'semanal', medicine: lipoless }]), stale: false }))
+      await waitFor(() => expect(getRecentMedicines).toHaveBeenCalled())
+      await act(async () => {})
+      expect(result.current.card?.kind).not.toBe('vincular')
+    })
+
+    it('135 C6: código curado (sem descrição) não vira card de forma de catálogo', async () => {
+      mockDatabase.current = { items: [mounjaroItem], isReady: true, error: null }
+      const curado = coded({ name: 'Mounjaro', therapeutic_class: null, anvisa_registration: null })
+      const { result } = renderHook(() => useTodaySetup({ data: data([proto({ medicine: curado, medicine_id: 'm2', created_at: OLD })]), stale: false }))
+      await waitFor(() => expect(getRecentMedicines).toHaveBeenCalled())
+      await act(async () => {})
+      // Curado cai no caminho sem código: nome exato ⇒ convite de vínculo, nunca card de forma de catálogo.
+      await waitFor(() => expect(result.current.card?.kind).toBe('vincular'))
     })
 
     it('vários casamentos ("Vitaminas") ⇒ sem card (só 1 casamento — PO 22/11, C-2a-11)', async () => {
@@ -276,7 +329,7 @@ describe('useTodaySetup', () => {
 
     it('"Não é" ⇒ dispensa na loja da 119 e o card sai na hora; dispensado não volta', async () => {
       mockDatabase.current = { items: [mounjaroItem], isReady: true, error: null }
-      const d = data([{ ...linkProto, medicine: { ...tizerpatida, name: 'Mounjaro caneta' } }])
+      const d = data([{ ...linkProto, medicine: { ...tizerpatida, name: 'Mounjaro caneta', presentation: null } }])
       const { result } = renderHook(() => useTodaySetup({ data: d, stale: false }))
       await waitFor(() => expect(result.current.card?.kind).toBe('vincular'))
       await act(async () => { await result.current.dismissLink() })
