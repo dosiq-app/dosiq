@@ -15,6 +15,8 @@ export type TrackPickerItem = {
   name: string
   concentration: string | null
   statusLine: string
+  /** Distingue 2 tratamentos do mesmo remédio: nome do tratamento ou horário. */
+  detail?: string | null
   injectable: boolean
 }
 
@@ -52,7 +54,7 @@ export default function TrackPickerSheet({ visible, items, selectedId, onSelect,
                 style={[styles.row, on ? styles.rowOn : styles.rowOff]}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
-                accessibilityLabel={`${it.name}${it.concentration ? `, ${it.concentration}` : ''}. ${it.statusLine}`}
+                accessibilityLabel={`${it.name}${it.concentration ? `, ${it.concentration}` : ''}${it.detail ? `, ${it.detail}` : ''}. ${it.statusLine}`}
                 testID={`track-picker-row-${it.id}`}
               >
                 <View style={styles.icon}><Icon size={18} color={colors.brand.primary} strokeWidth={2} /></View>
@@ -61,6 +63,7 @@ export default function TrackPickerSheet({ visible, items, selectedId, onSelect,
                     {it.name}
                     {it.concentration ? <Text style={styles.conc}>{` · ${it.concentration}`}</Text> : null}
                   </Text>
+                  {it.detail ? <Text style={styles.status} numberOfLines={1} testID={`track-picker-detail-${it.id}`}>{it.detail}</Text> : null}
                   {it.statusLine ? <Text style={styles.status} testID={`track-picker-status-${it.id}`}>{it.statusLine}</Text> : null}
                 </View>
                 {on ? <Check size={20} color={colors.brand.primary} strokeWidth={2.6} testID="track-picker-check" /> : null}

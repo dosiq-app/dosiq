@@ -128,3 +128,23 @@ describe('scheduleQuestion', () => {
     expect(scheduleQuestion({ ...weekly, frequency: 'intervalo_dias' }, null)).toBeNull()
   })
 })
+
+describe('SetupCard — Confira a dose por volume (Noregyna 50 mL)', () => {
+  const noregyna = { id: 'm9', name: 'Noregyna', presentation: 'injetavel', dosage_per_pill: 50, dosage_unit: 'mg/ml' }
+  const p = { ...weekly, id: 'p9', medicine_id: 'm9', dosage_per_intake: 50, intake_unit: 'ml', medicine: noregyna }
+  it('aponta o volume, não propõe dose; Ajustar abre o tratamento e Está certo confirma', () => {
+    const h = handlers()
+    const onKeepDose = jest.fn()
+    const card = { kind: 'confira', protocolId: 'p9', verdict: classifyCoherence(p, noregyna, []) } as any
+    const { getByText, getByTestId, queryByText } = render(
+      <SetupCard card={card} protocol={p} medicine={noregyna} {...base} {...h} onKeepDose={onKeepDose} />,
+    )
+    expect(getByTestId('setup-card-volume')).toBeTruthy()
+    expect(getByText('50 mL de uma vez é muito para uma aplicação. Confira na receita quanto você aplica.')).toBeTruthy()
+    expect(queryByText(/Usar /)).toBeNull()
+    fireEvent.press(getByTestId('setup-adjust-dose'))
+    expect(h.onAdjust).toHaveBeenCalled()
+    fireEvent.press(getByTestId('setup-keep-dose'))
+    expect(onKeepDose).toHaveBeenCalled()
+  })
+})

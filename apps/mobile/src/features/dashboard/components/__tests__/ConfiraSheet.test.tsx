@@ -36,11 +36,17 @@ describe('ConfiraSheet (AC6.4 · RC2)', () => {
     expect(r.getByText('1 mg por aplicação')).toBeTruthy()
     expect(r.getByText('O que precisa ajustar?')).toBeTruthy()
     expect(r.getByText('Confira a receita e o rótulo da caixa.')).toBeTruthy()
-    expect(rowOrder(r)).toEqual(['confira-row-box', 'confira-row-dose', 'confira-row-keep'])
+    // 135 C5: nenhuma caixa da lista (2,5 · 5 · 7,5 mg) aplica 1 mg ⇒ "A dose" antes de "A caixa".
+    expect(rowOrder(r)).toEqual(['confira-row-dose', 'confira-row-box', 'confira-row-keep'])
     expect(r.getByText('Escolher pelo rótulo da caixa.\nAjusta o cadastro do remédio.')).toBeTruthy()
     expect(r.getByText('A receita diz 2,5 mg, a dose do rótulo.\nAjusta o tratamento.')).toBeTruthy()
     expect(r.getByText('Nada, está certo')).toBeTruthy()
     expect(r.getByText('A receita diz 1 mg mesmo.')).toBeTruthy()
+  })
+
+  it('135 C5: caixa maior que a dose e a lista tem a dose ⇒ "A caixa" primeiro', () => {
+    // Cadastrado 5 mg (10 mg/mL × 0,5); dose 2,5 mg existe na lista.
+    expect(rowOrder(sheet(2.5, { ...mj, dosage_per_pill: 10 }))).toEqual(['confira-row-box', 'confira-row-dose', 'confira-row-keep'])
   })
 
   it('caixa menor que a dose ⇒ "Aplico X mesmo" primeiro (DS-3)', () => {
@@ -138,5 +144,16 @@ describe('rótulos', () => {
     expect(labelText({ d: 1.34, u: 'mg/ml', lv: null } as any)).toBe('1,34 mg/mL')
     expect(isCurrentBox({ d: 5, u: 'mg/ml', lv: 0.5 } as any, { dosage_per_pill: 5, concentration_volume_ml: 0.5 })).toBe(true)
     expect(isCurrentBox({ d: 10, u: 'mg/ml', lv: 0.5 } as any, { dosage_per_pill: 5, concentration_volume_ml: 0.5 })).toBe(false)
+  })
+
+  it('injetável sem unidade de dose ⇒ "1 aplicação", nunca "aplicação por aplicação"', () => {
+    const p = { ...proto(1), intake_unit: null }
+    const med = { ...mj, dosage_per_pill: 1.34 }
+    const h = handlers()
+    const r = render(
+      <ConfiraSheet open protocol={p} medicine={med} verdict={classifyCoherence(p, med, MOUNJARO)} entries={MOUNJARO} otherTreatments={0} today={TODAY} busy={false} {...h} />,
+    )
+    expect(r.getByText('1 aplicação')).toBeTruthy()
+    expect(r.queryByText(/aplicação por aplicação/)).toBeNull()
   })
 })

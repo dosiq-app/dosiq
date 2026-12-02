@@ -198,6 +198,13 @@ export const DROPS_MAX_ML_PER_INTAKE = 5
 export const INJECTION_MAX_ML_PER_APPLICATION = 1
 
 /**
+ * Dose digitada direto em mL num injetável: ampola IM de 2–5 mL (penicilina benzatina, ceftriaxona, B12)
+ * é legítima; acima de 5 mL é leitura trocada (tamanho do frasco no lugar da dose). Teto de leitura,
+ * vale com ou sem catálogo; o de 1 mL fica para mg/UI ÷ concentração (caneta).
+ */
+export const INJECTION_MAX_TYPED_ML = 5
+
+/**
  * Smoke 1c (PO 19/11): contagem por tomada acima do comum é quase sempre outro número no lugar —
  * mg digitado como comprimidos/gotas, 3 mg como 3 canetas. Não há teto oficial por tomada (ANVISA/CFM/ISMP:
  * só por fármaco, na bula); estes são tetos de LEITURA, acima dos maiores usos legítimos comuns
@@ -241,6 +248,11 @@ export function denominatorLooksLikePackage(denominatorMl: number | string | nul
   return presentation === 'injetavel' ? d > 1 : d >= 10
 }
 
+/** Frase do teto de volume de uma aplicação ("50 mL de uma vez é muito…") — única emissão do rótulo. */
+export function injectionVolumeText(doseMl: number | string): string {
+  return `${formatNumberPtBR(doseMl)} mL de uma vez é muito para uma aplicação.`
+}
+
 /** Caneta de dose única (rótulo "X mg / ≤1 mL") com dose ≤ 1 abaixo do conteúdo: o número é o volume. */
 function packageWarning(denominator: number, presentation?: string | null): DosePlausibilityWarning {
   const what = presentation === 'injetavel' ? 'da embalagem' : 'do frasco'
@@ -270,7 +282,8 @@ export function checkDosePlausibility(input: DosePlausibilityInput): DosePlausib
 
   if (dose === null || dose <= 0) return warnings
 
-  if (pen !== null && pen > 0 && dose > pen) {
+  // Sem unidade a dose conta aplicações; comparar com o conteúdo em mg da caneta seria trocar grandezas.
+  if (unit !== '' && pen !== null && pen > 0 && dose > pen) {
     warnings.push({
       kind: 'exceeds_pen',
       message: `Na caixa: ${formatNumberPtBR(pen)} ${unit} por dose. ${formatNumberPtBR(dose)} ${unit} passa disso. Confira na receita quanto você aplica de cada vez.`,
@@ -301,6 +314,12 @@ export function checkDosePlausibility(input: DosePlausibilityInput): DosePlausib
       })
     }
   }
+  if (input.presentation === 'injetavel' && doseUnitLower === 'ml' && dose > INJECTION_MAX_TYPED_ML) {
+    warnings.push({
+      kind: 'exceeds_injection_volume',
+      message: `${injectionVolumeText(dose)} Confira a dose na receita.`,
+    })
+  }
   if (
     unit.toLowerCase() === 'ml' &&
     input.presentation === 'liquido' &&
@@ -325,6 +344,8 @@ export interface DescribeTreatmentInput {
   presentation: string | null | undefined
   dosagePerPill?: number | string | null
   dosageUnit?: string | null
+  /** Volume do rótulo ("15 mg / 0,5 mL"); sem ele a força sai como salva. */
+  concentrationVolumeMl?: number | string | null
   /** Dose por tomada (contagem de unidades, ou na `intakeUnit` quando ela existe). */
   dose: number | string | null | undefined
   intakeUnit?: string | null
@@ -373,7 +394,10 @@ function countNoun(n: number, singular: string, plural: string): string {
 function doseText(p: SetupPresentation, i: DescribeTreatmentInput): string | null {
   const dose = toNumber(i.dose as any)
   if (dose === null || dose <= 0) return null
-  const strength = strengthText(i.dosagePerPill, i.dosageUnit)
+  // Formato do rótulo só com força e unidade válidas; senão, a regra antiga (sem força na frase).
+  const pill = toNumber(i.dosagePerPill as any)
+  const labeled = pill !== null && pill > 0 && !!i.dosageUnit
+  const strength = labeled ? boxStrengthText(i.dosagePerPill, i.dosageUnit, i.concentrationVolumeMl) : strengthText(i.dosagePerPill, i.dosageUnit)
   if (i.intakeUnit) {
     const u = INTAKE_TEXT[i.intakeUnit] ?? i.intakeUnit
     const tail = p === 'injetavel' ? 'por aplicação' : 'por vez'
@@ -594,7 +618,7 @@ export function dialDosesFromText(text: string | null | undefined): number[] {
 // T200 A recusada). Falha fechada: qualquer dado faltando ⇒ `indeterminado` (AC6.4c), nunca `coerente`.
 // O resultado só ORDENA as perguntas do card (probableSide); o app não propõe dose (INV-3).
 
-export type CoherenceReason = 'dose' | 'unidade' | 'conc_fora'
+export type CoherenceReason = 'dose' | 'unidade' | 'conc_fora' | 'volume'
 
 export interface CoherenceBox {
   /** Concentração do registro, por 1 mL. */
@@ -659,12 +683,22 @@ interface StrengthLike {
  * `entries` = forças do registro do remédio no sidecar (`strengthEntriesFor`); `null` = sidecar não pronto
  * ou desalinhado ⇒ indeterminado.
  */
+function exceedsTypedVolume(t: CoherenceTreatmentInput, med: CoherenceMedicineInput): boolean {
+  if (med.presentation !== 'injetavel' || (t.intake_unit ?? '').toLowerCase() !== 'ml') return false
+  const dose = toNumber(t.dosage_per_intake)
+  return dose !== null && dose > INJECTION_MAX_TYPED_ML
+}
+
 export function classifyCoherence(
   t: CoherenceTreatmentInput,
   med: CoherenceMedicineInput,
   entries: StrengthLike[] | null | undefined,
 ): CoherenceVerdict {
   const INDET: CoherenceVerdict = { status: 'indeterminado' }
+  // Teto de leitura do volume digitado vale sem catálogo: o card aponta a dose, nunca propõe outra.
+  if (exceedsTypedVolume(t, med)) {
+    return { status: 'incoerente', reason: 'volume', box: null, doseMass: null, probableSide: 'dose', fixAvailable: false, multidose: false }
+  }
   if (!entries || entries.length === 0) return INDET
   if (med.presentation !== 'injetavel') return INDET
   const perMl = toNumber(med.dosage_per_pill)
@@ -961,4 +995,108 @@ export function formMismatch(medicine: { name?: string | null; presentation?: st
   }
   if (catalogForms && catalogForms.length === 0) return null
   return hint && hint !== recorded ? { proposed: hint, reason: 'name' } : null
+}
+
+// ── Troca de forma/força sobre tratamento legado ─────────────────────────────
+
+function strengthClass(unit: string | null | undefined): 'conc' | 'abs' | null {
+  if (!unit) return null
+  return unit.toLowerCase().endsWith('/ml') ? 'conc' : 'abs'
+}
+
+/**
+ * A unidade da força trocou de classe (mg ↔ mg/mL, UI ↔ mg/mL). A dose salva muda de sentido como numa
+ * troca de forma, então a mesma folha de revisão abre. Unidade ausente de um dos lados ⇒ false.
+ */
+export function strengthClassChanged(before: string | null | undefined, after: string | null | undefined): boolean {
+  const a = strengthClass(before)
+  const b = strengthClass(after)
+  return a !== null && b !== null && a !== b
+}
+
+export interface FormChangeConversionInput {
+  before: { presentation?: string | null; dosage_per_pill?: number | string | null; dosage_unit?: string | null } | null | undefined
+  after: { presentation?: string | null; dosage_per_pill?: number | string | null; dosage_unit?: string | null; concentration_volume_ml?: number | string | null } | null | undefined
+  protocol: { dosage_per_intake?: number | string | null; intake_unit?: string | null } | null | undefined
+  /** Entradas do sidecar do registro do remédio salvo; sem registro ⇒ []. */
+  entries: ReadonlyArray<StrengthLike & { u?: string | null; lv?: number | null; amb?: boolean; dd?: number[] }> | null | undefined
+  /** Tratamento com escada de titulação: nunca converte (a dose é da etapa). */
+  hasTitration: boolean
+}
+
+/**
+ * A única conversão de dose do app. Tratamento em contagem de sólido ("1 comprimido de 2,5 mg")
+ * cuja forma virou injetável de dose única confirmada pelo catálogo (concentração × volume do rótulo) e cuja
+ * massa N × força bate com a dose da caixa ⇒ propõe a mesma massa na unidade da tomada. Qualquer condição
+ * fora ⇒ null. Só propõe: quem grava é o toque da pessoa.
+ */
+type ConversionEntry = StrengthLike & { u?: string | null; lv?: number | null; amb?: boolean; dd?: number[] }
+
+/** Sólido em contagem (sem unidade na tomada) que virou injetável: o ponto de partida da conversão. */
+function isSolidCountToPen(i: FormChangeConversionInput): boolean {
+  const { before, after, protocol } = i
+  if (i.hasTitration || !before || !after || !protocol || protocol.intake_unit) return false
+  return (before.presentation === 'comprimido' || before.presentation === 'capsula') && after.presentation === 'injetavel'
+}
+
+/**
+ * Dose da caneta de dose única confirmada pelo catálogo para a concentração (e o volume, se salvo); senão
+ * null. Mesma concentração em volumes diferentes (seringas 0,2/0,4/0,8 mL) só converte com UMA caixa
+ * restante; ambígua, multidose ou mais de uma ⇒ null (falha fechada).
+ */
+function catalogSingleDose(entries: ReadonlyArray<ConversionEntry> | null | undefined, perMl: number, unit: string, volumeMl: number | null): PenDose | null {
+  const sameConc = (entries ?? []).filter((e) => typeof e.d === 'number' && near(e.d, perMl) && (e.u ?? '').toLowerCase() === unit)
+  const matches = volumeMl === null ? sameConc : sameConc.filter((e) => typeof e.lv === 'number' && near(e.lv, volumeMl))
+  if (matches.length !== 1) return null
+  const entry = matches[0]
+  if (entry.amb || (Array.isArray(entry.dd) && entry.dd.length > 0)) return null
+  return derivePenDose({ presentation: 'injetavel', dosageUnit: unit, perMl: entry.d as number, volumeMl: entry.lv ?? null })
+}
+
+function positive(value: unknown): number | null {
+  const n = toNumber(value as number | string | null | undefined)
+  return n !== null && n > 0 ? n : null
+}
+
+export function convertCountDoseOnFormChange(i: FormChangeConversionInput): PenDose | null {
+  if (!isSolidCountToPen(i)) return null
+  const count = positive(i.protocol!.dosage_per_intake)
+  const strength = positive(i.before!.dosage_per_pill)
+  const perMl = positive(i.after!.dosage_per_pill)
+  if (count === null || strength === null || perMl === null) return null
+  const box = catalogSingleDose(i.entries, perMl, (i.after!.dosage_unit ?? '').toLowerCase(), positive(i.after!.concentration_volume_ml))
+  if (!box || (i.before!.dosage_unit ?? '').toLowerCase() !== box.intakeUnit.toLowerCase()) return null
+  return near(cleanFloat(count * strength), box.dose) ? { dose: box.dose, intakeUnit: box.intakeUnit } : null
+}
+
+export type ClassCodeOrigin = 'catalogo' | 'curado'
+
+/**
+ * Código de classe com a descrição veio do catálogo; sem a descrição, do backfill curado.
+ * Curado não é catálogo para nenhum card. Sem código ⇒ null.
+ */
+export function classCodeOrigin(medicine: { therapeutic_class_code?: string | null; therapeutic_class?: string | null } | null | undefined): ClassCodeOrigin | null {
+  const code = medicine?.therapeutic_class_code
+  if (!code || !String(code).trim()) return null
+  return medicine?.therapeutic_class && String(medicine.therapeutic_class).trim() ? 'catalogo' : 'curado'
+}
+
+/**
+ * Alguma caixa do registro aplica a dose do tratamento (dose única = concentração × volume do rótulo;
+ * multidose = doses do mostrador)? Sem nenhuma, "A caixa" não pode ser a resposta — a dose vem primeiro.
+ * Dose sem unidade de massa ou inválida ⇒ false.
+ */
+export function entriesHaveDose(
+  entries: ReadonlyArray<StrengthLike & { u?: string | null; lv?: number | null; amb?: boolean; dd?: number[] }> | null | undefined,
+  dose: number | string | null | undefined,
+  intakeUnit: string | null | undefined,
+): boolean {
+  const target = toNumber(dose as number | string | null | undefined)
+  if (target === null || target <= 0 || (intakeUnit !== 'mg' && intakeUnit !== 'UI')) return false
+  return (entries ?? []).some((e) => {
+    if (e.amb || typeof e.d !== 'number') return false
+    if (Array.isArray(e.dd) && e.dd.length > 0) return massUnitOf((e.u ?? '').toLowerCase()) === intakeUnit && e.dd.some((d) => near(d, target))
+    const box = derivePenDose({ presentation: 'injetavel', dosageUnit: e.u ?? null, perMl: e.d, volumeMl: e.lv ?? null })
+    return !!box && box.intakeUnit === intakeUnit && near(box.dose, target)
+  })
 }

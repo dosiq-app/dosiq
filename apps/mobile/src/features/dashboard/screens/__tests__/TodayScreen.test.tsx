@@ -471,6 +471,29 @@ describe('TodayScreen', () => {
       await waitFor(() => expect(s.getByTestId('weight-row-body')).toBeTruthy())
     })
 
+    it('135 F2 (PO-135-16): wedge diário + mensal ⇒ modo cadência longa — sem adesão, sem Agenda sem dose, sem última medida', async () => {
+      setData([
+        { ...proto('p1', med('Mounjaro', 'A10S1')), frequency: 'diário' },
+        { ...proto('p2', med('Prolia', 'M5B')), frequency: 'intervalo_dias', interval_days: 30 },
+      ])
+      const s = render(<TodayScreen route={{} as any} navigation={{} as any} />)
+      expect(s.queryByTestId('adherence-card')).toBeNull()
+      expect(s.queryByText('Agenda de Hoje')).toBeNull()
+      expect(s.queryByText('Última medida')).toBeNull()
+      await act(async () => {})
+    })
+
+    it('135 F2: semanal + diário não wedge ⇒ Hoje de sempre (adesão e Agenda)', async () => {
+      setData([
+        { ...proto('p1', med('Rybelsus', 'C9C')), frequency: 'semanal' },
+        { ...proto('p2', med('Losartana', 'C9C')), frequency: 'diário' },
+      ], DOSE_NOW)
+      const s = render(<TodayScreen route={{} as any} navigation={{} as any} />)
+      expect(s.getByTestId('adherence-card')).toBeTruthy()
+      expect(s.getByText('Agenda de Hoje')).toBeTruthy()
+      await act(async () => {})
+    })
+
     it('PO-5: misto ⇒ módulo FECHADO + adesão + Agenda', async () => {
       setData(MISTO, DOSE_NOW)
       const s = render(<TodayScreen route={{} as any} navigation={{} as any} />)

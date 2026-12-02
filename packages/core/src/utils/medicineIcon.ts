@@ -31,6 +31,8 @@ interface MedicineIconInput {
   type?: string
   presentation?: string | null
   dosage_unit?: string | null
+  /** Item do catálogo (busca ANVISA): formas da marca, sem `presentation`. */
+  forms?: ReadonlyArray<string | null> | null
 }
 
 export function getMedicineIconName(medicine: MedicineIconInput | null | undefined): string {
@@ -41,6 +43,13 @@ export function getMedicineIconName(medicine: MedicineIconInput | null | undefin
     ? MEDICINE_ICON_BY_PRESENTATION[medicine.presentation as keyof typeof MEDICINE_ICON_BY_PRESENTATION]
     : undefined
   if (byPresentation) return byPresentation
+
+  // Item do catálogo: forma única ⇒ ícone dela; várias ⇒ genérico (a forma é escolhida depois).
+  if (Array.isArray(medicine.forms)) {
+    const forms = Array.from(new Set(medicine.forms.filter((f): f is string => !!f)))
+    const icon = forms.length === 1 ? MEDICINE_ICON_BY_PRESENTATION[forms[0] as keyof typeof MEDICINE_ICON_BY_PRESENTATION] : undefined
+    return icon ?? 'pill'
+  }
 
   // Legado sem presentation: líquido derivado da unidade (decisão-mãe 022).
   if (typeof medicine.dosage_unit === 'string' && medicine.dosage_unit.endsWith('/ml')) {

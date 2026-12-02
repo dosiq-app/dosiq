@@ -169,6 +169,7 @@ export {
   formatNumberPtBR,
   roundForDisplay,
   formatIntakeDose,
+  applicationCountText,
   formatDoseItem,
   formatDoseHint,
   formatConcentration,

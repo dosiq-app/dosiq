@@ -28,6 +28,7 @@ import AdherenceDayCard from '@dashboard/components/AdherenceDayCard'
 import TreatmentWeekModule from '@dashboard/components/TreatmentWeekModule'
 import { useTrackedSelection } from '@dashboard/hooks/useTrackedSelection'
 import { moduleConcentration, trackedStatusLine } from '@dashboard/utils/trackedSelection'
+import { trackPickerDetail } from '@dashboard/utils/trackPickerDetail'
 import TimeBlockSeparator from '@dashboard/components/TimeBlockSeparator'
 import DoseTimelineCard from '@dashboard/components/DoseTimelineCard'
 import EvolutionSwitchSection from '@dashboard/components/EvolutionSwitchSection'
@@ -567,7 +568,9 @@ const EMPTY: any[] = []
 // fica enquanto há dose hoje (G-A2/H-4: caminho de correção do dia da 120 C).
 function useTreatmentWeekSlot({ wedge, timeline, protocols, data, setBulkModal, now }: any) {
   const profile = wedge?.profile ?? 'nenhum'
-  const isWedge = profile === 'wedge'
+  // Modo cadência longa (sem adesão, Agenda só com dose hoje, sem nudge de medida) = cada
+  // tratamento wedge ou ≥ 7 d. O perfil só wedge continua dentro dele.
+  const longCadence = wedge?.longCadence ?? profile === 'wedge'
   const hasDoseToday = timeline.some((item: any) => item.kind !== 'measure')
   // 124 A: o módulo é do wedge mais recente; sem wedge, do não wedge com cadência ≥ 7 d. Sem tratamento
   // do módulo ⇒ Hoje de sempre (INV-4).
@@ -591,7 +594,8 @@ function useTreatmentWeekSlot({ wedge, timeline, protocols, data, setBulkModal, 
   const pickerItems = useMemo(() => tracked.candidates.map((c) => {
     const p = protocols.find((x: any) => x.id === c.id)
     const injectable = isInjectable(p?.medicine)
-    return { id: c.id, name: p?.medicine?.name ?? p?.name ?? 'Tratamento', concentration: moduleConcentration(p?.medicine), statusLine: trackedStatusLine(c.status, injectable), injectable }
+    const detail = trackPickerDetail(p, tracked.candidates.map((x) => protocols.find((y: any) => y.id === x.id)).filter(Boolean))
+    return { id: c.id, name: p?.medicine?.name ?? p?.name ?? 'Tratamento', concentration: moduleConcentration(p?.medicine), statusLine: trackedStatusLine(c.status, injectable), injectable, detail }
   }), [tracked.candidates, protocols])
   // FR-018: troca curta; a L1 recarrega, a altura do card fica (L1 âncora no topo).
   const onSelectTracked = useCallback((id: string) => {
@@ -621,7 +625,7 @@ function useTreatmentWeekSlot({ wedge, timeline, protocols, data, setBulkModal, 
   const weekProtocolId = weekModule ? (wedgeProtocol?.id ?? null) : null
   // FR-017: todo tratamento do seletor conta como "na tela" para o "Tratamento cadastrado" da 125.
   const trackedProtocolIds = weekModule ? eligible.map((e: any) => e.id) : EMPTY
-  return { isWedge, showAgenda: !isWedge || hasDoseToday, weekModule, weekProtocolId, trackedProtocolIds }
+  return { longCadence, showAgenda: !longCadence || hasDoseToday, weekModule, weekProtocolId, trackedProtocolIds }
 }
 
 function TodayScreenContent({
@@ -679,7 +683,7 @@ function TodayScreenContent({
   const userId = data?.user?.id ?? ''
   const lastTodayMeasure = todayMeasures?.[0] ?? null
 
-  const { isWedge, showAgenda, weekModule, weekProtocolId, trackedProtocolIds } = useTreatmentWeekSlot({ wedge, timeline, protocols, data, setBulkModal, now })
+  const { longCadence, showAgenda, weekModule, weekProtocolId, trackedProtocolIds } = useTreatmentWeekSlot({ wedge, timeline, protocols, data, setBulkModal, now })
   // 125 fatia 2: um card de setup por vez; enquanto houver, a Adesão some (AC6.7 — nada de "0%" no dia 1).
   // "Tratamento cadastrado" só do que NÃO está na tela (PO smoke 20/11): o tratamento do widget (setup no
   // miolo da L1) e quem tem dose na agenda de hoje ficam fora; o Confira não (incoerência é aviso).
@@ -734,7 +738,7 @@ function TodayScreenContent({
       >
         <TodayHeader greeting={greeting} todayFormatted={todayFormatted} />
         {/* 121 A (FR-003): wedge sem card de adesão · 125 fatia 2 (AC6.7): nem com card de setup. */}
-        {!isWedge && !setup.card && <AdherenceDayCard score={stats.score} trend={adherenceTrend} />}
+        {!longCadence && !setup.card && <AdherenceDayCard score={stats.score} trend={adherenceTrend} />}
         <TodayPrioritySection
           data={data} protocols={protocols} scheduledProtocols={scheduledProtocols}
           priorityDoses={priorityDoses} heroItems={heroItems} timeline={timeline}
@@ -763,7 +767,7 @@ function TodayScreenContent({
         )}
         <OptionalDoseSection title="Em breve" doses={lookAhead} onRegister={handleOpenRegister} keyPrefix="ahead" />
 
-        {!isWedge && (
+        {!longCadence && (
           <TodayLastMeasureSection
             lastTodayMeasure={lastTodayMeasure}
             openMeasuresHub={openMeasuresHub}
@@ -944,7 +948,7 @@ export default function TodayScreen({ route, navigation }) {
   // `therapeutic_class_code`). Cache antigo sem a classe ⇒ `nenhum` = Hoje de sempre (INV-4).
   // 124 A (FR-005/FR-013): + elegíveis por cadência — não wedge ≥ 7 d também ganha o módulo.
   const wedge = useMemo(() => summarizeTrackedProfile(
-    protocols.map((p: any) => ({ id: p.id, medicine_id: p.medicine_id, start_date: p.start_date, frequency: p.frequency, interval_days: p.interval_days })),
+    protocols.map((p: any) => ({ id: p.id, medicine_id: p.medicine_id, start_date: p.start_date, frequency: p.frequency, interval_days: p.interval_days, weekdays: p.weekdays })),
     Object.fromEntries(protocols.map((p: any) => [p.medicine_id, p.medicine?.therapeutic_class_code ?? null]))
   ), [protocols])
   const nextDoseLabel = useMemo(

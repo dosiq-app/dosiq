@@ -32,3 +32,17 @@ describe('getMedicineIconName', () => {
     expect(getMedicineIconName({ dosage_unit: 'mg' })).toBe('pill')
   })
 })
+
+describe('getMedicineIconName — item do catálogo pelas formas (spec 135 A4, PO-135-6)', () => {
+  it('forma única ⇒ ícone dela', () => {
+    expect(getMedicineIconName({ forms: ['injetavel'] })).toBe('syringe')
+    expect(getMedicineIconName({ forms: ['liquido', 'liquido'] })).toBe('droplets')
+  })
+  it('várias formas ou nenhuma ⇒ genérico', () => {
+    expect(getMedicineIconName({ forms: ['comprimido', 'injetavel'] })).toBe('pill')
+    expect(getMedicineIconName({ forms: [] })).toBe('pill')
+  })
+  it('presentation salva vence as formas', () => {
+    expect(getMedicineIconName({ presentation: 'comprimido', forms: ['injetavel'] })).toBe('tablets')
+  })
+})

@@ -161,3 +161,18 @@ export function strengthEntriesFor(
     .filter((tuple): tuple is unknown[] => isTuple(tuple) && registrationOf(tuple) === r)
     .map((tuple) => resolveEntry(strengths, tuple))
 }
+
+/**
+ * Forças da marca pela POSIÇÃO do item na base leve (alinhada ao sidecar: mesma versão e `medCount`).
+ * Para remédio sem registro com nome exato de marca : o registro é inferido só se o bucket
+ * tem UM registro; vários ⇒ [] (falha fechada). Nunca grava nada — só alimenta o veredito.
+ */
+export function strengthEntriesAtPosition(strengths: CmedStrengths, position: number | null | undefined): StrengthEntry[] {
+  if (typeof position !== 'number' || !Number.isInteger(position) || position < 0) return []
+  const bucket = strengths.items[position]
+  if (!Array.isArray(bucket)) return []
+  const tuples = bucket.filter((tuple): tuple is unknown[] => isTuple(tuple))
+  const registrations = new Set(tuples.map(registrationOf).filter(Boolean))
+  if (registrations.size !== 1) return []
+  return tuples.map((tuple) => resolveEntry(strengths, tuple))
+}

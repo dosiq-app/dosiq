@@ -1,7 +1,7 @@
 // setupCopy — textos e navegação da superfície SETUP da Hoje (spec 125 fatia 2). Puro/testável; os
 // componentes (SetupCard, ConfiraSheet, SetupScheduleSheet, TodaySetupSlot) só importam daqui.
 
-import { formatNumberPtBR, describeTreatment, formatConcentration, formatDose, toSetupPresentation } from '@dosiq/core'
+import { formatNumberPtBR, applicationCountText, describeTreatment, formatConcentration, formatDose, toSetupPresentation } from '@dosiq/core'
 import type { StrengthEntry } from '@dosiq/core'
 import { navigateCrossTab } from '@navigation/navigateCrossTab'
 import { ROUTES } from '@navigation/routes'
@@ -22,6 +22,7 @@ function describeFor(protocol: any, medicine: any, today: string, nowTime?: stri
     presentation: medicine?.presentation,
     dosagePerPill: medicine?.dosage_per_pill,
     dosageUnit: medicine?.dosage_unit,
+    concentrationVolumeMl: medicine?.concentration_volume_ml,
     dose: protocol?.dosage_per_intake,
     intakeUnit: protocol?.intake_unit,
     frequency: protocol?.frequency,
@@ -88,10 +89,35 @@ export function boxText(box: any): string {
   return `${box.dialDoses.map((d: number) => formatNumberPtBR(d)).join(' · ')} ${box.unit}`
 }
 
-export function treatmentDoseText(protocol: any): string {
+export function treatmentDoseText(protocol: any, medicine?: any): string {
   const n = Number(protocol?.dosage_per_intake)
+  // Injetável sem unidade de dose: mesma leitura do core (aplicações) que a aba Tratamentos e o miolo.
+  const presentation = medicine?.presentation ?? protocol?.medicine?.presentation
+  if (!protocol?.intake_unit && presentation === 'injetavel') {
+    const count = applicationCountText(protocol?.dosage_per_intake)
+    if (count) return count
+  }
   const unit = protocol?.intake_unit ? INTAKE_LABEL[protocol.intake_unit] ?? protocol.intake_unit : null
   return unit ? `${formatNumberPtBR(n)} ${unit}` : formatNumberPtBR(n)
+}
+
+/**
+ * Subtítulo do "Confira o remédio" com o nome igual ao da lista: diz o que o vínculo corrige — a forma
+ * (o cadastro tem uma que a lista não tem), a dosagem (cadastro sem dosagem) ou a identidade (o resto).
+ */
+export function linkReasonText(medicine: any, item: any): string {
+  const forms: string[] = Array.isArray(item?.forms) ? item.forms.filter(Boolean) : []
+  const recorded = medicine?.presentation ?? null
+  if (recorded && forms.length > 0 && !forms.includes(recorded)) return 'Confira e vincule para corrigir a forma.'
+  const strength = Number(medicine?.dosage_per_pill)
+  if (!Number.isFinite(strength) || strength <= 0) return 'Confira e vincule para completar a dosagem.'
+  return 'Confira e vincule para ligar ao registro oficial.'
+}
+
+/** Linha "No tratamento:" — com unidade, "por aplicação"; sem unidade, a contagem já diz isso. */
+export function treatmentDoseLine(protocol: any, medicine?: any): string {
+  const text = treatmentDoseText(protocol, medicine)
+  return protocol?.intake_unit ? `${text} por aplicação` : text
 }
 
 /** AC6.2: "A aplicação é toda terça às 08:00?" — semanal com 1 dia; demais cadências pela próxima data. */

@@ -107,7 +107,7 @@ function intakeOptionsFor(medicine, currentIntake: string | null) {
   return allowed.map((u) => ({ value: u, label: INTAKE_UNIT_LABELS[u] ?? u }))
 }
 
-function useProtocolFormDerived(form, medicine) {
+function useProtocolFormDerived(form, medicine, isEditMode = false) {
   const startDateAsDate = useMemo(
     () => (form.values.start_date ? parseLocalDate(form.values.start_date) : null),
     [form.values.start_date]
@@ -144,7 +144,9 @@ function useProtocolFormDerived(form, medicine) {
     return hint ? `✨ ${hint}` : fallback
   }, [form.values.dosage_per_intake, form.values.intake_unit, form.values.units_per_ml, medicine, isLiquid])
 
-  const defaultIntake = defaultIntakeFor(medicine)
+  // Edição de tratamento sem unidade salva: nada vem marcado — a pessoa escolhe (o app não decide a
+  // unidade da dose). Tratamento novo segue o default por catálogo.
+  const defaultIntake = isEditMode ? null : defaultIntakeFor(medicine)
   const isMg = form.values.intake_unit === 'mg'
   const currentIntake = form.values.intake_unit ?? null
   const intakeOptions = useMemo(
@@ -169,7 +171,7 @@ function useProtocolFormDerived(form, medicine) {
     if (form.values._medicineIsLiquid !== isLiquid) {
       form.handleChange('_medicineIsLiquid', isLiquid)
     }
-    if (isLiquid && !form.values.intake_unit) {
+    if (isLiquid && !form.values.intake_unit && defaultIntake) {
       form.handleChange('intake_unit', defaultIntake)
     }
   }, [isLiquid, defaultIntake, form])
@@ -276,6 +278,7 @@ function DoseSection({
               name="intake_unit"
               label="💧 Unidade"
               value={form.values.intake_unit || defaultIntake}
+              placeholder="Escolha a unidade"
               options={intakeOptions}
               onChange={form.handleChange}
               onBlur={form.handleBlur}
@@ -726,7 +729,7 @@ export default function ProtocolFormBody({
     densityHint,
     defaultDensity,
     doseDisplay,
-  } = useProtocolFormDerived(form, medicine)
+  } = useProtocolFormDerived(form, medicine, isEditMode)
   const setCritical = useCallback((value: boolean) => form.handleChange('critical_alarm', value), [form])
   const setTrackedMeasure = useCallback((value) => form.handleChange('tracked_measure', value), [form])
   const { check: checkFullScreen } = fullScreen

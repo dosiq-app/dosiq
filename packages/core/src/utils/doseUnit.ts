@@ -457,8 +457,25 @@ export function doseToMl(dosage: number, intakeUnit: string | null | undefined, 
   return density ? dosage / density : dosage
 }
 
+/** "1 aplicação" · "3 aplicações"; quantidade inválida ⇒ ''. */
+export function applicationCountText(qty: number | string | null | undefined): string {
+  if (qty === null || qty === undefined || String(qty).trim() === '') return ''
+  const n = Number(typeof qty === 'string' ? qty.replace(',', '.') : qty)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  return `${formatNumberPtBR(n)} ${n <= 1 ? 'aplicação' : 'aplicações'}`
+}
+
 export function formatIntakeDose(qty: number | string, intakeUnit: string | null | undefined, medicine: MedicineLike | null | undefined): string {
   const isLiquid = Boolean(medicine?.dosage_unit?.endsWith('/ml'))
+  // Injetável sem unidade de dose (cadastro anterior à unidade na tomada) conta aplicações: ler como mL
+  // viraria instrução de volume que a pessoa nunca informou.
+  if (!intakeUnit && medicine?.presentation === 'injetavel') {
+    const count = applicationCountText(qty)
+    if (count) {
+      const mass = isLiquid ? null : activeIngredientParts(qty, medicine?.dosage_per_pill, medicine?.dosage_unit)
+      return mass ? `${count} (${mass.value} ${mass.unit})`.replace(/ \)$/, ')') : count
+    }
+  }
   if (!isLiquid) {
     return (
       formatActiveIngredientHint(qty, medicine?.dosage_per_pill, medicine?.dosage_unit) ||

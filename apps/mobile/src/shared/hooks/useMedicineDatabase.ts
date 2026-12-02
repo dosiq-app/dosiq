@@ -285,6 +285,8 @@ export function useMedicineDatabase({
     getByName,
     // 119 B: base crua para as sugestões dos campos (o índice de sugestão é montado por quem usa).
     items: database,
+    /** Versão do manifest da base carregada — o sidecar de forças só se lê por posição na MESMA versão. */
+    version: typeof manifest?.version === 'string' ? manifest.version : null,
     isReady: database !== null,
     isLoading,
     lastUpdated,

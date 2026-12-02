@@ -645,7 +645,14 @@ export default function MedicineFormScreen() {
         />
       ) : null}
       {/* AC7.5: a folha só aparece com a tela em foco (useFormChangeReview). */}
-      <FormChangeSheet item={formChange.current} onReview={formChange.review} onDismiss={formChange.skip} />
+      <FormChangeSheet
+        item={formChange.current}
+        onReview={formChange.review}
+        onDismiss={formChange.skip}
+        onApplyConversion={formChange.applyConversion}
+        applying={formChange.applying}
+        applyError={formChange.applyError}
+      />
       {searchDraft && !searchCandidatesDecided && !scanInfo ? (
         <MedicineCandidatesSheet
           draft={searchDraft}

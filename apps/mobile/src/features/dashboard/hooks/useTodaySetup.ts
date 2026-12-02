@@ -19,7 +19,7 @@
 //     dosiq:form-mismatch-dismissed:<id>     ("Está certo")
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { classifyCoherence, coherenceKey, formMismatch, normalizeText, pickSetupCard, strengthEntriesFor, SETUP_WINDOW_DAYS, getTodayLocal } from '@dosiq/core'
+import { classCodeOrigin, classifyCoherence, coherenceKey, formMismatch, normalizeText, pickSetupCard, strengthEntriesAtPosition, strengthEntriesFor, SETUP_WINDOW_DAYS, getTodayLocal } from '@dosiq/core'
 import type { CoherenceVerdict, FormMismatch, SetupCardPick, StrengthEntry } from '@dosiq/core'
 import { nativeStorageAdapter } from '@platform/storage/nativeStorageAdapter'
 import { useCmedStrengths } from '@shared/hooks/useCmedStrengths'
@@ -64,9 +64,25 @@ function medicinesOf(protocols: any[]): any[] {
   return [...seen.values()]
 }
 
+/** Código de classe que veio do catálogo; o curado (sem descrição) não conta como catálogo em card nenhum. */
+function isCatalogCoded(m: any): boolean {
+  return classCodeOrigin(m) === 'catalogo'
+}
+
+/** Injetável sem registro: o veredito usa as forças da marca de mesmo nome exato, se houver. */
+function wantsBrandStrengths(m: any): boolean {
+  return !m?.anvisa_registration && m?.presentation === 'injetavel' && !!m?.name
+}
+
 /** 2a (S-7): o sidecar serve à coerência (injetável) e à forma (qualquer forma) — basta ter registro. */
 function needsStrengths(medicines: any[]): boolean {
-  return medicines.some((m) => !!m?.anvisa_registration)
+  return medicines.some((m) => !!m?.anvisa_registration || wantsBrandStrengths(m))
+}
+
+/** Forma do cadastro que a lista do item não tem: casamento aproximado com contradição não vira convite. */
+function contradictsItem(m: any, item: any): boolean {
+  const forms: string[] = Array.isArray(item?.forms) ? item.forms.filter(Boolean) : []
+  return !!m?.presentation && forms.length > 0 && !forms.includes(m.presentation)
 }
 
 export interface TodaySetupState {
@@ -132,7 +148,7 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
   )
   // Corrigir forma sem registro: precisa das `forms` da base leve (C-2a-10).
   const needsNameForms = useMemo(
-    () => medicines.some((m) => m.therapeutic_class_code && !m.anvisa_registration && m.name),
+    () => medicines.some((m) => (isCatalogCoded(m) || wantsBrandStrengths(m)) && !m.anvisa_registration && m.name),
     [medicines],
   )
   const wantsDatabase = (linkOpen.length > 0 || needsNameForms) && !stale
@@ -140,7 +156,7 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
   const keys = useMemo(
     () => [
       ...protocols.flatMap((p) => [CONFIRMED_PREFIX + coherenceKey(p, p.medicine ?? {}), scheduleKey(p)]),
-      ...medicines.filter((m) => m.therapeutic_class_code).map((m) => FORM_DISMISSED_PREFIX + m.id),
+      ...medicines.filter(isCatalogCoded).map((m) => FORM_DISMISSED_PREFIX + m.id),
     ],
     [protocols, medicines],
   )
@@ -151,27 +167,46 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
   const verdictSettled = (strengthsSettled && databaseSettled) || timedOut
   const sidecarReady = strengths.status === 'ready' && !!strengths.strengths && !!strengths.byRegistration
 
+  // Item de marca da base leve por nome exato (sem acento/caixa); genérico fica de fora (C-2a-10).
+  // A posição do item na base é a do bucket no sidecar (mesma versão e `medCount`).
+  const brandIndex = useMemo(() => {
+    const byName = new Map<string, any>()
+    const position = new Map<string, number>()
+    ;((database.items ?? []) as any[]).forEach((item, i) => {
+      if (/^gen/i.test(normalizeText(String(item?.regulatoryCategory ?? '')))) return
+      const key = normalizeText(String(item?.name ?? '')).trim()
+      byName.set(key, item)
+      position.set(key, i)
+    })
+    return { byName, position }
+  }, [database.items])
+  const brandByName = brandIndex.byName
+
+  // Forças do registro; sem registro, as da marca de nome exato. A inferência não grava nada sozinha: só o
+  // toque numa caixa da folha grava (AC4.1). Por posição ⇒ base e sidecar da MESMA versão e contagem.
+  const entriesFor = useMemo(
+    () => (med: any): StrengthEntry[] | null => {
+      if (!sidecarReady) return null
+      if (med?.anvisa_registration) return strengthEntriesFor(strengths.strengths!, strengths.byRegistration!, med.anvisa_registration)
+      if (!wantsBrandStrengths(med)) return []
+      const aligned = strengths.strengths!.medCount === (database.items?.length ?? -1) && !!database.version && strengths.strengths!.version === database.version
+      const position = brandIndex.position.get(normalizeText(med.name ?? '').trim())
+      return aligned && position !== undefined ? strengthEntriesAtPosition(strengths.strengths!, position) : []
+    },
+    [sidecarReady, strengths, database.items, database.version, brandIndex],
+  )
+
+
   const verdicts = useMemo(() => {
     const out: Record<string, CoherenceVerdict> = {}
     if (!stored) return out
     for (const p of protocols) {
       const med = p.medicine
       if (!med || stored[CONFIRMED_PREFIX + coherenceKey(p, med)]) continue
-      const entries = sidecarReady ? strengthEntriesFor(strengths.strengths!, strengths.byRegistration!, med.anvisa_registration) : null
-      out[p.id] = classifyCoherence(p, med, entries)
+      out[p.id] = classifyCoherence(p, med, entriesFor(med))
     }
     return out
-  }, [protocols, stored, strengths, sidecarReady])
-
-  // Item de marca da base leve por nome exato (sem acento/caixa); genérico fica de fora (C-2a-10).
-  const brandByName = useMemo(() => {
-    const out = new Map<string, any>()
-    for (const item of (database.items ?? []) as any[]) {
-      if (/^gen/i.test(normalizeText(String(item?.regulatoryCategory ?? '')))) continue
-      out.set(normalizeText(String(item?.name ?? '')).trim(), item)
-    }
-    return out
-  }, [database.items])
+  }, [protocols, stored, entriesFor])
 
   // FR-042: só remédio COM código (sem código, julgar forma pelo nome seria critério de classe — INV-4).
   // Formas do catálogo = `f` do registro; sem registro, `forms` da marca de mesmo nome; sem nenhum dos dois
@@ -180,7 +215,7 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
     const out: Record<string, FormMismatch | null> = {}
     if (!stored) return out
     for (const m of medicines) {
-      if (!m.therapeutic_class_code || stored[FORM_DISMISSED_PREFIX + m.id]) continue
+      if (!isCatalogCoded(m) || stored[FORM_DISMISSED_PREFIX + m.id]) continue
       let forms: Array<string | null> | null = null
       if (m.anvisa_registration) {
         forms = sidecarReady ? strengthEntriesFor(strengths.strengths!, strengths.byRegistration!, m.anvisa_registration).map((e) => e.f) : null
@@ -197,7 +232,7 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
     const out: Record<string, any[]> = {}
     if (!database.items) return out
     for (const m of linkOpen) {
-      if (m.therapeutic_class_code) {
+      if (isCatalogCoded(m)) {
         // Só com forma divergente: o vínculo vira o veículo da correção e ABSORVE o card de forma. Sem
         // divergência, seriam 47 de 90 em prod "“Rivotril” é o Rivotril?" — fila longa sem nada errado (PO 22/11).
         const brand = brandByName.get(normalizeText(m.name ?? '').trim())
@@ -206,7 +241,10 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
       }
       // PO 22/11 (C-2a-11): só UM casamento vira card ("X é o Y?"); vários ("Vitaminas", "Dipirona") é ruído.
       const found = linkMatchesFor(database.items, m.name, m.active_ingredient)
-      if (found.length === 1) out[m.id] = found
+      if (found.length !== 1) continue
+      // Casamento aproximado só convida sem contradição no cadastro (forma fora da lista do item).
+      const exact = normalizeText(String(found[0]?.name ?? '')).trim() === normalizeText(m.name ?? '').trim()
+      if (exact || !contradictsItem(m, found[0])) out[m.id] = found
     }
     return out
   }, [database.items, linkOpen, brandByName, formMismatches])
@@ -250,10 +288,7 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
       : protocol?.medicine ? { ...protocol.medicine, id: protocol.medicine_id } : null),
     [card, recent, protocol],
   )
-  const entries = useMemo(() => {
-    if (!medicine?.anvisa_registration || strengths.status !== 'ready' || !strengths.strengths || !strengths.byRegistration) return []
-    return strengthEntriesFor(strengths.strengths, strengths.byRegistration, medicine.anvisa_registration)
-  }, [medicine, strengths])
+  const entries = useMemo(() => (medicine ? entriesFor(medicine) ?? [] : []), [medicine, entriesFor])
 
   const linkMatches = useMemo(
     () => (card?.kind === 'vincular' ? linkMatchesById[card.medicineId] ?? [] : []),
