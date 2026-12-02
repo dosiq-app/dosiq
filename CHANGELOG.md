@@ -12,8 +12,8 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias OTA da spec 135, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):
   - O app deixa de armar só as doses críticas das próximas 72 h. Agora arma, nesta ordem e até o limite do aparelho (iPhone 58, Android 400): as próximas 3 doses de cada tratamento crítico que não é diário (as mesmas da agenda "Próximas doses"; o mensal costuma ter 2 já geradas), todas as doses das próximas 72 h e, com a sobra, as seguintes até 30 dias.
   - Quem toma 1×/semana ou 1×/mês passa a ter o alarme tocando na hora mesmo sem abrir o app entre as doses (antes, a dose além de 72 h nunca era armada).
-  - A confirmação de alarme armado enviada ao servidor sai só das doses de fato armadas; dose que ficou fora do limite continua recebendo o push do servidor.
-  - **Core:** `selectAlarmBudget`/`alarmBudgetFor` (função pura, teste de propriedade) e `getWindow` com filtro opcional por tratamento.
+  - A confirmação de alarme armado enviada ao servidor (que faz o servidor não mandar o push) sai só das doses armadas que não podem ser desarmadas por um limite menor depois: as próximas dos não diários e as das 72 h. As demais doses armadas recebem alarme e também o push; dose fora do limite continua recebendo o push.
+  - **Core:** `selectAlarmBudget`/`selectAlarmProofs`/`alarmBudgetFor` (funções puras, teste de propriedade) e `getWindow` com filtro opcional por tratamento.
 
 ### Dose crítica sem prova de alarme sempre recebe aviso do servidor (spec 134, Fatia A)
 

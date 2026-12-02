@@ -16,6 +16,7 @@ export {
   ALARM_HORIZON_DAYS,
   SPARSE_PRIORITY_COUNT,
   alarmBudgetFor,
+  selectAlarmProofs,
   selectAlarmBudget,
   type AlarmBudgetItem,
   type AlarmBudgetOptions,

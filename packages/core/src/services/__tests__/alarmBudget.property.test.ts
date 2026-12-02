@@ -6,6 +6,7 @@ import {
   SPARSE_PRIORITY_COUNT,
   alarmBudgetFor,
   selectAlarmBudget,
+  selectAlarmProofs,
   type AlarmBudgetItem,
 } from '../alarmBudget'
 
@@ -190,5 +191,37 @@ describe('selectAlarmBudget — casos (PO-134-4 · PO-134-6)', () => {
     expect(alarmBudgetFor('ios')).toBe(58)
     expect(alarmBudgetFor('web')).toBe(58)
     expect(alarmBudgetFor(undefined)).toBe(58)
+  })
+})
+
+describe('selectAlarmProofs — prova não sobrevive à expulsão (C-B5, smoke 01/12)', () => {
+  it('prova ⊆ armados, níveis 1–2 + passado; nível 3 nunca', () => {
+    fc.assert(
+      fc.property(fc.array(itemArb, { maxLength: 200 }), fc.array(fc.boolean(), { minLength: 6, maxLength: 6 }), fc.integer({ min: 0, max: 80 }), (raw, mask, budget) => {
+        const items = build(raw)
+        const sparse = new Set(mask.flatMap((on, i) => (on ? [`p${i}`] : [])))
+        const armed = selectAlarmBudget(items, { budget, nowMs: NOW, sparseProtocolIds: sparse })
+        const proofs = selectAlarmProofs(armed, { nowMs: NOW, sparseProtocolIds: sparse })
+        const tierOf = expectedTier(items, sparse)
+        for (const it of proofs) expect(armed).toContain(it)
+        for (const it of armed) {
+          const t = tsOf(it)
+          const shouldProve = t <= NOW || tierOf(t) <= 2
+          expect(proofs.includes(it)).toBe(shouldProve)
+        }
+      }),
+      { numRuns: NUM_RUNS }
+    )
+  })
+
+  it('dose com prova não é expulsa quando o teto encolhe (tratamento crítico novo)', () => {
+    const daily = (pid: string, hourOffset: number) =>
+      Array.from({ length: 30 }, (_, d) => ({ id: `${pid}${d}`, scheduledFor: at(NOW + hourOffset * HOUR + d * DAY), protocolId: pid }))
+    const weekly = [1, 2, 3, 4].map((w) => ({ id: `w${w}`, scheduledFor: at(NOW + 11 * HOUR + w * 7 * DAY), protocolId: 'w' }))
+    const opts = { nowMs: NOW, sparseProtocolIds: new Set(['w']) }
+    const before = [...daily('a', 3), ...weekly]
+    const proved = selectAlarmProofs(selectAlarmBudget(before, { ...opts, budget: ALARM_BUDGET.ios }), opts)
+    const after = selectAlarmBudget([...before, ...daily('b', 5)], { ...opts, budget: ALARM_BUDGET.ios })
+    for (const it of proved) expect(after).toContain(it)
   })
 })

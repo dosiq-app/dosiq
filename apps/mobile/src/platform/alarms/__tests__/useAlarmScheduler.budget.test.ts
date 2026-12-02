@@ -125,7 +125,7 @@ describe('syncAlarms — orçamento (spec 134 B)', () => {
     expect(spy.mock.calls[0][0]).toEqual([{ id: 'x' }, { id: 'y' }])
   })
 
-  it('iOS acima do teto: arma no máximo 58, não diários primeiro, prova só do armado (C-B1)', async () => {
+  it('iOS acima do teto: arma no máximo 58, não diários primeiro, prova só do armado nível 1–2 (C-B1, C-B5)', async () => {
     RN.Platform.OS = 'ios'
     const weekly = [1, 2, 3, 4].map((w) => item(`w${w}`, w * 7 * DAY, 'w'))
     mockItems = [...daily('d', 30), ...weekly]
@@ -134,7 +134,14 @@ describe('syncAlarms — orçamento (spec 134 B)', () => {
     expect(ids).toHaveLength(58)
     expect(ids).toEqual(expect.arrayContaining(['w1', 'w2', 'w3']))
     expect(ids).not.toContain('w4')
-    expect(new Set(provedIds())).toEqual(new Set(ids))
+    // prova: só nível 1 (w1..w3) e 2 (≤ 72 h) — o nível 3 armado fica sem prova (teto menor no
+    // próximo sync o expulsa e a prova não se revoga)
+    const cut = NOW.getTime() + 72 * 3600000
+    const expected = mockItems
+      .filter((it) => ['w1', 'w2', 'w3'].includes(it.instanceId) || Date.parse(it.scheduledFor) <= cut)
+      .map((it) => it.instanceId)
+    expect(new Set(provedIds())).toEqual(new Set(expected))
+    for (const id of provedIds()) expect(ids).toContain(id)
   })
 
   it('diário: cobertura ≥ 72 h mantida (PO-134-6)', async () => {

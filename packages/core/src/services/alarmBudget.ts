@@ -111,3 +111,34 @@ export function selectAlarmBudget<T extends AlarmBudgetItem>(items: readonly T[]
     return ts !== undefined && (ts <= nowMs || chosen.has(ts))
   })
 }
+
+/**
+ * Dos itens ARMADOS, quais podem virar prova `alarm_scheduled` (o servidor suprime o push).
+ * Só níveis 1 e 2: um sync seguinte com teto menor (tratamento crítico novo, soneca) expulsa
+ * primeiro o nível 3, e a prova já emitida não é revogada — dose expulsa com prova ficaria sem
+ * alarme E sem push. Nível 3 fica armado sem prova: no pior caso, alarme + push. Passado volta. Pura.
+ */
+export function selectAlarmProofs<T extends AlarmBudgetItem>(
+  armed: readonly T[],
+  opts: Pick<AlarmBudgetOptions, 'nowMs' | 'sparseProtocolIds' | 'floorHours' | 'sparseCount'>
+): T[] {
+  const { nowMs, sparseProtocolIds = new Set<string>() } = opts
+  const floorMs = (opts.floorHours ?? ALARM_FLOOR_HOURS) * HOUR_MS
+  const sparseCount = Math.max(0, Math.floor(opts.sparseCount ?? SPARSE_PRIORITY_COUNT))
+
+  const tsOf = new Map<T, number>()
+  const groups = new Map<number, T[]>()
+  for (const it of armed ?? []) {
+    const ts = parseISOOrNull(it?.scheduledFor)?.getTime() ?? Number.NaN
+    if (Number.isNaN(ts)) continue
+    tsOf.set(it, ts)
+    if (ts <= nowMs) continue
+    if (!groups.has(ts)) groups.set(ts, [])
+    groups.get(ts)!.push(it)
+  }
+  const tier = _tiers(groups, nowMs, sparseProtocolIds, floorMs, sparseCount)
+  return (armed ?? []).filter((it) => {
+    const ts = tsOf.get(it)
+    return ts !== undefined && (ts <= nowMs || (tier.get(ts) ?? 3) <= 2)
+  })
+}

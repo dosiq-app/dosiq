@@ -28,6 +28,7 @@ import {
   addDays,
   parseISO,
   selectAlarmBudget,
+  selectAlarmProofs,
   alarmBudgetFor,
   ALARM_HORIZON_DAYS,
   SPARSE_PRIORITY_COUNT,
@@ -297,7 +298,7 @@ async function _ensureInstancesForActive(protocols: any, repo: any, end: Date, t
 /**
  * Reconstrói os alarmes das doses críticas pending dentro do teto da plataforma (`selectAlarmBudget`):
  * próximas ocorrências dos não diários, depois 72 h, depois o resto até o horizonte. Idempotente
- * (cancelAll + re-agenda; ids === doseInstanceId). A prova `alarm_scheduled` sai só do que foi armado.
+ * (cancelAll + re-agenda; ids === doseInstanceId). A prova `alarm_scheduled` sai só do armado nos níveis 1–2.
  * @param {{ userId: string, protocols: Array, tz: string }} ctx
  */
 export async function syncAlarms({ userId, protocols, tz, isStale }: any) {
@@ -327,11 +328,11 @@ export async function syncAlarms({ userId, protocols, tz, isStale }: any) {
   await _scheduleSnoozedAlarms(snoozed)
 
   // Soneca viva ocupa trigger: desconta do teto. Dose fora do teto não é armada NEM vira prova.
+  const budgetOpts = { nowMs: now.getTime(), sparseProtocolIds: new Set(sparseIds) }
   const armed = selectAlarmBudget(items.filter((it) => it.snoozeFireAt == null), {
+    ...budgetOpts,
     budget: alarmBudgetFor(Platform.OS),
     reserved: snoozed.length,
-    nowMs: now.getTime(),
-    sparseProtocolIds: new Set(sparseIds),
   })
   const groups = _groupItemsByTimestamp(armed)
   const scheduledIds = _expectedTriggerIds(snoozed, groups, now.getTime())
@@ -376,10 +377,10 @@ export async function syncAlarms({ userId, protocols, tz, isStale }: any) {
     }
   }
 
-  // Auditoria (spec 042): emite `alarm_scheduled` uma vez por ocorrência crítica agendada.
-  // Só o que foi armado (soneca + selecionados), com os instanceIds reais (não o id sintético do
-  // grupo). Fail-open TOTAL: auditoria jamais pode quebrar o agendamento.
-  await _emitScheduledAudit([...snoozed, ...armed], userId, scheduledIds)
+  // Auditoria (spec 042): emite `alarm_scheduled` uma vez por ocorrência crítica agendada, com os
+  // instanceIds reais (não o id sintético do grupo). Só soneca + armados que um teto menor no próximo
+  // sync não expulsa (`selectAlarmProofs`): prova não se revoga. Fail-open TOTAL.
+  await _emitScheduledAudit([...snoozed, ...selectAlarmProofs(armed, budgetOpts)], userId, scheduledIds)
   // 062 D-3: apaga os canais Android legados. SÓ aqui — depois de cancelAll + re-agendamento no canal
   // vigente, nenhum trigger da versão antiga sobrou (RC3 E-1; soneca/nag headless não passam por aqui).
   // Fail-open total: limpeza de canal jamais pode quebrar o agendamento.
