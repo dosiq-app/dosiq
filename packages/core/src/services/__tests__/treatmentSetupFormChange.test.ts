@@ -34,6 +34,27 @@ describe('convertCountDoseOnFormChange — B3 (PO-135-2)', () => {
   ])('%s ⇒ null', (_label, patch) => {
     expect(convertCountDoseOnFormChange({ ...OK, ...(patch as object) })).toBeNull()
   })
+  describe('mesma concentração em volumes diferentes (enoxaparina 100 mg/mL)', () => {
+    const syringes = [0.2, 0.4, 0.8].map((lv) => ({ d: 100, u: 'mg/ml', lv, amb: false, dd: [] as number[] }))
+    const enox = (mg: number, volume: number | null) => ({
+      ...OK,
+      before: { ...OK.before, dosage_per_pill: mg },
+      after: { presentation: 'injetavel', dosage_per_pill: 100, dosage_unit: 'mg/ml', concentration_volume_ml: volume },
+      entries: syringes,
+    })
+    it('volume salvo escolhe a seringa: 80 mg / 0,8 mL', () => {
+      expect(convertCountDoseOnFormChange(enox(80, 0.8))).toEqual({ dose: 80, intakeUnit: 'mg' })
+    })
+    it('20 mg com seringa de 0,8 mL salva ⇒ null (não propõe dose de outra caixa)', () => {
+      expect(convertCountDoseOnFormChange(enox(20, 0.8))).toBeNull()
+    })
+    it('sem volume salvo e várias seringas ⇒ null (falha fechada)', () => {
+      expect(convertCountDoseOnFormChange(enox(40, null))).toBeNull()
+    })
+    it('caixa ambígua de mesma concentração ⇒ null', () => {
+      expect(convertCountDoseOnFormChange({ ...OK, entries: [{ ...ENTRY, amb: true }] })).toBeNull()
+    })
+  })
   it('float: 3 × 0,8333… bate com 2,5 sem resíduo', () => {
     expect(convertCountDoseOnFormChange({ ...OK, before: { ...OK.before, dosage_per_pill: 0.8333333333 }, protocol: { dosage_per_intake: 3, intake_unit: null } })).toEqual({ dose: 2.5, intakeUnit: 'mg' })
   })
@@ -98,6 +119,11 @@ describe('entriesHaveDose — C5 (PO-135-8)', () => {
   })
   it('multidose pelo mostrador', () => {
     expect(entriesHaveDose([{ d: 1.34, u: 'mg/ml', lv: null, amb: false, dd: [0.25, 0.5] }], 0.5, 'mg')).toBe(true)
+  })
+  it('multidose em mg/mL não casa dose em UI (nem insulina em UI/mL casa mg)', () => {
+    expect(entriesHaveDose([{ d: 1.34, u: 'mg/ml', lv: null, amb: false, dd: [0.25, 0.5, 1] }], 1, 'UI')).toBe(false)
+    expect(entriesHaveDose([{ d: 100, u: 'ui/ml', lv: null, amb: false, dd: [1, 2, 5] }], 5, 'mg')).toBe(false)
+    expect(entriesHaveDose([{ d: 100, u: 'ui/ml', lv: null, amb: false, dd: [1, 2, 5] }], 5, 'UI')).toBe(true)
   })
   it.each([[null, 'mg'], [0, 'mg'], [5, null], [5, 'gotas']])('dose %s %s ⇒ false', (d, u) => {
     expect(entriesHaveDose(mounjaro, d as any, u as any)).toBe(false)

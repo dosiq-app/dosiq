@@ -153,6 +153,7 @@ describe('rótulos', () => {
     const r = render(
       <ConfiraSheet open protocol={p} medicine={med} verdict={classifyCoherence(p, med, MOUNJARO)} entries={MOUNJARO} otherTreatments={0} today={TODAY} busy={false} {...h} />,
     )
+    expect(r.getByText('1 aplicação')).toBeTruthy()
     expect(r.queryByText(/aplicação por aplicação/)).toBeNull()
   })
 })

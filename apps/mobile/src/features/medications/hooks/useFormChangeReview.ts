@@ -49,6 +49,8 @@ export function useFormChangeReview({ navigation, before }: Options) {
   // Mesmos snapshots da edição do tratamento (R-236); o erro fica na folha (sem toast fora do provider).
   const conversion = useMutation({ invalidateKeys: PROTOCOL_UPDATE_INVALIDATE_KEYS })
   const applying = conversion.isLoading
+  // Erro preso ao tratamento que falhou: o próximo da fila nasce sem a mensagem.
+  const [failedId, setFailedId] = useState<string | null>(null)
 
   // Handlers
   const finish = useCallback(() => navigation.goBack(), [navigation])
@@ -105,7 +107,11 @@ export function useFormChangeReview({ navigation, before }: Options) {
       await resyncAlarmsAndWait()
       return result ?? true
     })
-    if (saved === undefined) return
+    if (saved === undefined) {
+      setFailedId(current.protocol.id)
+      return
+    }
+    setFailedId(null)
     const rest = items.slice(1)
     setItems(rest)
     if (rest.length === 0) finish()
@@ -125,5 +131,5 @@ export function useFormChangeReview({ navigation, before }: Options) {
   )
 
   // Só com a tela em foco — nunca por cima do form do tratamento aberto pelo "Revisar".
-  return { current: isFocused ? (items[0] ?? null) : null, afterUpdate, review, skip, applyConversion, applying, applyError: !!conversion.error }
+  return { current: isFocused ? (items[0] ?? null) : null, afterUpdate, review, skip, applyConversion, applying, applyError: !!items[0] && failedId === items[0].protocol.id }
 }

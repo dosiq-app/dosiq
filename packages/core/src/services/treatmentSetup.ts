@@ -1011,7 +1011,7 @@ export function strengthClassChanged(before: string | null | undefined, after: s
 
 export interface FormChangeConversionInput {
   before: { presentation?: string | null; dosage_per_pill?: number | string | null; dosage_unit?: string | null } | null | undefined
-  after: { presentation?: string | null; dosage_per_pill?: number | string | null; dosage_unit?: string | null } | null | undefined
+  after: { presentation?: string | null; dosage_per_pill?: number | string | null; dosage_unit?: string | null; concentration_volume_ml?: number | string | null } | null | undefined
   protocol: { dosage_per_intake?: number | string | null; intake_unit?: string | null } | null | undefined
   /** Entradas do sidecar do registro do remédio salvo; sem registro ⇒ []. */
   entries: ReadonlyArray<StrengthLike & { u?: string | null; lv?: number | null; amb?: boolean; dd?: number[] }> | null | undefined
@@ -1034,11 +1034,18 @@ function isSolidCountToPen(i: FormChangeConversionInput): boolean {
   return (before.presentation === 'comprimido' || before.presentation === 'capsula') && after.presentation === 'injetavel'
 }
 
-/** Dose da caneta de dose única confirmada pelo catálogo para a concentração salva; senão null. */
-function catalogSingleDose(entries: ReadonlyArray<ConversionEntry> | null | undefined, perMl: number, unit: string): PenDose | null {
-  const entry = (entries ?? []).find((e) => !e.amb && typeof e.d === 'number' && near(e.d, perMl) && (e.u ?? '').toLowerCase() === unit)
-  if (!entry || (Array.isArray(entry.dd) && entry.dd.length > 0)) return null
-  return derivePenDose({ presentation: 'injetavel', dosageUnit: unit, perMl: entry.d, volumeMl: entry.lv ?? null })
+/**
+ * Dose da caneta de dose única confirmada pelo catálogo para a concentração (e o volume, se salvo); senão
+ * null. Mesma concentração em volumes diferentes (seringas 0,2/0,4/0,8 mL) só converte com UMA caixa
+ * restante; ambígua, multidose ou mais de uma ⇒ null (falha fechada).
+ */
+function catalogSingleDose(entries: ReadonlyArray<ConversionEntry> | null | undefined, perMl: number, unit: string, volumeMl: number | null): PenDose | null {
+  const sameConc = (entries ?? []).filter((e) => typeof e.d === 'number' && near(e.d, perMl) && (e.u ?? '').toLowerCase() === unit)
+  const matches = volumeMl === null ? sameConc : sameConc.filter((e) => typeof e.lv === 'number' && near(e.lv, volumeMl))
+  if (matches.length !== 1) return null
+  const entry = matches[0]
+  if (entry.amb || (Array.isArray(entry.dd) && entry.dd.length > 0)) return null
+  return derivePenDose({ presentation: 'injetavel', dosageUnit: unit, perMl: entry.d as number, volumeMl: entry.lv ?? null })
 }
 
 function positive(value: unknown): number | null {
@@ -1052,7 +1059,7 @@ export function convertCountDoseOnFormChange(i: FormChangeConversionInput): PenD
   const strength = positive(i.before!.dosage_per_pill)
   const perMl = positive(i.after!.dosage_per_pill)
   if (count === null || strength === null || perMl === null) return null
-  const box = catalogSingleDose(i.entries, perMl, (i.after!.dosage_unit ?? '').toLowerCase())
+  const box = catalogSingleDose(i.entries, perMl, (i.after!.dosage_unit ?? '').toLowerCase(), positive(i.after!.concentration_volume_ml))
   if (!box || (i.before!.dosage_unit ?? '').toLowerCase() !== box.intakeUnit.toLowerCase()) return null
   return near(cleanFloat(count * strength), box.dose) ? { dose: box.dose, intakeUnit: box.intakeUnit } : null
 }
@@ -1083,7 +1090,7 @@ export function entriesHaveDose(
   if (target === null || target <= 0 || (intakeUnit !== 'mg' && intakeUnit !== 'UI')) return false
   return (entries ?? []).some((e) => {
     if (e.amb || typeof e.d !== 'number') return false
-    if (Array.isArray(e.dd) && e.dd.length > 0) return e.dd.some((d) => near(d, target))
+    if (Array.isArray(e.dd) && e.dd.length > 0) return massUnitOf((e.u ?? '').toLowerCase()) === intakeUnit && e.dd.some((d) => near(d, target))
     const box = derivePenDose({ presentation: 'injetavel', dosageUnit: e.u ?? null, perMl: e.d, volumeMl: e.lv ?? null })
     return !!box && box.intakeUnit === intakeUnit && near(box.dose, target)
   })
