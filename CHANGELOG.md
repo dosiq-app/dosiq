@@ -7,6 +7,14 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Alarme de dose crítica armado também para tratamento semanal e mensal (spec 134, Fatia B)
+
+- **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias OTA da spec 135, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):
+  - O app deixa de armar só as doses críticas das próximas 72 h. Agora arma, nesta ordem e até o limite do aparelho (iPhone 58, Android 400): as próximas 3 doses de cada tratamento crítico que não é diário (as mesmas da agenda "Próximas doses"; o mensal costuma ter 2 já geradas), todas as doses das próximas 72 h e, com a sobra, as seguintes até 30 dias.
+  - Quem toma 1×/semana ou 1×/mês passa a ter o alarme tocando na hora mesmo sem abrir o app entre as doses (antes, a dose além de 72 h nunca era armada).
+  - A confirmação de alarme armado enviada ao servidor sai só das doses de fato armadas; dose que ficou fora do limite continua recebendo o push do servidor.
+  - **Core:** `selectAlarmBudget`/`alarmBudgetFor` (função pura, teste de propriedade) e `getWindow` com filtro opcional por tratamento.
+
 ### Dose crítica sem prova de alarme sempre recebe aviso do servidor (spec 134, Fatia A)
 
 - **Backend** (`Fixed`, só servidor/Vercel; sem bump — app de loja v0.35 e web seguem compatíveis; `Store Note Readiness: N/A`): o lembrete de dose crítica deixa de suprimir o push quando não há prova de que o alarme local daquela dose foi armado. Antes, o paciente que nunca tinha armado alarme (tratamento semanal ou mensal, com a dose sempre além das 72 h que o app arma) ficava sem nenhum aviso, para sempre. A prova de alarme também passa a exigir sinal recente do aparelho: só suprime o push se o app registrou algum evento nas 72 h antes do horário da dose (adiada: horário da soneca); sem isso, ou com erro de leitura, o push sai. Quem não abre o app há mais de 3 dias pode receber alarme e push da mesma dose, custo aceito (ADR-133). O status `suprimida_sem_prova` deixa de ser gravado e fica no banco só para o histórico. Payload antigo guardado na fila de reenvio com o motivo revogado é reenviado como push normal.

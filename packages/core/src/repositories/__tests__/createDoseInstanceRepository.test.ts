@@ -201,6 +201,19 @@ describe('createDoseInstanceRepository', () => {
       expect(b.lte).toHaveBeenCalled()
       expect(b.order).toHaveBeenCalledWith('scheduled_for', { ascending: true })
       expect(out).toEqual([{ id: 'di-1' }])
+      expect(b.in).not.toHaveBeenCalled()
+    })
+
+    it('protocolIds restringe por protocol_id; lista vazia não consulta', async () => {
+      const client = makeClient({ data: [{ id: 'di-1' }], error: null })
+      const repo = createDoseInstanceRepository({ client })
+      await repo.getWindow('u1', '2026-05-10T00:00:00Z', '2026-08-10T00:00:00Z', { protocolIds: ['p1', 'p2'] })
+      expect(client._builder.in).toHaveBeenCalledWith('protocol_id', ['p1', 'p2'])
+
+      const empty = makeClient({ data: [{ id: 'x' }], error: null })
+      const out = await createDoseInstanceRepository({ client: empty }).getWindow('u1', '2026-05-10', '2026-08-10', { protocolIds: [] })
+      expect(out).toEqual([])
+      expect(empty.from).not.toHaveBeenCalled()
     })
   })
 

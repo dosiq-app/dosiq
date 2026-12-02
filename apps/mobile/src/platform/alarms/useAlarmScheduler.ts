@@ -3,7 +3,8 @@
 // Reuso da malha de @dosiq/core (R-231; precedente: _useTodayDerived.js):
 //  - C: ensureInstancesUpTo(now+72h) por protocolo ativo → fecha gap de geração
 //       (sem isso, buraco no high-water-mark = sem alarme).
-//  - repo.getWindow(userId, from, to) → ocorrências na janela.
+//  - repo.getWindow(userId, from, to) → ocorrências até o horizonte (+ não diários mais longe);
+//    `selectAlarmBudget` decide o que cabe no teto de triggers do SO.
 //  - B: buildDoseItemsFromInstances(instances, protocols, tz) (CON-024) → DoseItem[]
 //       com instanceId/scheduledFor(absoluto)/toleranceMinutes/medicineName, sem
 //       inventar read raw nem coluna medicine_name.
@@ -26,13 +27,23 @@ import {
   getRawNow,
   addDays,
   parseISO,
+  selectAlarmBudget,
+  alarmBudgetFor,
+  ALARM_HORIZON_DAYS,
+  SPARSE_PRIORITY_COUNT,
+  INTERVAL_DAYS_MAX,
 } from '@dosiq/core'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { alarmService } from './alarmService'
 import { getSnoozeAnchors, getSnoozeAttempts, mergeSnoozeAnchors } from './snoozeAnchorStore'
 import { readCapability, emitCapability } from '@platform/device/capabilityBulletin'
 
-const LOOK_AHEAD_DAYS = 3 // 72h (cota de alarmes exatos, Android 12+)
+// Rede de segurança de geração: o planner/cron mantém ~30 d gerados; o sync só fecha o gap curto
+// (gerar até o horizonte inteiro escreveria no banco a cada abertura do app).
+const ENSURE_AHEAD_DAYS = 3
+// Tratamento não diário: lê até as próximas SPARSE_PRIORITY_COUNT ocorrências do maior intervalo
+// aceito (o que já estiver gerado — o mensal costuma ter 2 à frente).
+const SPARSE_LOOK_AHEAD_DAYS = SPARSE_PRIORITY_COUNT * INTERVAL_DAYS_MAX
 // 128 C-NN (smoke POCO 2026-11-24): uma leitura do Supabase que nunca resolve (nem com erro) prendia o
 // sync inteiro — o alarme da dose recém-editada nunca era agendado e só o push de reserva tocava.
 // Cada leitura tem teto; estourou ⇒ o sync falha (sem tocar nos alarmes já armados) e tenta de novo.
@@ -193,11 +204,6 @@ function buildGroupedDose(it) {
   }
 }
 
-/**
- * Reconstrói o conjunto de alarmes para os próximos 72h. Idempotente (cancelAll +
- * re-agenda; ids === doseInstanceId). Best-effort — nunca lança.
- * @param {{ userId: string, protocols: Array, tz: string }} ctx
- */
 function _filterCriticalAlarmItems(items: any[], nowMs: number) {
   return items
     .filter((it) => it.status === 'pending' && Boolean(it.critical))
@@ -256,6 +262,26 @@ function _groupItemsByTimestamp(items: any[]) {
   return groups
 }
 
+/** Tratamentos ativos não diários: a agenda "Próximas doses" deles é o que o alarme garante primeiro. */
+function _sparseProtocolIds(protocols: any): string[] {
+  return (Array.isArray(protocols) ? protocols : [])
+    .filter((p) => p?.id && p.active !== false && p.frequency !== 'diário')
+    .map((p) => String(p.id))
+}
+
+/** Janela de ocorrências: tudo até o horizonte + as ocorrências distantes dos não diários. @private */
+async function _readInstances(repo: any, userId: string, now: Date, sparseIds: string[], step: <T>(p: Promise<T>, what: string) => Promise<T>): Promise<any[]> {
+  const horizon = addDays(now, ALARM_HORIZON_DAYS)
+  const base = await step<any[]>(repo.getWindow(userId, addDays(now, -LOOK_BACK_DAYS), horizon), 'getWindow')
+  if (sparseIds.length === 0) return base
+  const far = await step<any[]>(
+    repo.getWindow(userId, horizon, addDays(now, SPARSE_LOOK_AHEAD_DAYS), { protocolIds: sparseIds }),
+    'getWindow (não diários)'
+  )
+  const seen = new Set(base.map((i: any) => i?.id))
+  return [...base, ...(far ?? []).filter((i: any) => !seen.has(i?.id))]
+}
+
 /** Fecha o gap de geração por protocolo ativo; falha de um protocolo não derruba o sync. @private */
 async function _ensureInstancesForActive(protocols: any, repo: any, end: Date, tz: any, step: <T>(p: Promise<T>, what: string) => Promise<T>) {
   const active = (Array.isArray(protocols) ? protocols : []).filter((p) => p?.active !== false)
@@ -268,17 +294,22 @@ async function _ensureInstancesForActive(protocols: any, repo: any, end: Date, t
   }
 }
 
+/**
+ * Reconstrói os alarmes das doses críticas pending dentro do teto da plataforma (`selectAlarmBudget`):
+ * próximas ocorrências dos não diários, depois 72 h, depois o resto até o horizonte. Idempotente
+ * (cancelAll + re-agenda; ids === doseInstanceId). A prova `alarm_scheduled` sai só do que foi armado.
+ * @param {{ userId: string, protocols: Array, tz: string }} ctx
+ */
 export async function syncAlarms({ userId, protocols, tz, isStale }: any) {
   if (!userId) return
   const step = <T,>(p: Promise<T>, what: string) => withTimeout(p, SYNC_STEP_TIMEOUT_MS, `syncAlarms: ${what} sem resposta`)
   const repo = createDoseInstanceRepository({ client: supabase })
   const now = getRawNow()
-  const end = addDays(now, LOOK_AHEAD_DAYS)
-  const from = addDays(now, -LOOK_BACK_DAYS)
+  const sparseIds = _sparseProtocolIds(protocols)
 
-  await _ensureInstancesForActive(protocols, repo, end, tz, step)
+  await _ensureInstancesForActive(protocols, repo, addDays(now, ENSURE_AHEAD_DAYS), tz, step)
 
-  const instances = await step(repo.getWindow(userId, from, end), 'getWindow')
+  const instances = await _readInstances(repo, userId, now, sparseIds, step)
   // Spec 101 C-23: âncora LOCAL da soneca mesclada, como nos bridges. O claim do servidor zera
   // `snoozed_until` até ~1 min ANTES da âncora; um resync nesse intervalo (app aberto pela LA recriada)
   // lia só o banco, via a dose no passado e o `cancelAll` matava o alarme da soneca sem re-armar.
@@ -295,7 +326,14 @@ export async function syncAlarms({ userId, protocols, tz, isStale }: any) {
   const snoozed = items.filter((it) => it.snoozeFireAt != null)
   await _scheduleSnoozedAlarms(snoozed)
 
-  const groups = _groupItemsByTimestamp(items)
+  // Soneca viva ocupa trigger: desconta do teto. Dose fora do teto não é armada NEM vira prova.
+  const armed = selectAlarmBudget(items.filter((it) => it.snoozeFireAt == null), {
+    budget: alarmBudgetFor(Platform.OS),
+    reserved: snoozed.length,
+    nowMs: now.getTime(),
+    sparseProtocolIds: new Set(sparseIds),
+  })
+  const groups = _groupItemsByTimestamp(armed)
   const scheduledIds = _expectedTriggerIds(snoozed, groups, now.getTime())
 
   for (const [ts, groupItems] of groups.entries()) {
@@ -339,9 +377,9 @@ export async function syncAlarms({ userId, protocols, tz, isStale }: any) {
   }
 
   // Auditoria (spec 042): emite `alarm_scheduled` uma vez por ocorrência crítica agendada.
-  // `items` já está filtrado a critical+pending → usamos os instanceIds reais (não o id
-  // sintético do grupo). Fail-open TOTAL: auditoria jamais pode quebrar o agendamento.
-  await _emitScheduledAudit(items, userId, scheduledIds)
+  // Só o que foi armado (soneca + selecionados), com os instanceIds reais (não o id sintético do
+  // grupo). Fail-open TOTAL: auditoria jamais pode quebrar o agendamento.
+  await _emitScheduledAudit([...snoozed, ...armed], userId, scheduledIds)
   // 062 D-3: apaga os canais Android legados. SÓ aqui — depois de cancelAll + re-agendamento no canal
   // vigente, nenhum trigger da versão antiga sobrou (RC3 E-1; soneca/nag headless não passam por aqui).
   // Fail-open total: limpeza de canal jamais pode quebrar o agendamento.
