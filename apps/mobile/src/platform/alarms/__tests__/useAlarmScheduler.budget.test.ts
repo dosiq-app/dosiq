@@ -72,7 +72,7 @@ const protocols = [
   { id: 'w', frequency: 'semanal', active: true },
   { id: 'm', frequency: 'intervalo_dias', active: true },
 ]
-const sync = (p = protocols) => syncAlarms({ userId: 'u1', protocols: p, tz: 'America/Sao_Paulo' })
+const sync = (p: any[] = protocols) => syncAlarms({ userId: 'u1', protocols: p, tz: 'America/Sao_Paulo' })
 const scheduledIds = () => alarmService.scheduleAlarm.mock.calls.map((c) => c[0].doseInstanceId)
 const provedIds = () => mockEmit.mock.calls.map((c) => c[0]).filter((e) => e.event === 'alarm_scheduled').map((e) => e.doseInstanceId)
 
@@ -111,6 +111,15 @@ describe('syncAlarms — orçamento (spec 134 B)', () => {
     expect(to2.getTime() - NOW.getTime()).toBe(3 * 180 * DAY)
     expect(opts2).toEqual({ protocolIds: ['w', 'm'] })
     for (const call of mockEnsure.mock.calls) expect(call[0].ts.getTime() - NOW.getTime()).toBe(3 * DAY)
+  })
+
+  it('quando_necessário e frequência vazia não contam como não diário (RC6)', async () => {
+    await sync([
+      { id: 'd', frequency: 'diário', active: true },
+      { id: 'q', frequency: 'quando_necessário', active: true },
+      { id: 'n', active: true },
+    ])
+    expect(mockGetWindow).toHaveBeenCalledTimes(1)
   })
 
   it('só diários ⇒ uma leitura; duplicata na borda das duas leituras é ignorada', async () => {

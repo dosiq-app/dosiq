@@ -65,9 +65,13 @@ function _tiers<T extends AlarmBudgetItem>(
   const seenPerProtocol = new Map<string, number>()
   for (const ts of sortedTs) {
     let level = ts <= nowMs + floorMs ? 2 : 3
+    const seenInGroup = new Set<string>()
     for (const it of groups.get(ts)!) {
       const pid = it.protocolId
-      if (!pid || !sparse.has(pid)) continue
+      // Conta ocorrência por trigger (minuto), não por item: 2 itens do mesmo tratamento no mesmo
+      // minuto são 1 ocorrência.
+      if (!pid || !sparse.has(pid) || seenInGroup.has(pid)) continue
+      seenInGroup.add(pid)
       const seen = seenPerProtocol.get(pid) ?? 0
       if (seen < sparseCount) level = 1
       seenPerProtocol.set(pid, seen + 1)

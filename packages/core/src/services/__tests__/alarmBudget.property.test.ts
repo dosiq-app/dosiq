@@ -186,6 +186,19 @@ describe('selectAlarmBudget — casos (PO-134-4 · PO-134-6)', () => {
     expect(out.map((i) => i.id)).toEqual(['a', 'b'])
   })
 
+  it('dois itens do mesmo não diário no mesmo minuto = 1 ocorrência (RC6)', () => {
+    const items = [
+      { id: 'a', scheduledFor: at(NOW + MIN), protocolId: 'w' },
+      { id: 'b', scheduledFor: at(NOW + MIN), protocolId: 'w' },
+      { id: 'c', scheduledFor: at(NOW + 100 * HOUR), protocolId: 'w' },
+      { id: 'd', scheduledFor: at(NOW + 200 * HOUR), protocolId: 'w' },
+      { id: 'x', scheduledFor: at(NOW + 2 * HOUR), protocolId: 'z' },
+    ]
+    const opts = { nowMs: NOW, sparseProtocolIds: new Set(['w']) }
+    expect(selectAlarmBudget(items, { ...opts, budget: 3 }).map((i) => i.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(selectAlarmProofs(items, opts).map((i) => i.id)).toContain('d')
+  })
+
   it('plataforma: android 400, ios e desconhecida = teto do iOS', () => {
     expect(alarmBudgetFor('android')).toBe(400)
     expect(alarmBudgetFor('ios')).toBe(58)

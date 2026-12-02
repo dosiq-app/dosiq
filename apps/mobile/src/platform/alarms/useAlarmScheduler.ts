@@ -263,10 +263,10 @@ function _groupItemsByTimestamp(items: any[]) {
   return groups
 }
 
-/** Tratamentos ativos não diários: a agenda "Próximas doses" deles é o que o alarme garante primeiro. */
+/** Tratamentos ativos não diários com agenda (sem `quando_necessário`): a agenda "Próximas doses" deles é o que o alarme garante primeiro. */
 function _sparseProtocolIds(protocols: any): string[] {
   return (Array.isArray(protocols) ? protocols : [])
-    .filter((p) => p?.id && p.active !== false && p.frequency !== 'diário')
+    .filter((p) => p?.id && p.active !== false && p.frequency && p.frequency !== 'diário' && p.frequency !== 'quando_necessário')
     .map((p) => String(p.id))
 }
 
