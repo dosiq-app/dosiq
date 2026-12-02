@@ -9,6 +9,19 @@ export {
   renewProtocolWindow,
 } from './doseInstancePlanner'
 
+// Orçamento de alarmes críticos locais por plataforma (spec 134 B).
+export {
+  ALARM_BUDGET,
+  ALARM_FLOOR_HOURS,
+  ALARM_HORIZON_DAYS,
+  SPARSE_PRIORITY_COUNT,
+  alarmBudgetFor,
+  selectAlarmProofs,
+  selectAlarmBudget,
+  type AlarmBudgetItem,
+  type AlarmBudgetOptions,
+} from './alarmBudget'
+
 // Resolução de tz do dono (write-path + cron) — F4.3f.1
 export { resolveUserTz, resolveUserTzMap } from './resolveUserTz'
 

@@ -55,6 +55,8 @@ jest.mock('@dosiq/core', () => ({
   getRawNow: () => new Date('2026-03-05T12:00:00.000Z'),
   addDays: (d, n) => new Date(d.getTime() + n * 86400000),
   parseISO: (s) => new Date(s),
+  ...jest.requireActual('@dosiq/core/services/alarmBudget'),
+  INTERVAL_DAYS_MAX: 180,
 }))
 
 const RN = require('react-native')

@@ -208,9 +208,12 @@ export function createDoseInstanceRepository({ client }: CreateDoseInstanceRepos
      * @param {string} userId
      * @param {Date|string} fromTs
      * @param {Date|string} toTs
+     * @param {{ protocolIds?: string[] }} [opts] - restringe aos tratamentos dados (lista vazia ⇒ `[]`)
      * @returns {Promise<Array>}
      */
-    async getWindow(userId: string, fromTs: Date | string, toTs: Date | string) {
+    async getWindow(userId: string, fromTs: Date | string, toTs: Date | string, opts: { protocolIds?: string[] } = {}) {
+      const { protocolIds } = opts
+      if (Array.isArray(protocolIds) && protocolIds.length === 0) return []
       // AP-186: PostgREST trunca em ~1000 linhas SEM erro. Uma janela de 90d de um
       // usuário pesado passa de 1000 ocorrências (visto: 1590) → adesão/timeline
       // truncadas (ex: "942/1000"). Paginar por offset (.range) — leitura pura, sem
@@ -220,12 +223,14 @@ export function createDoseInstanceRepository({ client }: CreateDoseInstanceRepos
       const out = []
       let from = 0
       for (;;) {
-        const { data, error } = await client
+        let query = client
           .from(TABLE)
           .select(WINDOW_SELECT)
           .eq('user_id', userId)
           .gte('scheduled_for', fromIso)
           .lte('scheduled_for', toTsIso)
+        if (protocolIds) query = query.in('protocol_id', protocolIds)
+        const { data, error } = await query
           .order('scheduled_for', { ascending: true })
           .range(from, from + PAGE_SIZE - 1)
 
