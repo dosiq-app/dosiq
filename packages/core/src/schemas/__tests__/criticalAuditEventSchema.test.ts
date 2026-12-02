@@ -89,4 +89,16 @@ describe('CRITICAL_AUDIT_EVENTS × CHECK do banco (R-271)', () => {
     })
     expect(r.success).toBe(true)
   })
+
+  it('aceita token_released do servidor sem doseInstanceId (trilha do titular, ADR-134)', () => {
+    const r = criticalAuditEventSchema.safeParse({
+      ...VALID,
+      event: 'token_released',
+      doseInstanceId: null,
+      platform: 'server',
+      actor: 'user',
+      detail: { provider: 'expo', reason: 'token_reclaimed_denied' },
+    })
+    expect(r.success).toBe(true)
+  })
 })

@@ -43,6 +43,10 @@ export const CRITICAL_AUDIT_EVENTS = [
   // `exact_alarm_allowed`, `critical_expected`, `critical_armed`, `app_version`), nunca medicamento.
   // `capable: false` INVALIDA no servidor a prova de alarme anterior a ele (`findLatestIncapableAt`).
   'device_capability',
+  // Token de push do titular desativado por outra conta que provou posse do aparelho (ADR-134).
+  // Emitido SÓ pela RPC `release_notification_device` (platform 'server', actor 'user',
+  // `doseInstanceId` NULL). `detail` = `{provider, reason}` — nunca o token nem o id de quem liberou.
+  'token_released',
 ]
 
 export const CRITICAL_AUDIT_PLATFORMS = ['ios', 'android', 'server']
