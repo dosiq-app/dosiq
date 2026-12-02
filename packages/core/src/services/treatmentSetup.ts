@@ -248,6 +248,11 @@ export function denominatorLooksLikePackage(denominatorMl: number | string | nul
   return presentation === 'injetavel' ? d > 1 : d >= 10
 }
 
+/** Frase do teto de volume de uma aplicação ("50 mL de uma vez é muito…") — única emissão do rótulo. */
+export function injectionVolumeText(doseMl: number | string): string {
+  return `${formatNumberPtBR(doseMl)} mL de uma vez é muito para uma aplicação.`
+}
+
 /** Caneta de dose única (rótulo "X mg / ≤1 mL") com dose ≤ 1 abaixo do conteúdo: o número é o volume. */
 function packageWarning(denominator: number, presentation?: string | null): DosePlausibilityWarning {
   const what = presentation === 'injetavel' ? 'da embalagem' : 'do frasco'
@@ -312,7 +317,7 @@ export function checkDosePlausibility(input: DosePlausibilityInput): DosePlausib
   if (input.presentation === 'injetavel' && doseUnitLower === 'ml' && dose > INJECTION_MAX_TYPED_ML) {
     warnings.push({
       kind: 'exceeds_injection_volume',
-      message: `${formatNumberPtBR(dose)} mL de uma vez é muito para uma aplicação. Confira a dose na receita.`,
+      message: `${injectionVolumeText(dose)} Confira a dose na receita.`,
     })
   }
   if (

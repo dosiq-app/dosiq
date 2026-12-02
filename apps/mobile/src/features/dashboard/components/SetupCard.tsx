@@ -10,7 +10,7 @@ import { useState } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
-import { formatNumberPtBR, normalizeText } from '@dosiq/core'
+import { formatNumberPtBR, injectionVolumeText, normalizeText } from '@dosiq/core'
 import { boxText, linkReasonText, treatmentDoseLine, scheduleQuestion, formLabel, treatmentSetupLine, concentrationLabel } from '@dashboard/utils/setupCopy'
 import type { SetupCardPick } from '@dosiq/core'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
@@ -170,7 +170,6 @@ function CheckCard({ card, protocol, medicine, onAdjust, onCheck, onUseUnit, onP
     )
   }
   if (v.reason === 'volume') {
-    const ml = formatNumberPtBR(Number(protocol?.dosage_per_intake))
     return (
       <Shell tone="warning" eyebrow="Confira a dose" testID="setup-card-volume" emphasis={emphasis}>
         <View style={styles.titleRow}>
@@ -180,7 +179,7 @@ function CheckCard({ card, protocol, medicine, onAdjust, onCheck, onUseUnit, onP
         <Text style={styles.line}>
           <Text style={styles.bold}>No tratamento:</Text>{` ${treatmentDoseLine(protocol, medicine)}`}
         </Text>
-        <Text style={styles.muted}>{`${ml} mL de uma vez é muito para uma aplicação. Confira na receita quanto você aplica.`}</Text>
+        <Text style={styles.muted}>{`${injectionVolumeText(Number(protocol?.dosage_per_intake))} Confira na receita quanto você aplica.`}</Text>
         <View style={styles.buttons}>
           <Button kind={main(emphasis)} label="Ajustar a dose" onPress={onAdjust} testID="setup-adjust-dose" />
           {onKeepDose ? <Button kind="secondary" label="Está certo" onPress={onKeepDose} testID="setup-keep-dose" /> : null}

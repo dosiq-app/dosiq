@@ -119,6 +119,7 @@ export {
   setupDefaults,
   toSetupPresentation,
   checkDosePlausibility,
+  injectionVolumeText,
   denominatorLooksLikePackage,
   describeTreatment,
   nextDoseDate,
