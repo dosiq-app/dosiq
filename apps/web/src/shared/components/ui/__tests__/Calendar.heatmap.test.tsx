@@ -1,16 +1,27 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render } from '@testing-library/react'
 import Calendar from '@/shared/components/ui/Calendar'
 
-afterEach(() => {
-  vi.clearAllMocks()
+// Relógio fixo no meio do mês: perto da virada do dia/mês, o mês exibido (fuso de São Paulo)
+// e a chave do dia divergem e o teste passa a depender da hora em que roda.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0))
 })
 
-// Gera uma chave YYYY-MM-DD para data relativa a hoje
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  vi.clearAllTimers()
+})
+
+// Gera uma chave YYYY-MM-DD local (não UTC) para data relativa a hoje
 function dateKey(daysAgo = 0) {
   const d = new Date()
   d.setDate(d.getDate() - daysAgo)
-  return d.toISOString().split('T')[0]
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
 }
 
 describe('Calendar — heat map de adesão (W1-08)', () => {
