@@ -9,7 +9,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { clearReleaseFlag, hashToken, releaseDeviceToken } from '../releaseDeviceToken'
+import { awaitPendingRelease, clearReleaseFlag, hashToken, isTokenReleased, releaseDeviceToken } from '../releaseDeviceToken'
+import { PUSH_TOKEN_KEY } from '../pushTokenKey'
 
 const TOKEN = 'ExponentPushToken[abc123]'
 const rpc = jest.fn()
@@ -88,5 +89,37 @@ describe('releaseDeviceToken', () => {
   it('LA sem token conhecido ⇒ no-op', async () => {
     await releaseDeviceToken({ supabase, userId: 'u1', provider: 'apns_liveactivity', token: null })
     expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('liberação expo apaga o token local (retry de foreground volta a registrar)', async () => {
+    mockStore.set(PUSH_TOKEN_KEY, TOKEN)
+    await releaseDeviceToken({ supabase, userId: 'u1', provider: 'expo' })
+    expect(mockStore.has(PUSH_TOKEN_KEY)).toBe(false)
+  })
+
+  it('isTokenReleased reflete a marca da conta', async () => {
+    await releaseDeviceToken({ supabase, userId: 'u1', provider: 'apns_liveactivity', token: 'la' })
+    expect(await isTokenReleased('apns_liveactivity', 'u1', 'la')).toBe(true)
+    expect(await isTokenReleased('apns_liveactivity', 'u2', 'la')).toBe(false)
+  })
+
+  it('contas diferentes em voo não compartilham a execução', async () => {
+    await Promise.all([
+      releaseDeviceToken({ supabase, userId: 'u1', provider: 'expo' }),
+      releaseDeviceToken({ supabase, userId: 'u2', provider: 'expo' }),
+    ])
+    expect(rpc).toHaveBeenCalledTimes(2)
+  })
+
+  it('awaitPendingRelease espera a liberação em voo terminar', async () => {
+    let resolveRpc: (v: unknown) => void = () => {}
+    rpc.mockReturnValue(new Promise((r) => { resolveRpc = r }))
+    const order: string[] = []
+    const rel = releaseDeviceToken({ supabase, userId: 'u1', provider: 'expo' }).then(() => order.push('release'))
+    const reg = awaitPendingRelease('expo').then(() => order.push('register'))
+    await Promise.resolve()
+    resolveRpc({ data: null, error: null })
+    await Promise.all([rel, reg])
+    expect(order).toEqual(['release', 'register'])
   })
 })

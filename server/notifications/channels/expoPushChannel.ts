@@ -320,14 +320,14 @@ async function normalizeExpoResult({ devices, tickets, repositories, correlation
 
   const deactivatedTokens = tokensToDeactivate.filter((_, i) => {
     if (deactivationResults[i].status === 'rejected') {
-      console.error('[expoPushChannel] falha ao desativar token', { correlationId, userId, token: tokensToDeactivate[i], error: deactivationResults[i].reason?.message })
+      console.error('[expoPushChannel] falha ao desativar token', { correlationId, userId, error: deactivationResults[i].reason?.message })
       return false
     }
-    console.info('[expoPushChannel] token desativado', { correlationId, userId, token: tokensToDeactivate[i] })
+    console.info('[expoPushChannel] token desativado', { correlationId, userId })
     return true
   })
 
-  console.info('[expoPushChannel] resultado', { correlationId, userId, attempted: devices.length, delivered, failed, deactivatedTokens })
+  console.info('[expoPushChannel] resultado', { correlationId, userId, attempted: devices.length, delivered, failed, deactivatedCount: deactivatedTokens.length })
 
   return {
     channel: 'mobile_push',

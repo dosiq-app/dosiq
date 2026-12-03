@@ -8,12 +8,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getExpoPushToken } from './getExpoPushToken'
 import { syncNotificationDevice } from './syncNotificationDevice'
-import { clearReleaseFlag } from './releaseDeviceToken'
+import { awaitPendingRelease, clearReleaseFlag } from './releaseDeviceToken'
+import { PUSH_TOKEN_KEY } from './pushTokenKey'
 import { debugLog } from '@shared/utils/debugLog'
 import { logEvent } from '@platform/analytics/productAnalytics'
 import { EVENTS, SURFACES, PUSH_TOKEN_FAILURE_REASONS, type PushTokenFailureReason } from '@platform/analytics/analyticsEvents'
 
-export const PUSH_TOKEN_KEY = '@dosiq/expo-push-token'
+export { PUSH_TOKEN_KEY }
 
 const NETWORK_ERROR = /network|fetch|timeout|timed out|offline|internet/i
 
@@ -52,6 +53,8 @@ export async function registerPushToken({ supabase, userId, nativeAlarmEnabled }
     }
 
     const alarmFlag = nativeAlarmEnabled ?? true
+    // Liberação em voo (permissão concedida logo após o setup negado) termina ANTES do upsert.
+    await awaitPendingRelease('expo')
     await syncNotificationDevice({ supabase, userId: uid, token, nativeAlarmEnabled: alarmFlag })
     await AsyncStorage.setItem(PUSH_TOKEN_KEY, token)
     await clearReleaseFlag('expo')

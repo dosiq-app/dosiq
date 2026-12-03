@@ -72,4 +72,30 @@ describe('spec 136 · ADR-134 — LA desligada libera o último token conhecido'
     await registerPushToStart(USER)
     expect(rpc).not.toHaveBeenCalled()
   })
+
+  it('registrar → LA desligada (libera) → religar com o MESMO token ⇒ registra de novo', async () => {
+    const store = new Map<string, string>()
+    jest.mocked(AsyncStorage.getItem).mockImplementation(async (k: string) => store.get(k) ?? null)
+    jest.mocked(AsyncStorage.setItem).mockImplementation(async (k: string, v: string) => { store.set(k, v) })
+    ;(supabase as any).rpc = jest.fn().mockResolvedValue({ data: null, error: null })
+    await registerPushToStart(USER)
+    jest.mocked(getPushToStartToken).mockResolvedValueOnce(null as any)
+    await registerPushToStart(USER)
+    await registerPushToStart(USER)
+    expect(syncNotificationDevice).toHaveBeenCalledTimes(2)
+  })
+
+  it('já liberado nesta conta ⇒ sem getUser nem RPC', async () => {
+    const rpc = jest.fn().mockResolvedValue({ data: null, error: null })
+    ;(supabase as any).rpc = rpc
+    const store = new Map<string, string>([[LIVE_ACTIVITY_PUSH_TOKEN_KEY, 'la-old']])
+    jest.mocked(AsyncStorage.getItem).mockImplementation(async (k: string) => store.get(k) ?? null)
+    jest.mocked(AsyncStorage.setItem).mockImplementation(async (k: string, v: string) => { store.set(k, v) })
+    jest.mocked(getPushToStartToken).mockResolvedValue(null as any)
+    await registerPushToStart(USER)
+    getUser.mockClear()
+    await registerPushToStart(USER)
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(getUser).not.toHaveBeenCalled()
+  })
 })
