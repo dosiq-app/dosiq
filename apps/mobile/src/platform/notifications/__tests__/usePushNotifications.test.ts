@@ -523,6 +523,45 @@ describe('usePushNotifications — registro só com conta confirmada (spec 091)'
   })
 })
 
+// Spec 136 · ADR-134: sem permissão, o aparelho com conta confirmada libera o próprio token.
+describe('usePushNotifications — sem permissão libera o token (spec 136)', () => {
+  beforeEach(() => {
+    Notifications.getPermissionsAsync.mockResolvedValue({ status: 'denied', canAskAgain: false })
+    Notifications.addNotificationResponseReceivedListener.mockReturnValue({ remove: jest.fn() })
+  })
+
+  afterEach(() => {
+    jest.clearAllMocks()
+    jest.clearAllTimers()
+  })
+
+  async function settle() {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+  }
+
+  it('conta confirmada ⇒ chama release_notification_device com o token expo', async () => {
+    const rpc = jest.fn(() => Promise.resolve({ data: null, error: null }))
+    const { unmount } = renderHook(() =>
+      usePushNotifications({ supabase: { rpc }, session: makeSession(), canRegister: true }),
+    )
+    await settle()
+    expect(rpc).toHaveBeenCalledWith('release_notification_device', { p_provider: 'expo', p_push_token: 'ExponentPushToken[test]' })
+    unmount()
+  })
+
+  it('conta não confirmada ⇒ não libera', async () => {
+    const rpc = jest.fn()
+    const { unmount } = renderHook(() =>
+      usePushNotifications({ supabase: { rpc }, session: makeSession(), canRegister: false }),
+    )
+    await settle()
+    expect(rpc).not.toHaveBeenCalled()
+    unmount()
+  })
+})
+
 // 090 C1.5 G-2: relatórios (`history`) e aviso de consentimento (`privacy-data`) também são destinos
 // aninhados — o `navigate` do root dava o mesmo "was not handled" do D-3.
 describe('usePushNotifications — destinos não-dose (090 G-2)', () => {

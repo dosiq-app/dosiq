@@ -52,3 +52,24 @@ it('dedupe: mesmo par não re-registra; depois do reset do logout, a mesma pesso
   await registerPushToStart(USER)
   expect(syncNotificationDevice).toHaveBeenCalledTimes(2)
 })
+
+describe('spec 136 · ADR-134 — LA desligada libera o último token conhecido', () => {
+  it('SO sem token + token salvo ⇒ RPC de liberação com o token salvo', async () => {
+    const rpc = jest.fn().mockResolvedValue({ data: null, error: null })
+    ;(supabase as any).rpc = rpc
+    jest.mocked(getPushToStartToken).mockResolvedValue(null as any)
+    jest.mocked(AsyncStorage.getItem).mockImplementation(async (k: string) => (k === LIVE_ACTIVITY_PUSH_TOKEN_KEY ? 'la-old' : null))
+    await registerPushToStart(USER)
+    expect(rpc).toHaveBeenCalledWith('release_notification_device', { p_provider: 'apns_liveactivity', p_push_token: 'la-old' })
+    expect(syncNotificationDevice).not.toHaveBeenCalled()
+  })
+
+  it('SO sem token e nada salvo ⇒ sem RPC', async () => {
+    const rpc = jest.fn()
+    ;(supabase as any).rpc = rpc
+    jest.mocked(getPushToStartToken).mockResolvedValue(null as any)
+    jest.mocked(AsyncStorage.getItem).mockResolvedValue(null)
+    await registerPushToStart(USER)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+})

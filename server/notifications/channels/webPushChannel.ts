@@ -67,7 +67,7 @@ async function _sendIndividualWebPush(devices: WebPushDevice[], pushPayload: str
       await webpush.sendNotification(subscription, pushPayload)
       return { token: device.push_token, success: true }
     } catch (error: any) {
-      console.error('[webPushChannel] Falha no push individual', { correlationId, userId, token: device?.push_token, error: error?.message || String(error) })
+      console.error('[webPushChannel] Falha no push individual', { correlationId, userId, error: error?.message || String(error) })
       return { token: device?.push_token, success: false, error }
     }
   })

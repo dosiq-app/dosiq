@@ -8,6 +8,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getExpoPushToken } from './getExpoPushToken'
 import { syncNotificationDevice } from './syncNotificationDevice'
+import { clearReleaseFlag } from './releaseDeviceToken'
 import { debugLog } from '@shared/utils/debugLog'
 import { logEvent } from '@platform/analytics/productAnalytics'
 import { EVENTS, SURFACES, PUSH_TOKEN_FAILURE_REASONS, type PushTokenFailureReason } from '@platform/analytics/analyticsEvents'
@@ -53,7 +54,8 @@ export async function registerPushToken({ supabase, userId, nativeAlarmEnabled }
     const alarmFlag = nativeAlarmEnabled ?? true
     await syncNotificationDevice({ supabase, userId: uid, token, nativeAlarmEnabled: alarmFlag })
     await AsyncStorage.setItem(PUSH_TOKEN_KEY, token)
-    debugLog('registerPushToken', 'token registrado', token.substring(0, 20) + '...')
+    await clearReleaseFlag('expo')
+    debugLog('registerPushToken', 'token registrado')
     return token
   } catch (err) {
     _reportFailure(classifyTokenError(err))

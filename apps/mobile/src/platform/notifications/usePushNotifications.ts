@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react'
 import * as Notifications from 'expo-notifications'
 import { getPushPermissionStatus } from './pushPermission'
 import { registerPushToken } from './registerPushToken'
+import { releaseDeviceToken } from './releaseDeviceToken'
 import { usePushTokenRetry } from './usePushTokenRetry'
 import { ensurePushChannel } from './ensurePushChannel'
 import { ensureTitrationCategories, handleTitrationNotificationAction, isTitrationAction } from './titrationNotificationActions'
@@ -216,7 +217,9 @@ export function usePushNotifications({ supabase, session, canRegister = false })
         // NUNCA pedir aqui — o prompt é dos pontos de intenção (pushPermission.js).
         const { granted } = await getPushPermissionStatus()
         if (!granted) {
-          debugLog('[usePushNotifications] Sem permissão — register-only, nada a fazer')
+          // ADR-134: sem permissão o token não é reivindicado — liberá-lo impede que o push de
+          // dose de OUTRA conta (dona anterior do aparelho) continue chegando aqui.
+          if (isMounted && canRegister) await releaseDeviceToken({ supabase, userId, provider: 'expo' })
           return
         }
         if (!isMounted) return

@@ -7,6 +7,14 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Aparelho sem permissão deixa de receber o push de dose da conta anterior (spec 136, Fatia A)
+
+- **Mobile** (`Fixed`/`Security`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias 134 B e 135 A, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):
+  - O token de push sobrevive à reinstalação. Quem entrava no aparelho sem permitir notificações passava a receber o push de dose — com o nome do medicamento — da conta que usava o aparelho antes. Agora, com a sessão confirmada e sem permissão, o app pede ao servidor que desative o token deste aparelho em qualquer conta. A permissão continua sendo pedida só nos mesmos pontos de antes.
+  - iPhone com Atividades ao Vivo desligadas: o app libera o último token de Live Activity guardado no aparelho. Depois de reinstalar não há token guardado; com Atividades ao Vivo desligadas o iOS não mostra a atividade.
+  - O token deixa de aparecer, nem em parte, no log de depuração do registro.
+- **Backend** (`Security`, migração `20261202_136_release_notification_device`, aplicada antes do OTA): função `release_notification_device` (só conta logada; mesma resposta para token inexistente, próprio ou de outra conta). Quando a linha desativada era de outra conta, grava `token_released` na trilha de dose crítica do titular, sem o token e sem a conta de quem liberou. O próximo registro do titular reativa a linha. O log de falha do Web Push deixa de incluir o endereço de inscrição (ADR-134).
+
 ### Cards de conferência e tratamento antigo coerentes em todas as telas (spec 135, Fatia A)
 
 - **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS sobre telas que já existem; canal: **OTA** junto da spec 134 B, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):
