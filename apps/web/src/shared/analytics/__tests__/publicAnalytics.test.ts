@@ -42,12 +42,12 @@ describe('publicAnalytics', () => {
     expect(publicBeforeSend(pageview('https://dosiq.app/'))).not.toBeNull()
   })
 
-  it('remove o fragmento e reduz a query a utm_*', () => {
+  it('remove o fragmento e a query inteira (inclusive utm_*)', () => {
     setPublicTracking(true)
     const out = publicBeforeSend(
       pageview('https://dosiq.app/?token=abc&utm_source=x&email=a%40b.c#access_token=secret&type=recovery')
     )
-    expect(out?.url).toBe('https://dosiq.app/?utm_source=x')
+    expect(out?.url).toBe('https://dosiq.app/')
   })
 
   it('hash de recuperação de senha nunca sai', () => {
@@ -56,10 +56,10 @@ describe('publicAnalytics', () => {
     )
   })
 
-  it('mantém todos os utm_* e descarta o resto', () => {
+  it('mantém o caminho e descarta toda a query', () => {
     expect(
       sanitizeAnalyticsUrl('https://dosiq.app/glp-1?utm_source=ig&code=1&utm_campaign=c&utm_medium=m')
-    ).toBe('https://dosiq.app/glp-1?utm_source=ig&utm_campaign=c&utm_medium=m')
+    ).toBe('https://dosiq.app/glp-1')
   })
 
   it('URL inválida ⇒ descarta (na dúvida, não envia)', () => {

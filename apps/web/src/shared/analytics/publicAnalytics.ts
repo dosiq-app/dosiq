@@ -21,15 +21,14 @@ export function isPublicTrackingOn(): boolean {
   return publicTrackingOn
 }
 
-/** URL sem fragmento e com a query reduzida a `utm_*`. Lança se a URL for inválida. */
+/**
+ * URL sem fragmento e sem query: origem medida só pelo referrer. Os `utm_*` só aparecem no
+ * painel com o Analytics Plus; sem ele, mandá-los seria enviar dado sem uso. Lança se inválida.
+ */
 export function sanitizeAnalyticsUrl(raw: string): string {
   const url = new URL(raw)
   url.hash = ''
-  const kept = new URLSearchParams()
-  url.searchParams.forEach((value, key) => {
-    if (key.startsWith('utm_')) kept.append(key, value)
-  })
-  url.search = kept.toString()
+  url.search = ''
   return url.toString()
 }
 
