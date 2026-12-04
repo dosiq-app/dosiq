@@ -1,7 +1,7 @@
 ---
 title: "Tracking Plan — Taxonomia de Analytics de Produto"
 description: "Fonte de verdade da telemetria de produto do Dosiq: convenção de nomes, propriedades obrigatórias, política de PII e o catálogo evento→pergunta para mobile, web e bot."
-version: "1.0.0"
+version: "1.1.0"
 status: active
 category: standard
 audience:
@@ -15,7 +15,7 @@ tags:
   - privacy
   - tracking-plan
 created_at: "2026-08-08"
-updated_at: "2026-10-20"
+updated_at: "2026-12-04"
 epic: "analytics-instrumentation"
 ---
 
@@ -43,6 +43,9 @@ O PostHog no Dosiq é **só analytics de produto + métrica de adoção de frota
 - **Sentry ⊥ PostHog:** configuração independente (`sentryDsn` ≠ `posthogApiKey`). Instrumentação
   nova nunca acopla os dois — um early-return por client PostHog ausente não pode pular o
   `Sentry.setUser` (RC6, PR #773).
+- **Dois destinos, nunca cruzados (ADR-135):** o PostHog mede o **produto**, com consentimento,
+  na app e na web logada. A **web pública** (visitante sem sessão) mede só aquisição no **Vercel
+  Web Analytics**, sem cookie — ver §5.13. PostHog ou GA4 no visitante anônimo são proibidos.
 
 ### O que a telemetria existe para medir
 
@@ -558,9 +561,48 @@ superfície.
 **Não é gap (conferido):** `$app_version` em 100% (SDK); PII limpa nos 42 eventos; `treatment_id`
 100% onde o plano exige; `dose_logged`/`dose_logged_bulk` com `surface` em todo evento pós-corte.
 
+### 5.13 Web pública — Vercel Web Analytics (spec 137 · ADR-135)
+
+Fora do PostHog. Mede **aquisição** de quem ainda não tem conta ou não está logado. Sem cookie,
+sem `localStorage`, sem identificador persistente (hash diário da Vercel, sem IP armazenado).
+Por isso não há banner de consentimento.
+
+**Fronteira:**
+- **SPA:** o gate é o **estado de sessão**, não o caminho: landing e área logada vivem em `/`.
+  Com sessão, ou com a sessão ainda carregando, nada sai. Sinal de sessão no boot (sessão salva,
+  `#access_token` de recuperação) ⇒ o script nem é baixado. A URL sai **sem query e sem fragmento**
+  (`utm_*` só apareceriam no painel com o Analytics Plus, que o projeto não tem; origem = referrer).
+- **Páginas estáticas** (condições, guias, `/baixar`, política, termos): page view pelo script
+  `defer`. Inventário em teste: página pública nova sem o script quebra o CI.
+- 🔴 **`/er` nunca** (INV-6 da 074): o fragmento da URL traz dado clínico.
+- Implementação: `apps/web/src/shared/analytics/publicAnalytics.ts` (flag + `beforeSend` +
+  trackers) e o script inline do `apps/web/public/baixar.html`.
+
+| Evento | Propriedades | Pergunta de produto |
+|--------|--------------|---------------------|
+| page view (automático) | caminho, referrer | Quais páginas e quais origens trazem visita? |
+| `auth_open` | `mode`: `login` \| `signup` | Qual porta de entrada (landing ou página estática) leva ao acesso? |
+| `auth_step` | `step`: `signup_submitted` \| `signup_otp_back` \| `forgot_open` \| `recovery_sent` | Onde o cadastro e a recuperação quebram antes do login? `signup_otp_back` ("Voltar ao login" no card do código) é o proxy de e-mail errado. |
+| `store_click` | `store`: `ios` \| `android` \| `baixar`; `point`: `atf` \| `section` \| `final` \| `header` \| `sticky` \| `baixar_<ct>` | Qual posição da landing gera intenção de download, e para qual loja? |
+| `store_redirect` | `store`: `ios` \| `android`; `ct` (whitelist de pontos; fora dela, `baixar`) | Quanto do `/baixar` no celular (QR físico, links externos) chega a abrir a loja? |
+
+**Fora, de propósito:**
+- **Conclusão** do login, do código ou da nova senha: acontece já com sessão, onde nada sai. A taxa
+  de confirmação do cadastro vem do Supabase (`auth.users.email_confirmed_at`).
+- **Selos das páginas estáticas:** sem JS de clique (INV-5 da 114). A atribuição fica no App Store
+  Connect / Play Console, pelo `ct`/`referrer` de cada página e posição, que também mede o download.
+- **Ligar origem à conta** (gravar referrer no cadastro): mexe em schema e no signup, spec própria.
+
+**Regras:** propriedade só de vocabulário fechado, nunca e-mail, token ou id. Evento novo nesta
+superfície entra nesta tabela com a pergunta (§4) e passa pelo `publicAnalytics.ts`, gateado pela
+flag. A verificação (§7) é no painel do Vercel, em Events.
+
 ---
 
 ## 6. Política de PII (herda R-042 — inegociável)
+
+> Web pública (Vercel Web Analytics) tem fronteira própria, mais estrita: sem sessão, URL sem
+> query nem fragmento, `/er` nunca — ver §5.13.
 
 - `identify` e propriedades **só com UUID opaco interno**. Nunca e-mail, nome, telefone, cidade,
   nome de medicamento, dose legível ou qualquer dado clínico.

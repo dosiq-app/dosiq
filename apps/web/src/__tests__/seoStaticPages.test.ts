@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 /**
  * Spec 114 — integridade das páginas estáticas de conteúdo (SEO/AEO/GEO).
  * Lê os arquivos de `public/` como texto: são HTML puro, sem JS de cliente (INV-5).
+ * Emenda do INV-5 (ADR-135): única exceção é o script do Vercel Web Analytics, `defer`, mesmo
+ * domínio, sem JS inline.
  */
+
+const ANALYTICS_SCRIPT_ATTRS = ' defer src="/_vercel/insights/script.js"'
 
 const PUBLIC = path.resolve(__dirname, '../../public')
 const LANDING_TSX = path.resolve(__dirname, '../views/landing/Landing.tsx')
@@ -200,9 +204,15 @@ describe.each(PAGES)('página %s', (page) => {
     for (const src of [html(page), md(page)]) for (const re of BLACKLIST) expect(src).not.toMatch(re)
   })
 
-  it('zero JavaScript de cliente (INV-5)', () => {
-    const scripts = [...html(page).matchAll(/<script([^>]*)>/g)].map((m) => m[1])
-    for (const attrs of scripts) expect(attrs).toContain('application/ld+json')
+  it('zero JavaScript de cliente além do analytics (INV-5, emenda ADR-135)', () => {
+    const scripts = [...html(page).matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)]
+    const analytics = scripts.filter(([, attrs]) => attrs === ANALYTICS_SCRIPT_ATTRS)
+    expect(analytics).toHaveLength(1)
+    expect(analytics[0][2]).toBe('')
+    for (const [, attrs] of scripts) {
+      if (attrs === ANALYTICS_SCRIPT_ATTRS) continue
+      expect(attrs).toContain('application/ld+json')
+    }
   })
 
   it('rodapé = mini-sitemap com os 14 conteúdos, todos resolvendo para arquivo', () => {

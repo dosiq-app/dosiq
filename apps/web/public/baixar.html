@@ -168,22 +168,52 @@
         var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         var isAndroid = /Android/i.test(ua);
 
-        if (isIOS) {
-          window.location.replace(appStoreUrl);
-        } else if (isAndroid) {
-          window.location.replace(playStoreUrl);
+        // Fila do Vercel Web Analytics (ADR-135): o script `defer` abaixo consome `window.vaq` ao
+        // executar, e scripts `defer` rodam antes do DOMContentLoaded. Sem cookie, sem dado pessoal.
+        window.va = window.va || function () { (window.vaq = window.vaq || []).push(Array.prototype.slice.call(arguments)); };
+        var REDIRECT_CAP_MS = 700;
+        var FLUSH_MS = 150;
+
+        function goOnce(url) {
+          var done = false;
+          return function () {
+            if (done) return;
+            done = true;
+            window.location.replace(url);
+          };
+        }
+
+        if (isIOS || isAndroid) {
+          var store = isIOS ? 'ios' : 'android';
+          var go = goOnce(isIOS ? appStoreUrl : playStoreUrl);
+          window.va('event', { name: 'store_redirect', data: { store: store, ct: ct } });
+          // Teto: rede lenta ou script bloqueado não prendem a pessoa aqui.
+          setTimeout(go, REDIRECT_CAP_MS);
+          window.addEventListener('DOMContentLoaded', function () { setTimeout(go, FLUSH_MS); });
         } else {
-          // No desktop, atualiza os hrefs dos badges estáticos com o ct resolvido
+          // No desktop, atualiza os hrefs dos badges estáticos com o ct resolvido e mede o clique
           window.addEventListener('DOMContentLoaded', function () {
-            var iosLink = document.getElementById('ios-badge-link');
-            var androidLink = document.getElementById('android-badge-link');
-            if (iosLink) iosLink.href = appStoreUrl;
-            if (androidLink) androidLink.href = playStoreUrl;
+            var links = [
+              ['ios', document.getElementById('ios-badge-link'), appStoreUrl],
+              ['android', document.getElementById('android-badge-link'), playStoreUrl],
+            ];
+            links.forEach(function (item) {
+              var link = item[1];
+              if (!link) return;
+              link.href = item[2];
+              link.addEventListener('click', function (e) {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                e.preventDefault();
+                window.va('event', { name: 'store_click', data: { store: item[0], point: 'baixar_' + ct } });
+                setTimeout(function () { window.location.href = item[2]; }, FLUSH_MS);
+              });
+            });
           });
         }
       })();
     </script>
-  </head>
+    <script defer src="/_vercel/insights/script.js"></script>
+</head>
   <body>
     <main class="card">
       <div class="logo-mark" aria-hidden="true">

@@ -4,6 +4,7 @@ import { signIn, signUp, sendPasswordReset, verifyOtp, captureDeviceTimezone } f
 import HealthConsentBlock from '@features/consent/components/HealthConsentBlock'
 import TransferConsentBlock from '@features/consent/components/TransferConsentBlock'
 import { CURRENT_POLICY_VERSION } from '@dosiq/core'
+import { trackAuthStep } from '@shared/analytics/publicAnalytics'
 import './Auth.css'
 
 /** Erro sem a caixa A no cadastro (DESIGN_DECISOES §4, S4). */
@@ -42,6 +43,7 @@ function ForgotPasswordCard({ email, setEmail, onBack, onClose }) {
     try {
       await sendPasswordReset(email)
       setEmailSent(true)
+      trackAuthStep('recovery_sent')
     } catch {
       setError('Erro ao enviar email de recuperação. Verifique o endereço.')
     } finally {
@@ -317,6 +319,7 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true }) {
       } else {
         await signUp(email, password, { healthConsent, transferConsent })
         setIsVerifyingOtp(true)
+        trackAuthStep('signup_submitted')
         setMessage('Conta criada! Enviamos um link e um código de confirmação para o seu e-mail.')
       }
     } catch (err) {
@@ -378,6 +381,7 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true }) {
         onClose={onClose}
         onSubmit={handleVerifySignUpOtp}
         onBack={() => {
+          trackAuthStep('signup_otp_back')
           setIsVerifyingOtp(false)
           setIsLogin(true)
           setError(null)
@@ -437,7 +441,7 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true }) {
               <button
                 type="button"
                 className="toggle-auth-btn"
-                onClick={() => { setIsForgotPassword(true); setError(null) }}
+                onClick={() => { setIsForgotPassword(true); setError(null); trackAuthStep('forgot_open') }}
               >
                 Esqueci minha senha
               </button>
