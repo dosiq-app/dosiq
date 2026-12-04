@@ -57,3 +57,12 @@ export function trackAuthStep(step: AuthStep): void {
   if (!publicTrackingOn) return
   track('auth_step', { step })
 }
+
+/**
+ * Intenção de download na landing da SPA. `point` é o ponto de clique já usado na atribuição das
+ * lojas (`storeLinks.ts`); `baixar` = ponte `/baixar`, que resolve a loja pelo aparelho.
+ */
+export function trackStoreClick(store: 'ios' | 'android' | 'baixar', point: string): void {
+  if (!publicTrackingOn) return
+  track('store_click', { store, point })
+}

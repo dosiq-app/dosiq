@@ -10,6 +10,7 @@ import {
   setPublicTracking,
   trackAuthOpen,
   trackAuthStep,
+  trackStoreClick,
 } from '../publicAnalytics'
 
 const pageview = (url: string) => ({ type: 'pageview' as const, url })
@@ -83,5 +84,13 @@ describe('publicAnalytics', () => {
     setPublicTracking(true)
     trackAuthStep('recovery_sent')
     expect(trackMock).toHaveBeenCalledWith('auth_step', { step: 'recovery_sent' })
+  })
+
+  it('trackStoreClick só dispara com a flag ligada, com loja e ponto', () => {
+    trackStoreClick('ios', 'atf')
+    expect(trackMock).not.toHaveBeenCalled()
+    setPublicTracking(true)
+    trackStoreClick('android', 'final')
+    expect(trackMock).toHaveBeenCalledWith('store_click', { store: 'android', point: 'final' })
   })
 })

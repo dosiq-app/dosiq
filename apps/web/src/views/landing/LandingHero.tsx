@@ -8,6 +8,7 @@ import {
   ShieldCheckIcon,
 } from './LandingIcons'
 import { appStoreUrl, playStoreUrl } from './storeLinks'
+import { trackStoreClick } from '@shared/analytics/publicAnalytics'
 
 interface LandingHeroProps {
   isAuthenticated?: boolean
@@ -48,6 +49,7 @@ export default function LandingHero({
                     <a
                       className="lp-store-badge-btn"
                       href={appStoreUrl('atf')}
+                      onClick={() => trackStoreClick('ios', 'atf')}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label="Baixar na App Store"
@@ -63,6 +65,7 @@ export default function LandingHero({
                     <a
                       className="lp-store-badge-btn"
                       href={playStoreUrl('atf')}
+                      onClick={() => trackStoreClick('android', 'atf')}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label="Disponível no Google Play"

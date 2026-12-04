@@ -11,6 +11,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 - **Web/PWA** (`Added`, **minor** `4.43.0 → 4.44.0` — feature nova; mobile sem mudança, `Store Note Readiness: N/A`):
   - Landing, login, cadastro, páginas de condição (`/glp-1`, `/insulina-e-glicemia`, `/injecao-mensal`), guias, `/baixar`, política de privacidade e termos de uso passam a contar visitas no Vercel Web Analytics: caminho, origem (referrer) as aberturas de login e cadastro e as etapas da tela de acesso antes do login (cadastro enviado, "Voltar ao login" no card do código, "Esqueci minha senha" e e-mail de recuperação enviado). Sem cookie, sem `localStorage` e sem identificador persistente; nenhum banner de consentimento.
+  - Intenção de download: clique nos selos da App Store e do Google Play (e no "Instalar" que leva ao `/baixar`) na landing, com o ponto do clique. O `/baixar` registra a loja de destino antes de redirecionar o celular (inclusive quem chega pelo QR); o redirecionamento passa a esperar o registro por no máximo 0,7 s. Os selos das páginas de condição e dos guias seguem medidos pela atribuição das próprias lojas.
   - Nada sai com sessão ativa, nem durante o carregamento da sessão: na SPA o critério é o estado de autenticação, não o caminho. Quem chega com sinal de sessão nem baixa o script. A URL enviada vai sem fragmento e sem query (token de magic link ou de recuperação nunca sai).
   - O cartão de emergência (`/er`) continua sem nenhum script de terceiros.
   - Política de privacidade cita a medição anônima de visitas.

@@ -199,6 +199,7 @@ export function LandingPrivacidade() {
 }
 
 import { appStoreUrl, playStoreUrl } from './storeLinks'
+import { trackStoreClick } from '@shared/analytics/publicAnalytics'
 
 /**
  * LandingApp — promove os apps nativos (iOS e Android ambos publicados).
@@ -228,6 +229,7 @@ export function LandingApp() {
               <a
                 className="lp-app-badge"
                 href={appStoreUrl('section')}
+                onClick={() => trackStoreClick('ios', 'section')}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Baixar na App Store"
@@ -248,6 +250,7 @@ export function LandingApp() {
               <a
                 className="lp-app-badge"
                 href={playStoreUrl('section')}
+                onClick={() => trackStoreClick('android', 'section')}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Disponível no Google Play"

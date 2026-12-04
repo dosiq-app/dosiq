@@ -9,6 +9,7 @@ import {
 } from './LandingSections'
 import { LogoMark, CircleCheckIcon } from './LandingIcons'
 import { appStoreUrl, playStoreUrl, baixarUrl } from './storeLinks'
+import { trackStoreClick } from '@shared/analytics/publicAnalytics'
 import './LandingPrototype.css'
 
 function LandingVariantNew({ isAuthenticated, onOpenAuth, onContinue }) {
@@ -71,6 +72,7 @@ function LandingVariantNew({ isAuthenticated, onOpenAuth, onContinue }) {
                   <a
                     className="lp-btn--header-install lp-btn--header-install-mobile"
                     href={baixarUrl('header')}
+                    onClick={() => trackStoreClick('baixar', 'header')}
                   >
                     Instalar App
                   </a>
@@ -108,6 +110,7 @@ function LandingVariantNew({ isAuthenticated, onOpenAuth, onContinue }) {
                       <div className="lp-final-cta__badges">
                         <a
                           href={appStoreUrl('final')}
+                          onClick={() => trackStoreClick('ios', 'final')}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="lp-store-badge-btn"
@@ -122,6 +125,7 @@ function LandingVariantNew({ isAuthenticated, onOpenAuth, onContinue }) {
                         </a>
                         <a
                           href={playStoreUrl('final')}
+                          onClick={() => trackStoreClick('android', 'final')}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="lp-store-badge-btn"
@@ -286,6 +290,7 @@ function LandingVariantNew({ isAuthenticated, onOpenAuth, onContinue }) {
             </div>
             <a
               href={baixarUrl('sticky')}
+              onClick={() => trackStoreClick('baixar', 'sticky')}
               className="lp-mobile-sticky-bar__btn"
               aria-label="Instalar aplicativo"
             >
