@@ -9,7 +9,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Aparelho sem permissão deixa de receber o push de dose da conta anterior (spec 136, Fatia A)
 
-- **Mobile** (`Fixed`/`Security`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias 134 B e 135 A, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):
+- **Mobile** (`Fixed`/`Security`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias 134 B e 135 A, **publicado como `[0.35.0+ota.1]` em 2026-12-04** (production group `b7d06c2a-813e-4951-9033-336de34537fd`, android `01a23f8c-c3a1-7be2-9ab0-9a870044ad02`, ios `01a23f8c-c3a1-7c1c-bb26-77ed692f7237`; commit `15675446`, tag `mobile-v0.35.0-ota.1`), R-314; `Store Note Readiness: N/A`):
   - O token de push sobrevive à reinstalação. Quem entrava no aparelho sem permitir notificações passava a receber o push de dose — com o nome do medicamento — da conta que usava o aparelho antes. Agora, com a sessão confirmada e sem permissão, o app pede ao servidor que desative o token deste aparelho em qualquer conta. A permissão continua sendo pedida só nos mesmos pontos de antes.
   - iPhone com Atividades ao Vivo desligadas: o app libera o último token de Live Activity guardado no aparelho. Depois de reinstalar não há token guardado; com Atividades ao Vivo desligadas o iOS não mostra a atividade.
   - O token deixa de aparecer, nem em parte, no log de depuração do registro.
@@ -17,7 +17,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Cards de conferência e tratamento antigo coerentes em todas as telas (spec 135, Fatia A)
 
-- **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS sobre telas que já existem; canal: **OTA** junto da spec 134 B, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):
+- **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS sobre telas que já existem; canal: **OTA** junto da spec 134 B, **publicado como `[0.35.0+ota.1]` em 2026-12-04** (production group `b7d06c2a-813e-4951-9033-336de34537fd`, android `01a23f8c-c3a1-7be2-9ab0-9a870044ad02`, ios `01a23f8c-c3a1-7c1c-bb26-77ed692f7237`; commit `15675446`, tag `mobile-v0.35.0-ota.1`), R-314; `Store Note Readiness: N/A`):
   - Tratamento de injetável cadastrado sem unidade de dose passa a ler "1 aplicação" (ou "N aplicações") no card da Hoje, no miolo e na aba Tratamentos, em vez de "1 mL" numa tela e "1 aplicação de 1,34 mg/mL" na outra. O miolo mostra a força como no rótulo ("15 mg / 0,5 mL") quando o volume é conhecido.
   - Aviso de volume: dose digitada em mL num injetável acima de 5 mL avisa, com ou sem catálogo (ampola de 2 a 5 mL não avisa), no form e na Hoje: o card "Confira a dose" aponta o volume ("50 mL de uma vez é muito para uma aplicação") com "Ajustar a dose", que abre o tratamento, e "Está certo". O card não propõe outra dose. Tratamento sem unidade de dose deixa de comparar aplicações com os mg da caneta e nenhum aviso sai com unidade vazia.
   - Editar um tratamento sem unidade de dose não marca nenhuma unidade sozinho: salvar pede a escolha. Tratamento novo segue o padrão de antes.
@@ -30,7 +30,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Alarme de dose crítica armado também para tratamento semanal e mensal (spec 134, Fatia B)
 
-- **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias OTA da spec 135, entrada `[0.35.0+ota.N]` na publicação, R-314; `Store Note Readiness: N/A`):
+- **Mobile / Core** (`Fixed`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias OTA da spec 135, **publicado como `[0.35.0+ota.1]` em 2026-12-04** (production group `b7d06c2a-813e-4951-9033-336de34537fd`, android `01a23f8c-c3a1-7be2-9ab0-9a870044ad02`, ios `01a23f8c-c3a1-7c1c-bb26-77ed692f7237`; commit `15675446`, tag `mobile-v0.35.0-ota.1`), R-314; `Store Note Readiness: N/A`):
   - O app deixa de armar só as doses críticas das próximas 72 h. Agora arma, nesta ordem e até o limite do aparelho (iPhone 58, Android 400): as próximas 3 doses de cada tratamento crítico que não é diário (as mesmas da agenda "Próximas doses"; o mensal costuma ter 2 já geradas), todas as doses das próximas 72 h e, com a sobra, as seguintes até 30 dias.
   - Quem toma 1×/semana ou 1×/mês passa a ter o alarme tocando na hora mesmo sem abrir o app entre as doses (antes, a dose além de 72 h nunca era armada).
   - A confirmação de alarme armado enviada ao servidor (que faz o servidor não mandar o push) sai só das doses armadas que não podem ser desarmadas por um limite menor depois: as próximas dos não diários e as das 72 h. As demais doses armadas recebem alarme e também o push; dose fora do limite continua recebendo o push.
