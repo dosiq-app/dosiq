@@ -10,7 +10,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ### Medição anônima de visitas nas páginas públicas da web (spec 137)
 
 - **Web/PWA** (`Added`, **minor** `4.43.0 → 4.44.0` — feature nova; mobile sem mudança, `Store Note Readiness: N/A`):
-  - Landing, login, cadastro, páginas de condição (`/glp-1`, `/insulina-e-glicemia`, `/injecao-mensal`), guias, `/baixar`, política de privacidade e termos de uso passam a contar visitas no Vercel Web Analytics: caminho, origem (referrer) e as aberturas de login e cadastro. Sem cookie, sem `localStorage` e sem identificador persistente; nenhum banner de consentimento.
+  - Landing, login, cadastro, páginas de condição (`/glp-1`, `/insulina-e-glicemia`, `/injecao-mensal`), guias, `/baixar`, política de privacidade e termos de uso passam a contar visitas no Vercel Web Analytics: caminho, origem (referrer) as aberturas de login e cadastro e as etapas da tela de acesso antes do login (cadastro enviado, "Voltar ao login" no card do código, "Esqueci minha senha" e e-mail de recuperação enviado). Sem cookie, sem `localStorage` e sem identificador persistente; nenhum banner de consentimento.
   - Nada sai com sessão ativa, nem durante o carregamento da sessão: na SPA o critério é o estado de autenticação, não o caminho. Quem chega com sinal de sessão nem baixa o script. A URL enviada vai sem fragmento e sem query (token de magic link ou de recuperação nunca sai).
   - O cartão de emergência (`/er`) continua sem nenhum script de terceiros.
   - Política de privacidade cita a medição anônima de visitas.

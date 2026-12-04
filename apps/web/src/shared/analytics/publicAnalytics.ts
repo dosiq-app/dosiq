@@ -46,3 +46,14 @@ export function trackAuthOpen(mode: 'login' | 'signup'): void {
   if (!publicTrackingOn) return
   track('auth_open', { mode })
 }
+
+/**
+ * Etapas do funil dentro da tela de Auth, antes de existir sessão. A conclusão (código válido,
+ * login) não é medida: cai na fronteira da sessão, onde nada sai (INV-2).
+ */
+export type AuthStep = 'signup_submitted' | 'signup_otp_back' | 'forgot_open' | 'recovery_sent'
+
+export function trackAuthStep(step: AuthStep): void {
+  if (!publicTrackingOn) return
+  track('auth_step', { step })
+}

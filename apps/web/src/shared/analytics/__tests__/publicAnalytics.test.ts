@@ -9,6 +9,7 @@ import {
   sanitizeAnalyticsUrl,
   setPublicTracking,
   trackAuthOpen,
+  trackAuthStep,
 } from '../publicAnalytics'
 
 const pageview = (url: string) => ({ type: 'pageview' as const, url })
@@ -74,5 +75,13 @@ describe('publicAnalytics', () => {
     trackAuthOpen('signup')
     expect(trackMock).toHaveBeenCalledTimes(1)
     expect(trackMock).toHaveBeenCalledWith('auth_open', { mode: 'signup' })
+  })
+
+  it('trackAuthStep só dispara com a flag ligada', () => {
+    trackAuthStep('signup_submitted')
+    expect(trackMock).not.toHaveBeenCalled()
+    setPublicTracking(true)
+    trackAuthStep('recovery_sent')
+    expect(trackMock).toHaveBeenCalledWith('auth_step', { step: 'recovery_sent' })
   })
 })
