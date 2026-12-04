@@ -11,8 +11,8 @@ import { Linking, Platform } from 'react-native'
  * busca até o app publicar e o PO preencher o Apple App ID real aqui.
  */
 export const STORE_FALLBACK_URLS = {
-  ios: 'https://apps.apple.com/br/app/dosiq-inteligencia-em-doses/id6762740948',
-  android: 'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq',
+  ios: 'https://apps.apple.com/br/app/dosiq-doses-e-remedios/id6762740948',
+  android: 'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&hl=pt',
 } as const
 
 /**

@@ -7,6 +7,11 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Links das lojas com o endereço atual
+
+- **Mobile + Core + Web** (`Changed`, **no-user-impact**, sem bump de version source; mobile sai no próximo OTA ou build de loja; `Store Note Readiness: N/A`):
+  - App Store passa a usar o endereço atual (`/dosiq-doses-e-remedios/id6762740948`) e Google Play abre em português (`&hl=pt`) no botão da tela de versão mínima, no e-mail de prune e no `llms.txt`. O id do app não muda; o endereço antigo continuava abrindo a mesma página.
+
 ### Medição anônima de visitas nas páginas públicas da web (spec 137)
 
 - **Web/PWA** (`Added`, **minor** `4.43.0 → 4.44.0` — feature nova; mobile sem mudança, `Store Note Readiness: N/A`):

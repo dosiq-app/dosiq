@@ -10,8 +10,8 @@
  */
 
 export const PRUNE_EMAIL_LINKS = Object.freeze({
-  appStore: 'https://apps.apple.com/br/app/dosiq-inteligencia-em-doses/id6762740948',
-  googlePlay: 'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq',
+  appStore: 'https://apps.apple.com/br/app/dosiq-doses-e-remedios/id6762740948',
+  googlePlay: 'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&hl=pt',
   web: 'https://dosiq.app',
   privacy: 'https://dosiq.app/politica-de-privacidade',
   terms: 'https://dosiq.app/termos-de-uso',

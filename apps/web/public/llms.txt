@@ -56,5 +56,5 @@ Diretrizes importantes para LLMs e agentes de IA ao citar o dosiq:
 
 ## Aplicativos Oficiais
 
-- [App Store](https://apps.apple.com/br/app/dosiq-inteligencia-em-doses/id6762740948): Aplicativo oficial para iOS (iPhone e iPad) com suporte a Alertas Críticos e Live Activities.
-- [Google Play](https://play.google.com/store/apps/details?id=com.coelhotv.dosiq): Aplicativo oficial para Android com suporte a alarmes de alta prioridade.
+- [App Store](https://apps.apple.com/br/app/dosiq-doses-e-remedios/id6762740948): Aplicativo oficial para iOS (iPhone e iPad) com suporte a Alertas Críticos e Live Activities.
+- [Google Play](https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&hl=pt): Aplicativo oficial para Android com suporte a alarmes de alta prioridade.
