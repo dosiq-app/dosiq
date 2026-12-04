@@ -116,6 +116,12 @@ function PublicShell({
   )
 }
 
+// Sessão nova desliga o analytics já, antes de qualquer replaceState do callback de auth: o
+// re-render que também desliga a flag só acontece depois do callback.
+function stopPublicTrackingOnSession(session: { user?: unknown } | null): void {
+  if (session?.user) setPublicTracking(false)
+}
+
 function readAuthSignal(): boolean {
   if (typeof window === 'undefined') return false
   let storage: Storage | undefined
@@ -177,6 +183,7 @@ function AppInner() {
         const {
           data: { subscription },
         } = onAuthStateChange(async (event, session) => {
+          stopPublicTrackingOnSession(session)
           const isRecoveryFlow = localStorage.getItem('@dosiq/recovery-flow')
           if (event === 'PASSWORD_RECOVERY' || isRecoveryFlow === 'true') {
             localStorage.removeItem('@dosiq/recovery-flow')

@@ -9,6 +9,8 @@ const HTML = readFileSync(resolve(__dirname, '../../public/baixar.html'), 'utf8'
 const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
 const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36'
 
+const doms: JSDOM[] = []
+
 function open(url: string, userAgent: string) {
   const navigations: string[] = []
   const virtualConsole = new VirtualConsole()
@@ -24,6 +26,7 @@ function open(url: string, userAgent: string) {
     },
     virtualConsole,
   })
+  doms.push(dom)
   const win = dom.window as typeof dom.window & { vaq?: unknown[][] }
   return { win, navigations, doc: dom.window.document }
 }
@@ -32,6 +35,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 describe('/baixar — intenção de download', () => {
   afterEach(() => {
+    for (const dom of doms.splice(0)) dom.window.close()
     vi.clearAllMocks()
     vi.clearAllTimers()
   })
