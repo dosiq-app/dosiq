@@ -7,6 +7,12 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Status da dose só muda pelas rotinas do servidor (spec 067, Fatia B2)
+
+- **Backend** (`Security`, **no-user-impact**, sem bump de version source; web e mobile sem mudança; `Store Note Readiness: N/A`):
+  - O app logado perde a permissão de gravar `status` em `dose_instances` direto. Tomar, desfazer, pular, pausar e retomar seguem pelas rotinas atômicas do servidor, que já eram o único caminho usado desde a 0.34; as demais colunas (lembrete adiado, Live Activity) continuam graváveis. Fecha a guarda de janela do ADR-092 como privilégio, não convenção.
+  - Pré-condição: kill switch de versão mínima em 0.34.0 nas duas plataformas (ligado em 04/12). Versões anteriores à 0.30, sem o gate e sem uso desde julho, passam a receber erro ao pular ou pausar.
+
 ### Links das lojas com o endereço atual
 
 - **Mobile + Core + Web** (`Changed`, **no-user-impact**, sem bump de version source; mobile sai no próximo OTA ou build de loja; `Store Note Readiness: N/A`):
