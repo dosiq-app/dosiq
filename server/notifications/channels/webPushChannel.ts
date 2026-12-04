@@ -67,7 +67,7 @@ async function _sendIndividualWebPush(devices: WebPushDevice[], pushPayload: str
       await webpush.sendNotification(subscription, pushPayload)
       return { token: device.push_token, success: true }
     } catch (error: any) {
-      console.error('[webPushChannel] Falha no push individual', { correlationId, userId, token: device?.push_token, error: error?.message || String(error) })
+      console.error('[webPushChannel] Falha no push individual', { correlationId, userId, error: error?.message || String(error) })
       return { token: device?.push_token, success: false, error }
     }
   })
@@ -166,14 +166,14 @@ export async function sendWebPushNotification({ userId, payload, context, reposi
 
   const deactivatedTokens = tokensToDeactivate.filter((_, i) => {
     if (deactivationResults[i].status === 'rejected') {
-      console.error('[webPushChannel] falha ao desativar token', { correlationId, userId, token: tokensToDeactivate[i], error: deactivationResults[i].reason?.message })
+      console.error('[webPushChannel] falha ao desativar token', { correlationId, userId, error: deactivationResults[i].reason?.message })
       return false
     }
-    console.info('[webPushChannel] token desativado', { correlationId, userId, token: tokensToDeactivate[i] })
+    console.info('[webPushChannel] token desativado', { correlationId, userId })
     return true
   })
 
-  console.info('[webPushChannel] resultado', { correlationId, userId, attempted: devices.length, delivered, failed, deactivatedTokens })
+  console.info('[webPushChannel] resultado', { correlationId, userId, attempted: devices.length, delivered, failed, deactivatedCount: deactivatedTokens.length })
 
   return {
     channel: 'web_push',

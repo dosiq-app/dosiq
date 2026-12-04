@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { syncNotificationDevice } from '@platform/notifications/syncNotificationDevice'
 import { LIVE_ACTIVITY_PUSH_TOKEN_KEY } from '@platform/session/localDataWipe'
+import { awaitPendingRelease, clearReleaseFlag, isTokenReleased, releaseDeviceToken } from '@platform/notifications/releaseDeviceToken'
 import { getPushToStartToken } from './liveActivityService'
 
 // Cache do último par (userId,token) registrado com sucesso — evita upsert redundante no Supabase
@@ -43,11 +44,25 @@ export async function registerPushToStart(userId: string | null | undefined): Pr
   if (!userId) return
   try {
     const token = await getPushToStartToken()
-    if (!token) return
+    if (!token) {
+      // Atividades ao Vivo desligadas ⇒ o SO não emite token. Libera o último conhecido neste
+      // aparelho (ADR-134); reinstalação apaga a chave e aí não há o que liberar.
+      // Linha liberada ⇒ o dedupe em memória não vale mais: religar a LA com o mesmo token re-registra.
+      lastRegistered = { userId: null, token: null }
+      // Chave e marca lidas ANTES do getUser: sem token salvo (Android, nunca registrou) ou já
+      // liberado nesta conta, não há rede.
+      const last = await AsyncStorage.getItem(LIVE_ACTIVITY_PUSH_TOKEN_KEY).catch(() => null)
+      if (!last || (await isTokenReleased('apns_liveactivity', userId, last))) return
+      if ((await serverConfirmedUserId()) !== userId) return
+      await releaseDeviceToken({ supabase, userId, provider: 'apns_liveactivity', token: last })
+      return
+    }
     if (userId === lastRegistered.userId && token === lastRegistered.token) return
     if ((await serverConfirmedUserId()) !== userId) return
+    await awaitPendingRelease('apns_liveactivity')
     await syncNotificationDevice({ supabase, userId, token, provider: 'apns_liveactivity' })
     await AsyncStorage.setItem(LIVE_ACTIVITY_PUSH_TOKEN_KEY, token).catch(() => {})
+    await clearReleaseFlag('apns_liveactivity')
     lastRegistered = { userId, token }
   } catch (err) {
     if (__DEV__) console.warn('[pushToStartRegistration] registro push-to-start falhou', (err as Error)?.message)
