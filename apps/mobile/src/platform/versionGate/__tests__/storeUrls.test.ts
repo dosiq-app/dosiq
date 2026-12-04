@@ -23,7 +23,7 @@ describe('openStoreReviewPage', () => {
     )
     expect(STORE_REVIEW_URLS.android.primary).toBe('market://details?id=com.coelhotv.dosiq')
     expect(STORE_REVIEW_URLS.android.fallback).toBe(
-      'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq',
+      'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&hl=pt',
     )
   })
 
