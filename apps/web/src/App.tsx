@@ -4,6 +4,12 @@ import Loading from '@shared/components/ui/Loading'
 import AppErrorBoundary from '@shared/components/ui/AppErrorBoundary'
 import { handleChunkError } from '@shared/utils/chunkReload'
 import { hasAuthSignal } from '@utils/authSignal'
+import { Analytics } from '@vercel/analytics/react'
+import {
+  publicBeforeSend,
+  setPublicTracking,
+  trackAuthOpen,
+} from '@shared/analytics/publicAnalytics'
 
 const AuthenticatedShell = lazy(() => import('./AuthenticatedShell'))
 const Landing = lazy(() => import('./views/landing/Landing'))
@@ -45,6 +51,7 @@ function PublicShell({
       try {
         const params = new URLSearchParams(window.location.search)
         if (params.has('login') || params.has('signup') || params.has('auth')) {
+          trackAuthOpen(params.has('login') || params.get('auth') === 'login' ? 'login' : 'signup')
           const url = new URL(window.location.href)
           url.searchParams.delete('login')
           url.searchParams.delete('signup')
@@ -63,8 +70,10 @@ function PublicShell({
   }, [])
 
   const handleOpenAuth = (mode?: 'login' | 'signup' | boolean) => {
-    setAuthDefaultLogin(mode === 'login' || mode === true)
+    const isLogin = mode === 'login' || mode === true
+    setAuthDefaultLogin(isLogin)
     setShowAuth(true)
+    trackAuthOpen(isLogin ? 'login' : 'signup')
     if (typeof window !== 'undefined') {
       window.scrollTo(0, 0)
     }
@@ -133,6 +142,8 @@ function AppInner() {
   const [authEnabled, setAuthEnabled] = useState(() => readAuthSignal() || showAuth)
   const [isLoading, setIsLoading] = useState(authEnabled)
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
+  // Sinal de sessão no boot ⇒ o script de analytics nem é baixado
+  const [analyticsAllowed] = useState(() => !readAuthSignal())
 
   // Abrir o Auth liga o gate (sticky): o listener fica registrado antes do submit do login
   const handleShowAuth = (show: boolean) => {
@@ -234,28 +245,44 @@ function AppInner() {
     }
   }, [authEnabled])
 
-  if (isLoading) {
-    return <AppLoading />
-  }
+  // Escrita no render, não em effect: effects dos filhos rodam antes dos do pai, e o
+  // AuthenticatedShell faz replaceState no mount — a flag precisa estar desligada antes disso.
+  // Carregando conta como logado.
+  setPublicTracking(!isLoading && !session)
 
-  if (!session) {
-    return (
+  let content
+  if (isLoading) {
+    content = <AppLoading />
+  } else if (!session) {
+    content = (
       <PublicShell
         showAuth={showAuth}
         setShowAuth={handleShowAuth}
         onAuthSuccess={() => setShowAuth(false)}
       />
     )
+  } else {
+    content = (
+      <Suspense fallback={<AppLoading />}>
+        <AuthenticatedShell
+          session={session}
+          isPasswordRecovery={isPasswordRecovery}
+          onResetComplete={() => setIsPasswordRecovery(false)}
+        />
+      </Suspense>
+    )
   }
 
   return (
-    <Suspense fallback={<AppLoading />}>
-      <AuthenticatedShell
-        session={session}
-        isPasswordRecovery={isPasswordRecovery}
-        onResetComplete={() => setIsPasswordRecovery(false)}
-      />
-    </Suspense>
+    <>
+      {analyticsAllowed && (
+        <Analytics
+          beforeSend={publicBeforeSend}
+          mode={import.meta.env.PROD ? 'production' : 'development'}
+        />
+      )}
+      {content}
+    </>
   )
 }
 

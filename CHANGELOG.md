@@ -7,6 +7,14 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Medição anônima de visitas nas páginas públicas da web (spec 137)
+
+- **Web/PWA** (`Added`, **minor** `4.43.0 → 4.44.0` — feature nova; mobile sem mudança, `Store Note Readiness: N/A`):
+  - Landing, login, cadastro, páginas de condição (`/glp-1`, `/insulina-e-glicemia`, `/injecao-mensal`), guias, `/baixar`, política de privacidade e termos de uso passam a contar visitas no Vercel Web Analytics: caminho, origem (referrer e `utm_*`) e as aberturas de login e cadastro. Sem cookie, sem `localStorage` e sem identificador persistente; nenhum banner de consentimento.
+  - Nada sai com sessão ativa, nem durante o carregamento da sessão: na SPA o critério é o estado de autenticação, não o caminho. Quem chega com sinal de sessão nem baixa o script. A URL enviada vai sem fragmento e só com os parâmetros `utm_*` (token de magic link ou de recuperação nunca sai).
+  - O cartão de emergência (`/er`) continua sem nenhum script de terceiros.
+  - Política de privacidade cita a medição anônima de visitas.
+
 ### Aparelho sem permissão deixa de receber o push de dose da conta anterior (spec 136, Fatia A)
 
 - **Mobile** (`Fixed`/`Security`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias 134 B e 135 A, **publicado como `[0.35.0+ota.1]` em 2026-12-04** (production group `b7d06c2a-813e-4951-9033-336de34537fd`, android `01a23f8c-c3a1-7be2-9ab0-9a870044ad02`, ios `01a23f8c-c3a1-7c1c-bb26-77ed692f7237`; commit `15675446`, tag `mobile-v0.35.0-ota.1`), R-314; `Store Note Readiness: N/A`):
