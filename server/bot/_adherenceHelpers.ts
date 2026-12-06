@@ -190,10 +190,11 @@ export async function sweepBeforeReport(): Promise<void> {
   reportSweepInFlight = (async () => {
     try {
       await sweepMissedInstances();
-      lastReportSweepAt = Date.now();
     } catch (sweepErr) {
       logger.error('Falha no sweep pré-relatório (segue best-effort)', sweepErr);
     } finally {
+      // Conta a TENTATIVA, não o sucesso: com o banco fora, o drain não repete a varredura por linha.
+      lastReportSweepAt = Date.now();
       reportSweepInFlight = null;
     }
   })();

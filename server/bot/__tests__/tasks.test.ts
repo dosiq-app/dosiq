@@ -366,5 +366,19 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
 
       expect(data).toMatchObject({ taken: 2 });
     });
+
+    it('varredura que falhou não se repete a cada linha do drain', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+      vi.mocked(sweepMissedInstances).mockRejectedValue(new Error('banco fora'));
+      seedActiveAndCounts();
+      seedActiveAndCounts();
+
+      await buildDailyAdherenceData('user1', 'Ana');
+      await buildDailyAdherenceData('user2', 'Bia');
+
+      expect(sweepMissedInstances).toHaveBeenCalledTimes(1);
+      vi.mocked(sweepMissedInstances).mockReset();
+    });
   });
 });

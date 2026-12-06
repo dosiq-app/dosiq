@@ -191,6 +191,26 @@ export type DlqDispatch = (args: {
 
 export type DlqProcessOutcome = 'resolved' | 'discarded' | 'retry_failed' | 'stale'
 
+async function _decideAndDispatch(entry: DlqEntry, repo: DlqRepository, dispatch: DlqDispatch, now: Date) {
+  const payload = entry.notification_payload ?? {}
+  const instances = DOSE_REMINDER_KINDS.has(entry.notification_type)
+    ? await repo.fetchDoseInstances(doseInstanceIdsOf(payload))
+    : []
+  const decision = decideDlqRetry(entry, now, instances)
+  if (decision.action === 'discard') return { decision, result: null }
+  const result = await dispatch({
+    userId: entry.user_id,
+    kind: entry.notification_type,
+    data: payload,
+    context: {
+      correlationId: entry.correlation_id || `dlq_retry_${entry.id}`,
+      isRetry: true,
+      details: { originalNotificationId: entry.id },
+    },
+  })
+  return { decision, result }
+}
+
 /**
  * Ponto ÚNICO do reenvio (cron 11:00 e retry manual do admin): lista de tipos → validade → envio.
  * Vencido ou fora da lista ⇒ `discarded` com motivo, sem envio.
@@ -204,12 +224,16 @@ export async function processDlqEntry(
     resolvedNotes,
   }: { repo: DlqRepository; dispatch: DlqDispatch; now?: Date; resolvedNotes: string },
 ): Promise<DlqProcessOutcome> {
-  const payload = entry.notification_payload ?? {}
-  const instances = DOSE_REMINDER_KINDS.has(entry.notification_type)
-    ? await repo.fetchDoseInstances(doseInstanceIdsOf(payload))
-    : []
+  let attempt: Awaited<ReturnType<typeof _decideAndDispatch>>
+  try {
+    attempt = await _decideAndDispatch(entry, repo, dispatch, now)
+  } catch (err) {
+    // Erro antes ou durante o envio também conta tentativa; senão a linha volta a cada ciclo sem
+    // nunca chegar a `failed`.
+    return (await repo.markRetryFailed(entry, err)) ? 'retry_failed' : 'stale'
+  }
+  const { decision, result } = attempt
 
-  const decision = decideDlqRetry(entry, now, instances)
   if (decision.action === 'discard') {
     const changed = await repo.markDiscarded(entry.id, DLQ_DISCARD_NOTES[decision.reason])
     logger.info('[dlq] linha descartada sem envio', {
@@ -222,17 +246,7 @@ export async function processDlqEntry(
     return changed ? 'discarded' : 'stale'
   }
 
-  const result = await dispatch({
-    userId: entry.user_id,
-    kind: entry.notification_type,
-    data: payload,
-    context: {
-      correlationId: entry.correlation_id || `dlq_retry_${entry.id}`,
-      isRetry: true,
-      details: { originalNotificationId: entry.id },
-    },
-  })
-
+  if (!result) return 'stale'
   if (result.success) {
     return (await repo.markResolved(entry.id, resolvedNotes)) ? 'resolved' : 'stale'
   }

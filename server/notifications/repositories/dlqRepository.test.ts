@@ -223,6 +223,20 @@ describe('processDlqEntry (reenvio)', () => {
     expect(patch).not.toHaveProperty('error_message')
   })
 
+  it('leitura da ocorrência ou dispatch que lança conta tentativa (não fica preso em pending)', async () => {
+    const reminder = { ...base, notification_type: 'dose_reminder', notification_payload: { doseInstanceIds: ['i1'] } }
+    const readFail = makeQueueClient([{ data: null, error: new Error('db fora') }, { data: [{ id: 'e1' }], error: null }])
+    const d1 = vi.fn()
+    expect(await processDlqEntry(reminder, { repo: createDlqRepository(readFail.client), dispatch: d1, now: NOW, resolvedNotes: 'auto' })).toBe('retry_failed')
+    expect(d1).not.toHaveBeenCalled()
+    expect((argsOf(readFail.calls, 'update')[0][0] as Record<string, unknown>).last_error_message).toBe('db fora')
+
+    const throwing = makeQueueClient([{ data: [{ id: 'e1' }], error: null }])
+    const d2 = vi.fn(async () => { throw new Error('canal explodiu') })
+    expect(await processDlqEntry(base, { repo: createDlqRepository(throwing.client), dispatch: d2, now: NOW, resolvedNotes: 'auto' })).toBe('retry_failed')
+    expect((argsOf(throwing.calls, 'update')[0][0] as Record<string, unknown>).retry_count).toBe(1)
+  })
+
   it('linha fechada por outro no meio ⇒ stale', async () => {
     const { client } = makeQueueClient([{ data: [], error: null }])
     const dispatch = vi.fn(async () => ({ success: true }))
