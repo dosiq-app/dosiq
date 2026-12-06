@@ -124,7 +124,7 @@ interface LogChannel {
   status: string
   reason: ChannelResultReason | null
   message_id: string | null
-  tickets: Array<{ id?: string; status: string }> | null
+  tickets: Array<{ id?: string; status: string; deviceId?: string }> | null
 }
 
 /** Um canal só entregou se de fato TENTOU. `success` sem tentativa é ausência, não sucesso. */

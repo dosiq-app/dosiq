@@ -7,6 +7,12 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Push só para a instalação viva do aparelho (spec 138, Fatia C)
+
+- **Backend** (`Fixed`, **patch sem version source** — só servidor e banco; web e mobile sem mudança de código, nenhum OTA nem build; `Store Note Readiness: N/A`; migração `20261206_138_c_upsert_device_fingerprint`):
+  - Reinstalar o app deixava o token da instalação anterior ativo na mesma conta, e o aparelho seguia recebendo avisos por ele (inclusive de contas de onde a pessoa já tinha saído). Agora, ao registrar o token novo, os tokens anteriores da mesma conta e do mesmo aparelho (modelo + sistema) são desativados. Outros aparelhos da conta e outras contas no mesmo modelo de aparelho não são afetados.
+  - O servidor passa a ler os recibos do Expo (1×/hora, no minuto :30) e desativa o aparelho quando o recibo diz que o app não está mais instalado (`DeviceNotRegistered`). Aparelho que se registrou de novo depois do envio não é tocado; outros erros de recibo só vão ao log.
+
 ### Dose da madrugada segue registrável o dia todo; reenvio de falhas sem aviso vencido (spec 138, Fatia A)
 
 - **Backend + Core** (`Fixed`/`Security`, **patch sem version source** — só servidor e banco; web e mobile sem mudança de código, nenhum OTA nem build; `Store Note Readiness: N/A`; migração `20261206_138_a_dlq_identity_privilege`):

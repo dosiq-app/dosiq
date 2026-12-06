@@ -14,7 +14,7 @@
 --   1. PO-1      token A→B apaga só a linha fp+versão de A; C e outras linhas de A intactas
 --   2. PO-2      adoção da linha legada; controle com outro fingerprint
 --   3. PO-3      2 instalações = 2 linhas; SO atualizado com mesmo id = mesma linha
---   4. PO-6 / PO-SEC-4  FR-009: rotação desativa o anterior; outro canal/conta/id intactos; reativação
+--   4. PO-6 / PO-SEC-4  FR-009: rotação desativa o anterior; outro canal/conta intactos; reativação (138 C: mesmo fp alcança linha com id)
 --   5. guard     caminhos atuais do registro de push (novo, mesmo dono, reativação, webpush)
 --   6. PO-SEC-1  X com id/fp/token de Y não altera Y (exceto FR-001 com token real)
 --   7. PO-SEC-3  id inválido / 10 kB ⇒ 22P02 sem escrita
@@ -26,6 +26,7 @@ CREATE TEMP TABLE t095_users ON COMMIT DROP AS
 GRANT SELECT ON t095_users TO authenticated;
 
 CREATE FUNCTION pg_temp.u(k int) RETURNS uuid LANGUAGE sql AS $$ SELECT id FROM t095_users WHERE n = k $$;
+GRANT EXECUTE ON FUNCTION pg_temp.u(int) TO authenticated;
 
 -- ═══ Bloco 1 — PO-1 ══════════════════════════════════════════════════════════
 DO $$
@@ -123,8 +124,11 @@ BEGIN
 
   SELECT count(*) INTO n FROM public.notification_devices WHERE push_token = 'T095:B-legacy' AND NOT is_active;
   IF n <> 1 THEN RAISE EXCEPTION 'FALHA 4: token legado anterior não foi desativado'; END IF;
-  SELECT count(*) INTO n FROM public.notification_devices WHERE push_token = 'T095:A-id' AND is_active;
-  IF n <> 1 THEN RAISE EXCEPTION 'FALHA 4: fallback atingiu linha com id (PO-SEC-4)'; END IF;
+  -- Emenda 138 C (D-5, PO 2026-12-06): o fallback por fingerprint alcança também linhas COM id —
+  -- o id gira por sessão e some na reinstalação, então a linha da instalação morta tem outro id.
+  -- Antes esta asserção exigia `T095:A-id` ativo (PO-SEC-4 da 095).
+  SELECT count(*) INTO n FROM public.notification_devices WHERE push_token = 'T095:A-id' AND NOT is_active;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALHA 4: token com id do mesmo fp seguiu ativo (138 C)'; END IF;
   SELECT count(*) INTO n FROM public.notification_devices WHERE push_token = 'T095:LA-old' AND is_active;
   IF n <> 1 THEN RAISE EXCEPTION 'FALHA 4: outro canal afetado'; END IF;
   SELECT count(*) INTO n FROM public.notification_devices WHERE push_token = 'T095:C' AND is_active;

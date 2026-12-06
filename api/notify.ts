@@ -29,6 +29,7 @@ import { buildDailyDigestData } from '../server/bot/reminders/dailyDigest.js';
 import { createCronDispatcher, createNotifyBotAdapter } from './_shared/cronDispatcher.js';
 import { createDlqRepository, processDlqEntry } from '../server/notifications/repositories/dlqRepository.js';
 import { DLQ_RETENTION_DAYS } from '../server/notifications/dlq/dlqPolicy.js';
+import { checkExpoReceipts, deactivateDeadDevice } from '../server/notifications/receipts/checkExpoReceipts.js';
 import { createClient } from '@supabase/supabase-js';
 import ws from 'ws';
 import { Expo } from 'expo-server-sdk';
@@ -134,6 +135,24 @@ async function purgeClosedDlq(correlationId) {
   const deleted = await dlqRepository.purgeClosed(DLQ_RETENTION_DAYS, getRawNow());
   logger.info('[dlq_retention] Linhas fechadas apagadas', { correlationId, deleted, days: DLQ_RETENTION_DAYS });
   return { deleted };
+}
+
+// === HELPER: _runReceiptsJob ===
+// Recibos do Expo 1×/hora, no minuto :30 — fora do gate de tick como os jobs de hora fixa e longe
+// do pico de lembretes da hora cheia. Janela now−120..now−60 min: cada ticket é conferido uma vez.
+// `DeviceNotRegistered` desativa o aparelho gravado no ticket (token de instalação morta).
+async function _runReceiptsJob({ currentMinute, runJob, now = getRawNow() }) {
+  if (currentMinute !== 30) return;
+  await runJob('expo_receipts', 'expo_receipts', (context) =>
+    checkExpoReceipts({
+      client: supabase,
+      expoClient,
+      deactivate: (deviceId, sentAt) => deactivateDeadDevice(supabase, deviceId, sentAt),
+      now,
+      logger,
+      correlationId: context?.correlationId,
+    })
+  );
 }
 
 // === HELPER: _runMorningFixedJobs ===
@@ -333,6 +352,7 @@ async function _executeCronJobs(notificationDispatcher, bot, correlationId, spDa
 
   // Tasks at 10:00 / 11:00 SP (extraídas: complexidade de _executeCronJobs, 105)
   await _runMorningFixedJobs({ currentHour, currentMinute, runJob, bot, notificationDispatcher });
+  await _runReceiptsJob({ currentMinute, runJob, now });
 
   // 082 Slice B — apuração diária da entrega de dose crítica. 1×/dia às 05:00 SP — fora do pico de
   // lembretes das 08:00 (spec 102 FR-007), olhando as 24 h anteriores. Não envia nada ao paciente: emite UM evento ao Sentry do backend
