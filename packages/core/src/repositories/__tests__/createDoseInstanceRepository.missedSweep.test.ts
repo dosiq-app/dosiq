@@ -4,6 +4,7 @@ import { createDoseInstanceRepository } from '../createDoseInstanceRepository'
 
 afterEach(() => {
   vi.clearAllMocks()
+  vi.clearAllTimers()
 })
 
 /**
@@ -30,36 +31,53 @@ function makeQueueClient(queue: any[]) {
   return client as any
 }
 
-const NOW = '2026-05-20T12:00:00.000Z'
-// helpers de instante relativo a NOW
-const minsAgo = (m: number) => new Date(Date.parse(NOW) - m * 60000).toISOString()
+// 06/12 03:00 em São Paulo (UTC-3) — horário da varredura do gerador.
+const NOW = '2026-12-06T06:00:00.000Z'
+const U_SP = 'user-sp'
+const U_LIS = 'user-lisboa'
+const U_NONE = 'user-sem-settings'
 
 describe('markMissedDueInstances (sweep)', () => {
-  it('marca como missed só pending cuja tolerância (por linha) expirou', async () => {
+  it('fecha só doses do dia local anterior, no fuso de cada usuária (AC-2.1/2.2/2.4)', async () => {
     const candidates = [
-      { id: 'a', scheduled_for: minsAgo(180), tolerance_minutes: 120 }, // 180>120 → due
-      { id: 'b', scheduled_for: minsAgo(30), tolerance_minutes: 120 },  // 30<120 → não
-      { id: 'c', scheduled_for: minsAgo(90), tolerance_minutes: 60 },   // 90>60  → due
+      // 05/12 23:30 SP, tol 120 → dia virou e tolerância expirou → due
+      { id: 'a', user_id: U_SP, scheduled_for: '2026-12-06T02:30:00Z', tolerance_minutes: 120 },
+      // 06/12 00:30 SP, tol 60 → tolerância expirou mas é HOJE → fica pending
+      { id: 'b', user_id: U_SP, scheduled_for: '2026-12-06T03:30:00Z', tolerance_minutes: 60 },
+      // 06/12 03:30 em Lisboa (UTC+0), tol 60 → hoje em Lisboa → fica
+      { id: 'c', user_id: U_LIS, scheduled_for: '2026-12-06T03:30:00Z', tolerance_minutes: 60 },
+      // 05/12 22:00 em Lisboa → dia de Lisboa virou → due
+      { id: 'd', user_id: U_LIS, scheduled_for: '2026-12-05T22:00:00Z', tolerance_minutes: 60 },
+      // sem user_settings → São Paulo: 05/12 20:00 SP → due
+      { id: 'e', user_id: U_NONE, scheduled_for: '2026-12-05T23:00:00Z', tolerance_minutes: 60 },
+      // tolerância ainda aberta → nem entra nos candidatos
+      { id: 'f', user_id: U_SP, scheduled_for: '2026-12-06T05:30:00Z', tolerance_minutes: 120 },
     ]
     const queue = [
       { data: candidates, error: null }, // página única do SELECT
-      { data: [{ id: 'a' }, { id: 'c' }], error: null }, // UPDATE afetou 2
+      { data: [{ user_id: U_SP, timezone: 'America/Sao_Paulo' }, { user_id: U_LIS, timezone: 'Europe/Lisbon' }], error: null },
+      { data: [{ id: 'a' }, { id: 'd' }, { id: 'e' }], error: null }, // UPDATE
     ]
     const client = makeQueueClient(queue)
     const repo = createDoseInstanceRepository({ client })
 
     const missed = await repo.markMissedDueInstances({ now: NOW })
-    expect(missed).toBe(2)
+    expect(missed).toBe(3)
+    expect(client.from.mock.calls.map((c: any[]) => c[0])).toEqual(['dose_instances', 'user_settings', 'dose_instances'])
+    // Fusos buscados só para as usuárias com candidata (f não é candidata; U_SP aparece 1×).
+    const tzIn = client._calls.find(([n, a]: [string, any[]]) => n === 'in' && a[0] === 'user_id')
+    expect(tzIn[1][1].sort()).toEqual([U_LIS, U_NONE, U_SP].sort())
     // UPDATE reafirma status pending (guard de corrida, AP-185) e filtra os ids due.
-    const updateEq = client._calls.find(([n, a]: [string, any[]]) => n === 'eq' && a[0] === 'status')
+    const updateEq = client._calls.filter(([n, a]: [string, any[]]) => n === 'eq' && a[0] === 'status').pop()
     expect(updateEq[1]).toEqual(['status', 'pending'])
     const inIds = client._calls.find(([n, a]: [string, any[]]) => n === 'in' && a[0] === 'id')
-    expect(inIds[1][1]).toEqual(['a', 'c'])
+    expect(inIds[1][1]).toEqual(['a', 'd', 'e'])
   })
 
-  it('nenhuma vencida → 0 e sem UPDATE', async () => {
+  it('dose da madrugada de hoje com tolerância vencida → 0 e sem UPDATE (INV-1)', async () => {
     const queue = [
-      { data: [{ id: 'b', scheduled_for: minsAgo(10), tolerance_minutes: 120 }], error: null },
+      { data: [{ id: 'b', user_id: U_SP, scheduled_for: '2026-12-06T03:30:00Z', tolerance_minutes: 60 }], error: null },
+      { data: [{ user_id: U_SP, timezone: 'America/Sao_Paulo' }], error: null },
     ]
     const client = makeQueueClient(queue)
     const repo = createDoseInstanceRepository({ client })
@@ -68,10 +86,31 @@ describe('markMissedDueInstances (sweep)', () => {
     expect(client._calls.some(([n]: [string]) => n === 'update')).toBe(false)
   })
 
+  it('nenhuma candidata → 0, sem ler fusos nem UPDATE', async () => {
+    const queue = [
+      { data: [{ id: 'f', user_id: U_SP, scheduled_for: '2026-12-06T05:30:00Z', tolerance_minutes: 120 }], error: null },
+    ]
+    const client = makeQueueClient(queue)
+    const repo = createDoseInstanceRepository({ client })
+    const missed = await repo.markMissedDueInstances({ now: NOW })
+    expect(missed).toBe(0)
+    expect(client.from).toHaveBeenCalledTimes(1)
+  })
+
   it('erro no SELECT propaga (throw)', async () => {
     const client = makeQueueClient([{ data: null, error: new Error('boom') }])
     const repo = createDoseInstanceRepository({ client })
     await expect(repo.markMissedDueInstances({ now: NOW })).rejects.toThrow('boom')
+  })
+
+  it('erro na leitura de fusos propaga sem UPDATE', async () => {
+    const client = makeQueueClient([
+      { data: [{ id: 'a', user_id: U_SP, scheduled_for: '2026-12-06T02:30:00Z', tolerance_minutes: 120 }], error: null },
+      { data: null, error: new Error('tz boom') },
+    ])
+    const repo = createDoseInstanceRepository({ client })
+    await expect(repo.markMissedDueInstances({ now: NOW })).rejects.toThrow('tz boom')
+    expect(client._calls.some(([n]: [string]) => n === 'update')).toBe(false)
   })
 })
 

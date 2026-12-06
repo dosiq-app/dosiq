@@ -107,6 +107,27 @@ describe('buildNotificationPayload', () => {
       expect(payload.pushBody).toContain('✅ 6 de 7');
       expect(payload.pushBody).not.toContain('*');
     });
+
+    // Payload salvo na DLQ antes da 138 A carrega `protocolId: null` — o reenvio precisa montá-lo.
+    it('aceita payload antigo da DLQ com protocolId null (metadados sem a chave)', () => {
+      const data = {
+        userId: 'u1',
+        protocolId: null,
+        type: 'adherence_report',
+        firstName: 'Antonio',
+        period: 'ontem',
+        percentage: 12,
+        taken: 1,
+        total: 8,
+      };
+
+      const payload = buildNotificationPayload({
+        kind: 'adherence_report',
+        data: data as unknown as Parameters<typeof buildNotificationPayload>[0]['data'],
+      });
+
+      expect(payload.metadata).not.toHaveProperty('protocolId');
+    });
   });
 
   describe('doseInstanceIds no metadata (082 D2 · smoke T101)', () => {

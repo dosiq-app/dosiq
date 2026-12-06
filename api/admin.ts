@@ -21,7 +21,7 @@ import {
 } from './admin/_handlers/prune.js';
 import { handleGetGrowthAnalytics } from './admin/_handlers/growth.js';
 import { handleReactivation } from './admin/_handlers/reactivation.js';
-import { DLQStatus } from '../server/services/deadLetterQueue.js';
+import { DLQStatus } from '../server/notifications/dlq/dlqPolicy.js';
 import { withCpuWatch } from '../server/observability/cpuWatch.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;

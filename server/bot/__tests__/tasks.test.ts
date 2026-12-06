@@ -2,8 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { 
   runDailyDigest, 
   runDailyAdherenceReport, 
-  checkStockAlerts 
+  checkStockAlerts,
+  sendDLQDigest
 } from '../tasks.js';
+import { buildDailyAdherenceData } from '../_adherenceHelpers.js';
+import { sweepMissedInstances } from '../doseInstanceScheduler.js';
 
 // Setup de variáveis de controle de tempo mockado global para simplificar dateUtils
 globalThis.__mockTime = '09:00';
@@ -298,6 +301,84 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
         }),
         context: expect.objectContaining({ jobType: 'stock_alert_dispatcher' })
       });
+    });
+  });
+  describe('sendDLQDigest', () => {
+    it('envia o erro ao admin com o token de push mascarado (PO-SEC-138-4)', async () => {
+      setMockData([
+        { id: 'a', notification_type: 'dose_reminder', error_message: 'entrada ExponentPushToken[abc123]', last_error_message: null, created_at: '2026-12-06T10:00:00Z' },
+        { id: 'b', notification_type: 'stock_alert', error_message: 'Expo 503', last_error_message: 'ExpoPushToken[zz] DeviceNotRegistered', created_at: '2026-12-06T10:00:00Z' },
+      ]);
+
+      await sendDLQDigest(mockDispatcher, { correlationId: 'c1' });
+
+      const failures = mockDispatcher.dispatch.mock.calls[0][0].data.failures;
+      expect(failures.map((f) => f.error_message)).toEqual([
+        'entrada ExponentPushToken[***]',
+        'ExpoPushToken[***] DeviceNotRegistered',
+      ]);
+      expect(JSON.stringify(failures)).not.toMatch(/PushToken\[(?!\*\*\*\])/);
+    });
+  });
+  describe('buildDailyAdherenceData — varredura antes de medir (PO-138-6)', () => {
+    const seedActiveAndCounts = () => {
+      setMockData([{ id: 'p1' }]); // tratamento ativo
+      [2, 1, 0, 0, 0].forEach(setMockCount); // ontem: taken, missed, pending, skipped_paused, skipped_user
+      [1, 0, 0, 0, 0].forEach(setMockCount); // anteontem
+    };
+
+    it('fecha as pendentes de ontem ANTES de contar ontem', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-07T12:00:00Z'));
+      seedActiveAndCounts();
+
+      const data = await buildDailyAdherenceData('user1', 'Ana');
+
+      expect(sweepMissedInstances).toHaveBeenCalledTimes(1);
+      const sweepOrder = vi.mocked(sweepMissedInstances).mock.invocationCallOrder[0];
+      const doseQueryOrders = mockSupabase.from.mock.calls
+        .map((c, i) => (c[0] === 'dose_instances' ? mockSupabase.from.mock.invocationCallOrder[i] : null))
+        .filter((o) => o !== null);
+      expect(doseQueryOrders.length).toBeGreaterThan(0);
+      expect(doseQueryOrders.every((o) => o > sweepOrder)).toBe(true);
+      expect(data).toMatchObject({ taken: 2, total: 3 });
+    });
+
+    it('drain de várias linhas no mesmo minuto varre uma vez só', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+      seedActiveAndCounts();
+      seedActiveAndCounts();
+
+      await buildDailyAdherenceData('user1', 'Ana');
+      await buildDailyAdherenceData('user2', 'Bia');
+
+      expect(sweepMissedInstances).toHaveBeenCalledTimes(1);
+    });
+
+    it('falha da varredura não impede o relatório', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-09T12:00:00Z'));
+      vi.mocked(sweepMissedInstances).mockRejectedValueOnce(new Error('sweep boom'));
+      seedActiveAndCounts();
+
+      const data = await buildDailyAdherenceData('user1', 'Ana');
+
+      expect(data).toMatchObject({ taken: 2 });
+    });
+
+    it('varredura que falhou não se repete a cada linha do drain', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+      vi.mocked(sweepMissedInstances).mockRejectedValue(new Error('banco fora'));
+      seedActiveAndCounts();
+      seedActiveAndCounts();
+
+      await buildDailyAdherenceData('user1', 'Ana');
+      await buildDailyAdherenceData('user2', 'Bia');
+
+      expect(sweepMissedInstances).toHaveBeenCalledTimes(1);
+      vi.mocked(sweepMissedInstances).mockReset();
     });
   });
 });

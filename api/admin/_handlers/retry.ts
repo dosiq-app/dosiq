@@ -6,6 +6,7 @@ import { createLogger } from '../../../server/bot/logger.js';
 import { dispatchNotification } from '../../../server/notifications/dispatcher/dispatchNotification.js';
 import { Expo } from 'expo-server-sdk';
 import { getServerTimestamp } from '../../../server/utils/dateUtils.js';
+import { createDlqRepository, processDlqEntry } from '../../../server/notifications/repositories/dlqRepository.js';
 
 const logger = createLogger('DLQRetry');
 
@@ -45,23 +46,7 @@ function _createRepositories(supabase) {
     }
   };
 
-  const dlqRepo = {
-    async enqueue(notificationData, error, retryCount, correlationId) {
-      await supabase
-        .from('failed_notification_queue')
-        .upsert({
-          user_id: notificationData.userId,
-          protocol_id: notificationData.protocolId,
-          notification_type: notificationData.type,
-          notification_payload: notificationData,
-          error_code: error?.code || error?.error_code,
-          error_message: error?.message || 'Unknown error',
-          retry_count: retryCount,
-          correlation_id: correlationId,
-          status: 'pending'
-        }, { onConflict: 'correlation_id', ignoreDuplicates: false });
-    }
-  };
+  const dlqRepo = createDlqRepository(supabase);
 
   return { preferencesRepo, devicesRepo, dlqRepo };
 }
@@ -81,37 +66,19 @@ function _createBotAdapter(token) {
   };
 }
 
-async function _handleRetrySuccess(supabase, id, dispatchResult) {
-  await supabase
-    .from('failed_notification_queue')
-    .update({
-      status: 'resolved',
-      resolved_at: getServerTimestamp(),
-      resolution_notes: 'Manually retried via admin interface'
-    })
-    .eq('id', id);
+const CLOSED_STATUSES = new Set(['resolved', 'discarded']);
 
-  return {
-    success: true,
-    message: 'Notification sent successfully',
-    channels: dispatchResult.channels
-  };
-}
-
-async function _handleRetryFailure(supabase, id, notification, dispatchResult) {
-  await supabase
-    .from('failed_notification_queue')
-    .update({
-      retry_count: (notification.retry_count || 0) + 1,
-      updated_at: getServerTimestamp(),
-      error_message: dispatchResult.errors?.[0]?.message || 'Unknown error'
-    })
-    .eq('id', id);
-
-  return {
-    success: false,
-    error: dispatchResult.errors?.[0]?.message || 'Failed to send notification'
-  };
+function _responseFor(outcome) {
+  switch (outcome) {
+    case 'resolved':
+      return { status: 200, body: { success: true, message: 'Notification sent successfully' } };
+    case 'discarded':
+      return { status: 409, body: { success: false, error: 'Notificação vencida ou de tipo não reenviável: descartada sem envio' } };
+    case 'stale':
+      return { status: 409, body: { success: false, error: 'A entrada mudou de estado durante o retry' } };
+    default:
+      return { status: 500, body: { success: false, error: 'Failed to send notification' } };
+  }
 }
 
 /**
@@ -126,39 +93,36 @@ export async function handleRetry(req, res) {
   const expoClient = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
   try {
-    const { data: notification, error: fetchError } = await supabase
-      .from('failed_notification_queue')
-      .select('*')
-      .eq('id', id)
-      .maybeSingle();
+    const { preferencesRepo, devicesRepo, dlqRepo } = _createRepositories(supabase);
+    const notification = await dlqRepo.getById(id);
 
-    if (fetchError || !notification) {
+    if (!notification) {
       return res.status(404).json({ error: 'Notification not found' });
     }
+    if (CLOSED_STATUSES.has(notification.status)) {
+      return res.status(400).json({ error: `Notification already ${notification.status}` });
+    }
 
-    const { preferencesRepo, devicesRepo, dlqRepo } = _createRepositories(supabase);
     const bot = _createBotAdapter(botToken);
 
-    const dispatchResult = await dispatchNotification({
-      userId: notification.user_id,
-      kind: notification.notification_type,
-      data: notification.notification_payload || {},
-      channels: undefined, // TODO(040-strict): canais explícitos por chamada
-      context: {
-        correlationId: notification.correlation_id || `retry_${id}`,
-        isRetry: true,
-        details: { originalNotificationId: notification.id }
-      },
-      repositories: { preferences: preferencesRepo, devices: devicesRepo, dlq: dlqRepo },
-      bot,
-      expoClient
+    // Mesmo ponto único do reenvio automático: tipo fora da lista ou aviso vencido ⇒ descartado.
+    const outcome = await processDlqEntry(notification, {
+      repo: dlqRepo,
+      dispatch: ({ userId, kind, data, context }) => dispatchNotification({
+        userId,
+        kind,
+        data,
+        channels: undefined, // TODO(040-strict): canais explícitos por chamada
+        context,
+        repositories: { preferences: preferencesRepo, devices: devicesRepo, dlq: dlqRepo },
+        bot,
+        expoClient
+      }),
+      resolvedNotes: 'Manually retried via admin interface'
     });
 
-    const result = dispatchResult.success
-      ? await _handleRetrySuccess(supabase, id, dispatchResult)
-      : await _handleRetryFailure(supabase, id, notification, dispatchResult);
-
-    return res.status(dispatchResult.success ? 200 : 500).json(result);
+    const { status, body } = _responseFor(outcome);
+    return res.status(status).json(body);
 
   } catch (err) {
     logger.error('Unexpected error during retry', err, { id });

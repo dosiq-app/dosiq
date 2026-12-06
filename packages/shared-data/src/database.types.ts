@@ -477,6 +477,7 @@ export type Database = {
           error_code: string | null
           error_message: string | null
           id: string
+          last_error_message: string | null
           max_retries: number | null
           notification_payload: Json
           notification_type: string
@@ -485,6 +486,7 @@ export type Database = {
           resolved_at: string | null
           retry_count: number | null
           status: string
+          subject_key: string
           updated_at: string | null
           user_id: string
         }
@@ -495,6 +497,7 @@ export type Database = {
           error_code?: string | null
           error_message?: string | null
           id?: string
+          last_error_message?: string | null
           max_retries?: number | null
           notification_payload: Json
           notification_type: string
@@ -503,6 +506,7 @@ export type Database = {
           resolved_at?: string | null
           retry_count?: number | null
           status?: string
+          subject_key?: string
           updated_at?: string | null
           user_id: string
         }
@@ -513,6 +517,7 @@ export type Database = {
           error_code?: string | null
           error_message?: string | null
           id?: string
+          last_error_message?: string | null
           max_retries?: number | null
           notification_payload?: Json
           notification_type?: string
@@ -521,6 +526,7 @@ export type Database = {
           resolved_at?: string | null
           retry_count?: number | null
           status?: string
+          subject_key?: string
           updated_at?: string | null
           user_id?: string
         }

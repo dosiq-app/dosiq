@@ -153,13 +153,8 @@ export async function runDailyAdherenceReportViaDispatcher(dispatcher, correlati
 
     logger.info(`Running daily adherence report for ${eligibleUsers.length} users`, { correlationId });
 
-    // E2/S3.7: fechar as pending vencidas ANTES de medir — o relatório das 9h lê as doses
-    // de ontem, mas o sweep prévio garante consistência. Idempotente (writer #3, AP-190).
-    try {
-      await sweepMissedInstances();
-    } catch (sweepErr) {
-      logger.error('Falha no sweep pré-relatório 9h (segue best-effort)', sweepErr, { correlationId });
-    }
+    // Fecha as pendentes de ontem ANTES de medir (AC-2.5). Idempotente (writer #3, AP-190).
+    await sweepBeforeReport();
 
     for (const user of eligibleUsers) {
       await _processUserAdherence(user, dispatcher, correlationId);
@@ -179,10 +174,38 @@ export async function runDailyAdherenceReportViaDispatcher(dispatcher, correlati
 // Os jobs *ViaDispatcher legados permanecem intactos como cinto de segurança na transição.
 // ===========================================================================================
 
+const REPORT_SWEEP_TTL_MS = 5 * 60 * 1000;
+let lastReportSweepAt = Number.NEGATIVE_INFINITY;
+let reportSweepInFlight: Promise<void> | null = null;
+
+/**
+ * Varredura de `missed` antes de medir um relatório (AC-2.5): o relatório lê ontem e, sem ela, uma
+ * dose de ontem cuja tolerância passou das 03:00 seguiria `pending` e sairia do denominador.
+ * Os relatórios em prod saem pela outbox, um builder por linha — por isso roda no máximo 1× a cada
+ * 5 min por instância (e uma só em voo). Best-effort: falha loga e o relatório segue.
+ */
+export async function sweepBeforeReport(): Promise<void> {
+  if (reportSweepInFlight) return reportSweepInFlight;
+  if (Date.now() - lastReportSweepAt < REPORT_SWEEP_TTL_MS) return;
+  reportSweepInFlight = (async () => {
+    try {
+      await sweepMissedInstances();
+    } catch (sweepErr) {
+      logger.error('Falha no sweep pré-relatório (segue best-effort)', sweepErr);
+    } finally {
+      // Conta a TENTATIVA, não o sucesso: com o banco fora, o drain não repete a varredura por linha.
+      lastReportSweepAt = Date.now();
+      reportSweepInFlight = null;
+    }
+  })();
+  return reportSweepInFlight;
+}
+
 // daily_adherence → payload kind 'adherence_report' (ontem vs anteontem). data|null.
 export async function buildDailyAdherenceData(userId: string, displayName?: string | null) {
   const hasActive = await _hasActiveProtocols(userId);
   if (!hasActive) return null;
+  await sweepBeforeReport();
 
   const startOfDay = parseLocalDate(getTodayLocal());
   const dateYesterdayDate = addDays(startOfDay, -1);
@@ -224,6 +247,7 @@ export async function buildDailyAdherenceData(userId: string, displayName?: stri
 export async function buildWeeklyAdherenceData(userId: string, displayName?: string | null) {
   const hasActive = await _hasActiveProtocols(userId);
   if (!hasActive) return null;
+  await sweepBeforeReport();
   const counts = await doseInstanceRepo.countByStatus({ userId, ..._utcWindow(7) });
   const total = counts.taken + counts.missed;
   if (total === 0) return null;
@@ -239,6 +263,7 @@ export async function buildWeeklyAdherenceData(userId: string, displayName?: str
 export async function buildMonthlyReportData(userId: string, displayName?: string | null) {
   const hasActive = await _hasActiveProtocols(userId);
   if (!hasActive) return null;
+  await sweepBeforeReport();
   const counts = await doseInstanceRepo.countByStatus({ userId, ..._utcWindow(30) });
   const total = counts.taken + counts.missed;
   if (total === 0) return null;

@@ -4,7 +4,7 @@
 import { createClient } from '@supabase/supabase-js';
 import ws from 'ws';
 import { createLogger } from '../../../server/bot/logger.js';
-import { getServerTimestamp } from '../../../server/utils/dateUtils.js';
+import { createDlqRepository } from '../../../server/notifications/repositories/dlqRepository.js';
 
 const logger = createLogger('DLQDiscard');
 
@@ -34,15 +34,11 @@ export async function handleDiscard(req, res) {
   const supabase = createClient(supabaseUrl, supabaseServiceKey, { realtime: { transport: /* TODO(040-strict): typar transport supabase realtime */ ws as any } });
 
   try {
-    // Fetch the failed notification
-    const { data: notification, error: fetchError } = await supabase
-      .from('failed_notification_queue')
-      .select('*')
-      .eq('id', id)
-      .single();
+    const dlqRepo = createDlqRepository(supabase);
+    const notification = await dlqRepo.getById(id);
 
-    if (fetchError || !notification) {
-      logger.error('Notification not found', fetchError, { id });
+    if (!notification) {
+      logger.error('Notification not found', null, { id });
       return res.status(404).json({ error: 'Notification not found' });
     }
 
@@ -58,19 +54,9 @@ export async function handleDiscard(req, res) {
     // Get reason from request body (optional)
     const reason = req.body?.reason || 'Discarded via admin interface';
 
-    // Mark as discarded
-    const { error: updateError } = await supabase
-      .from('failed_notification_queue')
-      .update({
-        status: 'discarded',
-        resolved_at: getServerTimestamp(),
-        resolution_notes: reason
-      })
-      .eq('id', id);
-
-    if (updateError) {
-      logger.error('Failed to discard notification', updateError, { id });
-      return res.status(500).json({ error: 'Failed to discard notification' });
+    const changed = await dlqRepo.markDiscarded(id, String(reason));
+    if (!changed) {
+      return res.status(409).json({ error: 'Notification changed state before discard' });
     }
 
     logger.info('Notification discarded', {
