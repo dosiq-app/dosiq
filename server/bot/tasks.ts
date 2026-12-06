@@ -1,6 +1,7 @@
 import { supabase } from '../services/supabase.js';
 import { createLogger } from '../bot/logger.js';
 import { getCurrentCorrelationId } from './correlationLogger.js';
+import { maskPushTokens } from '../notifications/dlq/dlqPolicy.js';
 
 import { checkRemindersViaDispatcher } from './reminders/doseReminders.js';
 import { runDailyDigestViaDispatcher } from './reminders/dailyDigest.js';
@@ -33,7 +34,7 @@ export async function sendDLQDigest(notificationDispatcher: any, options: { corr
   try {
     const { data: failedNotifications, error } = await supabase
       .from('failed_notification_queue')
-      .select('id, notification_type, error_message, created_at')
+      .select('id, notification_type, error_message, last_error_message, created_at')
       .in('status', ['pending', 'retrying'])
       .order('created_at', { ascending: false })
       .limit(DLQ_DIGEST_LIMIT);
@@ -56,7 +57,8 @@ export async function sendDLQDigest(notificationDispatcher: any, options: { corr
         failures: failedNotifications.map(f => ({
           id: f.id,
           type: f.notification_type,
-          error_message: f.error_message,
+          // S4: mensagem do Expo pode trazer o token de push — vai ao admin mascarada.
+          error_message: maskPushTokens(f.last_error_message ?? f.error_message) ?? undefined,
           created_at: f.created_at
         }))
       },

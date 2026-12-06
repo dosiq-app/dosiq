@@ -7,6 +7,14 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Dose da madrugada segue registrável o dia todo; reenvio de falhas sem aviso vencido (spec 138, Fatia A)
+
+- **Backend + Core** (`Fixed`/`Security`, **patch sem version source** — só servidor e banco; web e mobile sem mudança de código, nenhum OTA nem build; `Store Note Readiness: N/A`; migração `20261206_138_a_dlq_identity_privilege`):
+  - Uma dose pendente só vira "perdida" depois que o dia dela terminou no fuso da usuária **e** a tolerância expirou. Antes, uma dose das 00:30 virava perdida na varredura das 03:00 ou das 09:00 e sumia do card de doses não registradas no próprio dia. Dose de cadência longa continua aberta até o fim da tolerância. O relatório diário fecha as doses de ontem antes de medir também no envio pela fila (antes só o caminho antigo fazia isso).
+  - Reenvio automático de notificação que falhou (11:00) e retry manual do admin: avisos sem tratamento associado (estoque, relatórios, lembrete agrupado) voltam a ser reenviados, em vez de falhar na validação e morrer. Aviso vencido não é mais entregue: lembrete de dose só até o fim da tolerância da dose; estoque e relatório diário até ~20 h, semanal até 6 dias, mensal até 27 dias. Vencido ou de tipo não reenviável vira `discarded` com o motivo.
+  - Duas falhas do mesmo disparo passam a gerar duas linhas (antes a segunda sobrescrevia a primeira). O erro original fica guardado ao lado do último erro de reenvio.
+  - Segurança: o app logado passa a só **ler** a própria fila de falhas (antes podia inserir uma linha que o servidor reenviaria como notificação oficial). Linhas fechadas são apagadas após 30 dias (o payload tem nome de medicamento). Token de push aparece mascarado nas mensagens de erro gravadas e no resumo diário enviado ao admin.
+
 ### Status da dose só muda pelas rotinas do servidor (spec 067, Fatia B2)
 
 - **Backend** (`Security`, **no-user-impact**, sem bump de version source; web e mobile sem mudança; `Store Note Readiness: N/A`):

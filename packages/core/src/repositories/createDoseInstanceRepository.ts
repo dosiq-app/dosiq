@@ -11,7 +11,7 @@
 // - wipeFuturePending(protocolId)    → DELETE status IN ('pending','skipped_paused') AND scheduled_for > now() (nunca toca passado/taken/missed)
 // - getWindow(userId, fromTs, toTs)  → instâncias do usuário na janela, ordenadas
 // - countByStatus({userId, protocolId?, fromTs, toTs}) → head-count por status (Fase 3 leitura)
-// - markMissedDueInstances({now?}) → pending vencida (scheduled_for+tol < now) → missed (writer #3, F2.5)
+// - markMissedDueInstances({now?}) → pending cujo dia local terminou E tolerância expirou → missed (writer #3, F2.5)
 // - getGeneratedThrough(protocolId)  → high-water-mark (protocols.generated_through)
 // - setGeneratedThrough(protocolId, ts)
 // - markSkippedPaused(userId, protocolId, untilTs) → pendentes futuras até untilTs viram
@@ -23,6 +23,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@dosiq/shared-data'
 import { getServerTimestamp, parseISO, parseTimestamp } from '../utils/dateUtils'
+import { isMissedDue } from '../utils/missedDue'
 
 const TABLE = 'dose_instances'
 const PROTOCOLS = 'protocols'
@@ -84,22 +85,30 @@ function _pickClosestAnchor(candidates: AnchorCandidate[], takenMs: number): Anc
   return best
 }
 
+interface MissedCandidate {
+  id: string
+  user_id: string
+  scheduled_for: string
+  tolerance_minutes: number | null
+}
+
 /**
- * markMissedDueInstances passo 1: lê TODAS as `pending` vencidas via cursor por `id`
- * (AP-186/Gemini #613 — offset pularia linha sob escrita concorrente). Sem side-effect.
+ * markMissedDueInstances passo 1: lê TODAS as `pending` com tolerância já expirada via cursor
+ * por `id` (AP-186/Gemini #613 — offset pularia linha sob escrita concorrente). Sem side-effect.
+ * A tolerância é o corte barato; o fim do dia local (passo 1b) depende do fuso da usuária.
  */
-async function _scanDueMissedIds(
+async function _scanToleranceExpired(
   client: SupabaseClient<Database>,
   nowIso: string,
   nowMs: number,
   pageSize: number,
-): Promise<string[]> {
-  const dueIds: string[] = []
+): Promise<MissedCandidate[]> {
+  const candidates: MissedCandidate[] = []
   let lastId: string | null = null
   for (;;) {
     let query = client
       .from(TABLE)
-      .select('id, scheduled_for, tolerance_minutes')
+      .select('id, user_id, scheduled_for, tolerance_minutes')
       .eq('status', 'pending')
       .lt('scheduled_for', nowIso)
       .order('id', { ascending: true })
@@ -113,13 +122,30 @@ async function _scanDueMissedIds(
 
     for (const row of data) {
       const tol = (row.tolerance_minutes ?? MAX_TOLERANCE_MINUTES) * MS_PER_MINUTE
-      if (parseISO(row.scheduled_for).getTime() + tol < nowMs) dueIds.push(row.id)
+      if (parseISO(row.scheduled_for).getTime() + tol < nowMs) candidates.push(row)
     }
 
     if (data.length < pageSize) break
     lastId = data[data.length - 1].id
   }
-  return dueIds
+  return candidates
+}
+
+/**
+ * markMissedDueInstances passo 1b: fuso de cada usuária, em lotes por `in(user_id)`.
+ * Usuária sem linha em `user_settings` fica fora do mapa ⇒ `isMissedDue` usa São Paulo.
+ */
+async function _fetchTimeZones(client: SupabaseClient<Database>, userIds: string[]): Promise<Map<string, string | null>> {
+  const zones = new Map<string, string | null>()
+  // ≤ 200 uuids por `in()`: a lista vai na URL do PostgREST (500 ≈ 18 KB estoura o gateway).
+  const CHUNK = 200
+  for (let i = 0; i < userIds.length; i += CHUNK) {
+    const chunk = userIds.slice(i, i + CHUNK)
+    const { data, error } = await client.from('user_settings').select('user_id, timezone').in('user_id', chunk)
+    if (error) throw error
+    for (const row of data ?? []) zones.set(row.user_id, row.timezone)
+  }
+  return zones
 }
 
 /**
@@ -446,9 +472,10 @@ export function createDoseInstanceRepository({ client }: CreateDoseInstanceRepos
 
     /**
      * Varre `pending` vencidas e marca `missed` (writer #3 da máquina de estados, F2.5).
-     * Uma instância vence quando `scheduled_for + tolerance_minutes < now` sem tomada.
-     * A tolerância varia por linha (slot), então o teste fino é em JS — o SELECT só
-     * estreita por `scheduled_for < now`.
+     * Uma instância vence quando o DIA LOCAL da usuária em que estava agendada terminou E
+     * `scheduled_for + tolerance_minutes < now` (`isMissedDue`). Uma dose da madrugada segue
+     * registrável o dia todo. Tolerância e fuso variam por linha/usuária, então o teste fino é
+     * em JS — o SELECT só estreita por `scheduled_for < now`.
      *
      * AP-186: lê TODAS as candidatas (paginado) ANTES de qualquer escrita — o UPDATE
      * muda o filtro `status='pending'`, então ler-depois-escrever evita truncar/pular.
@@ -468,8 +495,20 @@ export function createDoseInstanceRepository({ client }: CreateDoseInstanceRepos
       const nowMs = nowObj.getTime()
       const nowIso = nowObj.toISOString()
 
-      // 1. Ler todas as pending já no passado, SEM escrever (AP-186/Gemini #613).
-      const dueIds = await _scanDueMissedIds(client, nowIso, nowMs, pageSize)
+      // 1. Ler as pending com tolerância expirada, SEM escrever (AP-186/Gemini #613).
+      const candidates = await _scanToleranceExpired(client, nowIso, nowMs, pageSize)
+      if (candidates.length === 0) return 0
+
+      // 1b. Só fecha quando o dia local da usuária em que a dose estava agendada terminou.
+      const zones = await _fetchTimeZones(client, [...new Set(candidates.map((c) => c.user_id))])
+      const dueIds = candidates
+        .filter((c) => isMissedDue({
+          scheduledFor: c.scheduled_for,
+          toleranceMinutes: c.tolerance_minutes,
+          timeZone: zones.get(c.user_id),
+          now: nowObj,
+        }))
+        .map((c) => c.id)
       if (dueIds.length === 0) return 0
 
       // 2. UPDATE em lotes por id, reafirmando pending (guard de corrida — AP-185).

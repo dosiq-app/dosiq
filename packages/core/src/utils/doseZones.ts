@@ -126,8 +126,9 @@ export interface DoseZoneInstance {
  * @param {boolean} isRegistered
  * @param {number|null} toleranceMinutes - tolerância dinâmica da ocorrência
  *   (`dose_instances.tolerance_minutes`, ex: metade do gap entre doses adjacentes).
- *   Define o cutoff de atraso: depois de `scheduled_for + tolerance` a dose é `missed`
- *   (sai do actionável), espelhando o sweep `markMissedDueInstances`. Sem valor → usa
+ *   Define o cutoff VISUAL de atraso: depois de `scheduled_for + tolerance` a dose sai do
+ *   actionável. NÃO é a regra do status: o sweep só grava `missed` depois do fim do dia local
+ *   (`isMissedDue`), então uma pendente fora da tolerância hoje segue `pending` no banco. Sem valor → usa
  *   `lateWindowMinutes` (120). NÃO usar 120 fixo: doses próximas (gap < 4h) têm tolerância
  *   menor, senão duas doses adjacentes ficam actionáveis ao mesmo tempo.
  * @returns {'done'|'late'|'now'|'upcoming'|'later'|null} null = fora da janela, não exibir

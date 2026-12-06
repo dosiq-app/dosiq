@@ -7,6 +7,7 @@ import { createLogger } from '../../server/bot/logger.js';
 import { dispatchNotification } from '../../server/notifications/dispatcher/dispatchNotification.js';
 import { notificationPreferenceRepository } from '../../server/notifications/repositories/notificationPreferenceRepository.js';
 import { getServerTimestamp } from '../../server/utils/dateUtils.js';
+import { createDlqRepository } from '../../server/notifications/repositories/dlqRepository.js';
 
 const logger = createLogger('CronNotify');
 
@@ -158,28 +159,8 @@ const devicesRepo = {
   }
 };
 
-const dlqRepo = {
-  async enqueue(notificationData, error, retryCount, correlationId) {
-    const { error: upsertError } = await supabase
-      .from('failed_notification_queue')
-      .upsert({
-        user_id: notificationData.userId,
-        protocol_id: notificationData.protocolId,
-        notification_type: notificationData.type,
-        notification_payload: notificationData,
-        error_code: error?.code || error?.error_code,
-        error_message: error?.message || 'Unknown error',
-        retry_count: retryCount,
-        correlation_id: correlationId,
-        status: 'pending'
-      }, {
-        onConflict: 'correlation_id',
-        ignoreDuplicates: false
-      });
-    if (upsertError) throw upsertError;
-  }
-};
-
+  // Escritor único da DLQ (ADR-136) — identidade, payload sem null, erro mascarado.
+  const dlqRepo = createDlqRepository(supabase);
 
   return {
     async dispatch({ userId, kind, data, context }) {

@@ -377,6 +377,8 @@ export type {
 
 // Cadência de dose (121 C; no core desde a 124 A — RC3 E-10)
 export { doseCadence, weeklyCadenceDays } from './doseCadence'
+export { isMissedDue, localDateKey, resolveTimeZone, MISSED_DEFAULT_TIME_ZONE } from './missedDue'
+export type { MissedDueInput } from './missedDue'
 export type { DoseCadence } from './doseCadence'
 
 // SemVer utilities (026 — Nudges In-App)

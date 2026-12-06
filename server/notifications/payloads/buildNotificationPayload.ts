@@ -339,7 +339,8 @@ function buildMetadata(kind: Kind, context: NotificationContext, data: Notificat
     correlationId: context.correlationId,
     details: context.details,
     // Campos de negócio para persistência (Inbox/Logs)
-    protocolId: data.protocolId,
+    // Payload antigo da DLQ pode trazer `protocolId: null`; o contrato aceita só string ou ausente.
+    protocolId: data.protocolId ?? undefined,
     protocolIds: protocolIds.length > 0 ? protocolIds : undefined,
     medicineName: data.medicineName,
     planId: data.planId,

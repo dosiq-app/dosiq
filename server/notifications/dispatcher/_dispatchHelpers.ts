@@ -313,12 +313,13 @@ export async function enqueueToDlq({
 }: EnqueueToDlqParams): Promise<void> {
   if (normalized.totalFailed > 0 && repositories?.dlq && !context?.isRetry) {
     const firstError = results.find((r) => !r.success)?.errors?.[0]
-    const protocolId = finalPayload?.metadata?.protocolId ?? null
+    const protocolId = finalPayload?.metadata?.protocolId
 
     try {
+      // Sem chave `protocolId` quando não há tratamento: o contrato de metadados recusa null.
       await repositories.dlq.enqueue({
         userId,
-        protocolId,
+        ...(protocolId ? { protocolId } : {}),
         type: kind,
         ...(data || {}) // L1 payload original para futura retentativa
       }, firstError, 1, correlationId)
