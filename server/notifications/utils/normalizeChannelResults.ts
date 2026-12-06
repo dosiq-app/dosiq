@@ -33,7 +33,7 @@ export interface ChannelResult {
   deactivatedTokens?: string[]
   errors?: Array<{ message?: string; code?: string | number; token?: string }>
   messageId?: string
-  tickets?: Array<{ id?: string; status: string }>
+  tickets?: Array<{ id?: string; status: string; deviceId?: string }>
   providerMetadata?: Record<string, unknown>
 }
 

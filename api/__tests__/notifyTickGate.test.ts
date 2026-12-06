@@ -43,6 +43,7 @@ const jobs = vi.hoisted(() => ({
   enqueueStockAlerts: vi.fn(async () => ({ usersInWindow: 0, attempted: 0, attemptedExpiry: 0 })),
   captureServerException: vi.fn(),
   captureServerEvent: vi.fn(),
+  checkExpoReceipts: vi.fn(async () => undefined),
 }));
 
 vi.mock('../../server/bot/tasks.js', () => ({
@@ -84,6 +85,10 @@ vi.mock('../../server/observability/sentry.js', () => ({
 }));
 vi.mock('../../server/observability/criticalDeliveryAudit.js', () => ({ runCriticalDeliveryAudit: vi.fn() }));
 vi.mock('../../server/observability/accessLogHealth.js', () => ({ runAccessLogHealth: vi.fn() }));
+vi.mock('../../server/notifications/receipts/checkExpoReceipts.js', () => ({
+  checkExpoReceipts: jobs.checkExpoReceipts,
+  deactivateDeadDevice: vi.fn(),
+}));
 
 const ALL_KINDS = 'daily_adherence,weekly_adherence,monthly_report,daily_digest,stock_alert,stock_expiry_alert';
 // terça 2026-10-27 03:17 SP — fora de hora fixa e de qualquer janela
@@ -165,6 +170,15 @@ describe('tick com TICK_GATE=on', () => {
     expect(jobs.runOutboxCycle).toHaveBeenCalledTimes(1);
     expect((jobs.runOutboxCycle.mock.calls[0][0] as { skipReportEnqueue: boolean }).skipReportEnqueue).toBe(true);
     expect(jobs.enqueueStockAlerts).not.toHaveBeenCalled();
+    expect(jobs.checkReminders).not.toHaveBeenCalled();
+  });
+
+  it('recibos do Expo: só no minuto :30, fora do gate (hora fixa)', async () => {
+    await runTick({ TICK_GATE: 'on' });
+    expect(jobs.checkExpoReceipts).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date('2026-10-27T06:30:00Z'));
+    await runTick({ TICK_GATE: 'on' });
+    expect(jobs.checkExpoReceipts).toHaveBeenCalledTimes(1);
     expect(jobs.checkReminders).not.toHaveBeenCalled();
   });
 

@@ -8,6 +8,8 @@ import { shouldDeactivateDevice } from '../utils/shouldDeactivateDevice.js'
 import type { ChannelResultReason } from '../utils/normalizeChannelResults.js'
 
 interface ExpoDevice {
+  /** `notification_devices.id` — vai no ticket para o recibo achar o aparelho. */
+  id?: string
   push_token: string
   native_alarm_enabled?: boolean
   /** Versão nativa do app (`nativeApplicationVersion`) — roteia o canal Android (062 F3-B). */
@@ -337,7 +339,9 @@ async function normalizeExpoResult({ devices, tickets, repositories, correlation
     failed,
     deactivatedTokens,
     errors,
-    tickets: tickets.map(t => ({ id: t.id, status: t.status })),
+    // O ticket viaja com o id do aparelho: o recibo (lido depois) só traz o id do ticket, e é por
+    // este id — gravado pelo servidor — que um `DeviceNotRegistered` desativa o aparelho certo.
+    tickets: tickets.map((t, i) => ({ id: t.id, status: t.status, deviceId: devices[i]?.id })),
     providerMetadata: { expo_tickets: tickets }
   }
 }

@@ -36,6 +36,30 @@ afterEach(() => {
 })
 
 describe('expoPushChannel', () => {
+  it('138 FR-009: cada ticket leva o id do aparelho de mesmo índice (recibo desativa por ele)', async () => {
+    mockRepositories.devices.listActiveByUser.mockResolvedValue([
+      { id: 'dev-a', push_token: 'ExponentPushToken[aaa]' },
+      { id: 'dev-b', push_token: 'ExponentPushToken[bbb]' },
+    ])
+    mockExpoClient.sendPushNotificationsAsync.mockResolvedValue([
+      { status: 'ok', id: 'tk-a' },
+      { status: 'error', details: { error: 'MessageRateExceeded' } },
+    ])
+    const result = await sendExpoPushNotification({
+      userId: 'user-1',
+      payload: makePayload(),
+      context: makeContext(),
+      repositories: mockRepositories,
+      expoClient: mockExpoClient,
+    })
+    const tickets = 'tickets' in result ? result.tickets : null
+    expect(tickets).toEqual([
+      { id: 'tk-a', status: 'ok', deviceId: 'dev-a' },
+      { id: undefined, status: 'error', deviceId: 'dev-b' },
+    ])
+    expect(JSON.stringify(tickets)).not.toContain('ExponentPushToken')
+  })
+
   // Caso 1: 2 devices ativos → 2 mensagens enviadas com pushBody (não body)
   it('caso 1: 2 devices ativos → 2 mensagens enviadas, 2 entregues', async () => {
     const devices = [
