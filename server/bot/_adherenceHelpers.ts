@@ -111,6 +111,8 @@ async function _loadDoses(userId: string, window: ReportWindow, timeZone: string
       .gte('scheduled_for', instantToIso(window.startMs))
       .lt('scheduled_for', instantToIso(window.endMs))
       .order('scheduled_for', { ascending: true })
+      // Desempate estável: sem ele, doses no mesmo instante podem pular ou repetir entre páginas.
+      .order('id', { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) {
       logger.error('Falha ao ler doses para relatório', error, { userId });
