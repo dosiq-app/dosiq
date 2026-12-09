@@ -51,8 +51,6 @@ export default function ProtocolFormScreen() {
   const presetPlanId = isEdit ? null : (route.params?.treatment_plan_id ?? null)
   // 125 fatia 2 (AC6.3): "Falta 1 passo" da Hoje chega com o remédio já escolhido.
   const presetMedicineId = isEdit ? null : (route.params?.medicine_id ?? null)
-  // Insight de rotina: o editor abre com o horário proposto no lugar do agendado (só EDIT).
-  const timeSwap = isEdit ? (route.params?.timeSwap ?? null) : null
   const scrollRef = useRef(null)
   const { show } = useToast()
   const todayIso = useMemo(() => getTodayLocal(), [])
@@ -71,7 +69,7 @@ export default function ProtocolFormScreen() {
     existing,
     existingLoading,
     existingError,
-  } = useProtocolFormState({ editId, todayIso, presetPlanId, timeSwap })
+  } = useProtocolFormState({ editId, todayIso, presetPlanId })
   usePresetMedicine(presetMedicineId, selectMedicine)
 
   const mutation = useProtocolMutation()

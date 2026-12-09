@@ -1,4 +1,4 @@
-import { applyTimeSwap } from '../useProtocolFormState'
+import { applyTimeSwap } from '../applyTimeSwap'
 
 describe('applyTimeSwap', () => {
   it('troca o horário agendado pelo proposto e reordena', () => {

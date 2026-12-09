@@ -11,7 +11,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 - **Mobile** (`Added`, **minor** `0.35.0 → 0.36.0` — feature nova; canal: **build de loja** (R-314); `Store Note Readiness: sim`):
   - Histórico: a dose sem registro ganha duas saídas, **Tomei** (registra a hora) e **Pulei** (registra o pulo, no horário previsto da dose). O push do resumo diário abre o Histórico já no dia de ontem (antes abria no dia atual).
-  - Detalhe do tratamento: quando o insight semanal mostra que a pessoa registra a dose sempre por volta de outro horário, um cartão leva ao editor com esse horário já preenchido no lugar do lembrete. Nada muda até ela tocar em Salvar.
+  - Detalhe do tratamento: quando o insight semanal mostra que a pessoa registra a dose sempre por volta de outro horário, um cartão abre a confirmação "20:00 → 21:45". Ao tocar em **Alterar lembrete**, só aquele horário muda (os demais ficam), e lembretes e doses futuras se ajustam. "Agora não" não altera nada.
   - O push do resumo mensal abre o relatório clínico, pronto para compartilhar (antes abria o Histórico). O semanal abre o detalhe do tratamento (antes abria o Hoje).
 
 ### Relatórios de adesão viram fato novo, e silêncio quando não há (spec 138, Fatia B1 — servidor)

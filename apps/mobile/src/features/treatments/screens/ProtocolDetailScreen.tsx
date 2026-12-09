@@ -39,6 +39,8 @@ import { useProtocol } from '@treatments/hooks/useProtocols'
 import { useProtocolDelete } from '@treatments/hooks/useProtocolDelete'
 import { useProtocolMutation } from '@treatments/hooks/useProtocolMutation'
 import ProtocolDeleteSheet from '@treatments/components/ProtocolDeleteSheet'
+import TimeSuggestionSheet from '@treatments/components/TimeSuggestionSheet'
+import { applyTimeSwap } from '@treatments/utils/applyTimeSwap'
 import TitrationTimeline from '@treatments/components/TitrationTimeline'
 import TreatmentMeasureSlot from '@treatments/components/TreatmentMeasureSlot'
 import NextDosesCard from '@treatments/components/NextDosesCard'
@@ -97,8 +99,10 @@ function useProtocolDetailState() {
   const id = route.params?.id
   const { data: protocol, loading, error, refresh } = useProtocol(id)
   const { confirmDelete, isLoading: isDeleting } = useProtocolDelete(protocol)
-  const { toggleActive } = useProtocolMutation()
+  const { toggleActive, update } = useProtocolMutation()
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [timeSheetOpen, setTimeSheetOpen] = useState(false)
+  const [timeSaving, setTimeSaving] = useState(false)
   // Optimistic toggle state — Switch reflete intenção imediata; reverte se mutation falhar.
   const [activeOverride, setActiveOverride] = useState(null)
   const [toggling, setToggling] = useState(false)
@@ -158,12 +162,31 @@ function useProtocolDetailState() {
     navigation.navigate(ROUTES.PROTOCOL_FORM, { id })
   }, [navigation, id])
 
-  // O editor abre com o horário trocado; nada muda até ela tocar em Salvar.
   const goReviewTime = useCallback(() => {
     if (!timeSuggestion) return
     selectionTap()
-    navigation.navigate(ROUTES.PROTOCOL_FORM, { id, timeSwap: timeSuggestion })
-  }, [navigation, id, timeSuggestion])
+    setTimeSheetOpen(true)
+  }, [timeSuggestion])
+
+  const closeTimeSheet = useCallback(() => setTimeSheetOpen(false), [])
+
+  // Troca só o horário sugerido, pelo mesmo update do editor (ressincroniza lembretes e doses).
+  const confirmTimeSwap = useCallback(async () => {
+    if (!timeSuggestion || !protocol) return
+    const times = Array.isArray(protocol.time_schedule) ? protocol.time_schedule : []
+    const next = applyTimeSwap(times, timeSuggestion)
+    if (next === times) {
+      setTimeSheetOpen(false)
+      return
+    }
+    setTimeSaving(true)
+    const result = await update(id, { time_schedule: next }, { previous: protocol })
+    setTimeSaving(false)
+    if (result) {
+      setTimeSheetOpen(false)
+      refresh()
+    }
+  }, [timeSuggestion, protocol, update, id, refresh])
 
   const goToMedicine = useCallback(() => {
     if (!protocol?.medicine?.id) return
@@ -288,6 +311,10 @@ function useProtocolDetailState() {
     handleCloseDelete,
     timeSuggestion,
     goReviewTime,
+    timeSheetOpen,
+    timeSaving,
+    confirmTimeSwap,
+    closeTimeSheet,
   }
 }
 
@@ -335,6 +362,10 @@ export default function ProtocolDetailScreen() {
     handleCloseDelete,
     timeSuggestion,
     goReviewTime,
+    timeSheetOpen,
+    timeSaving,
+    confirmTimeSwap,
+    closeTimeSheet,
   } = useProtocolDetailState()
 
   if (loading && !protocol) {
@@ -492,6 +523,14 @@ export default function ProtocolDetailScreen() {
         protocol={protocol}
         isDeleting={isDeleting}
       />
+      <TimeSuggestionSheet
+        open={timeSheetOpen}
+        from={timeSuggestion?.from ?? null}
+        to={timeSuggestion?.to ?? null}
+        saving={timeSaving}
+        onClose={closeTimeSheet}
+        onConfirm={confirmTimeSwap}
+      />
     </ScreenContainer>
   )
 }
@@ -603,7 +642,7 @@ function DosageFrequencySection({ protocol, medicine, frequencyLabel, dailyIntak
                   Você tem registrado por volta de {timeSuggestion.to}
                 </Text>
                 <Text style={styles.timeSuggestionDesc}>
-                  Lembrete às {timeSuggestion.from}. Toque para ajustar o horário.
+                  Lembrete às {timeSuggestion.from}. Toque para alterar o horário.
                 </Text>
               </View>
               <ChevronRight size={16} color={colors.neutral[400]} strokeWidth={1.5} />

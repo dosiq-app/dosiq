@@ -41,14 +41,7 @@ export function buildInitialValues({ todayIso, presetPlanId }) {
   }
 }
 
-/** Troca um horário da agenda pelo proposto (insight de rotina); nada é salvo aqui. */
-export function applyTimeSwap(times: string[], swap?: { from?: unknown; to?: unknown } | null): string[] {
-  if (!swap || typeof swap.from !== 'string' || typeof swap.to !== 'string') return times
-  if (!times.includes(swap.from) || times.includes(swap.to)) return times
-  return times.map((t) => (t === swap.from ? (swap.to as string) : t)).sort()
-}
-
-function buildPrefill(existing, todayIso, timeSwap = null) {
+function buildPrefill(existing, todayIso) {
   return {
     medicine_id: existing.medicine_id ?? '',
     name: existing.name ?? '',
@@ -62,7 +55,7 @@ function buildPrefill(existing, todayIso, timeSwap = null) {
     frequency: existing.frequency ?? 'diário',
     interval_days: existing.interval_days ?? null,
     weekdays: Array.isArray(existing.weekdays) ? existing.weekdays : [],
-    time_schedule: applyTimeSwap(Array.isArray(existing.time_schedule) ? existing.time_schedule : [], timeSwap),
+    time_schedule: Array.isArray(existing.time_schedule) ? existing.time_schedule : [],
     start_date: existing.start_date ?? todayIso,
     end_date: existing.end_date ?? null,
     notes: existing.notes ?? '',
@@ -76,7 +69,7 @@ function buildPrefill(existing, todayIso, timeSwap = null) {
   }
 }
 
-export function useProtocolFormState({ editId, todayIso, presetPlanId, timeSwap = null }) {
+export function useProtocolFormState({ editId, todayIso, presetPlanId }) {
   // States (R-010 — States → Memos → Effects → Handlers)
   const form = useFormState(protocolCreateSchema, {
     initialValues: buildInitialValues({ todayIso, presetPlanId }),
@@ -117,7 +110,7 @@ export function useProtocolFormState({ editId, todayIso, presetPlanId, timeSwap 
   // cascading renders flag do react-hooks/set-state-in-effect).
   useEffect(() => {
     if (!editId || prefilled || !existing) return
-    const prefill = buildPrefill(existing, todayIso, timeSwap)
+    const prefill = buildPrefill(existing, todayIso)
     startTransition(() => {
       form.reset(prefill)
       if (existing.medicine) setMedicine(existing.medicine)
@@ -128,7 +121,7 @@ export function useProtocolFormState({ editId, todayIso, presetPlanId, timeSwap 
       })
       setPrefilled(true)
     })
-  }, [editId, prefilled, existing, todayIso, form, timeSwap])
+  }, [editId, prefilled, existing, todayIso, form])
 
   // Handlers — wrappers para o screen
   // 125 (AC3.1/T015): na criação, a dose nasce pela forma — '1' só onde a dose é contagem
