@@ -1,8 +1,7 @@
 import type { z } from 'zod';
 import {
   dailyDigestDataSchema,
-  adherenceReportDataSchema,
-  weeklyAdherenceDataSchema,
+  reportPushDataSchema,
   stockAlertDataSchema,
   stockExpiryAlertDataSchema,
   supplyReminderDataSchema,
@@ -18,7 +17,7 @@ import {
   doseReminderMiscDataSchema
 } from './_payloadSchemas.js';
 import { escapeMarkdownV2 } from '../../utils/formatters.js';
-import { getGreeting, getMotivationalNudge, getTimeOfDayGreeting } from '../../bot/utils/notificationHelpers.js';
+import { getGreeting, getTimeOfDayGreeting } from '../../bot/utils/notificationHelpers.js';
 import { getSaoPauloTime } from '../../utils/dateUtils.js';
 import { formatDoseItem, formatDose, formatNumberPtBR } from '@dosiq/core';
 
@@ -77,62 +76,22 @@ export function buildDailyDigestPayload(data: z.input<typeof dailyDigestDataSche
   return { title, body: richMsg, pushBody: plainMsg };
 }
 
-export function buildAdherenceReportPayload(data: z.input<typeof adherenceReportDataSchema>): NotificationPayload {
-  const { firstName, period, percentage, taken, total, comparison } = adherenceReportDataSchema.parse(data);
-  const nudge = getMotivationalNudge(percentage);
-  const title = '📈 Relatório diário';
-  
-  const safeName = escapeMarkdownV2(firstName);
-  const safePeriod = escapeMarkdownV2(period);
-  
-  let richMsg = `Olá, *${safeName}*\\!\n\n`;
-  richMsg += `Sua adesão ${safePeriod} foi de *${percentage}%*\n`;
-  richMsg += `✅ *${taken}* de *${total}* doses registradas\\.\n\n`;
-  
-  let plainMsg = `Olá, ${firstName}! \n`;
-  plainMsg += `Sua adesão ${period} foi de ${percentage}% `;
-  plainMsg += `✅ ${taken} de ${total} doses registradas.\n`;
-  
-  if (comparison) {
-    const { deltaPercent, trend } = comparison;
-    const trendEmoji = trend === 'up' ? '📈' : trend === 'down' ? '📉' : '➡️';
-    // Relatório matinal: os dados são de ONTEM → a comparação é com ANTEONTEM
-    // (não "vs ontem"). O builder já usa beforeYesterdayCounts como base.
-    const trendText = trend === 'up'
-      ? `Melhora de ${deltaPercent}% vs anteontem`
-      : trend === 'down'
-      ? `Queda de ${deltaPercent}% vs anteontem`
-      : `Estável vs anteontem`;
-
-    richMsg += `*Comparação:* ${trendEmoji} ${escapeMarkdownV2(trendText)}\n\n`;
-    plainMsg += `Comparação: ${trendEmoji} ${trendText}\n`;
-  }
-  
-  richMsg += `_${escapeMarkdownV2(nudge)}_`;
-  plainMsg += nudge;
-  
-  return { title, body: richMsg, pushBody: plainMsg };
+/**
+ * Relatórios de adesão (diário, insight semanal, mensal): título e texto vêm prontos do builder do
+ * relatório (matriz de copy no core). Aqui só se monta o formato de cada canal.
+ */
+export function buildReportPushPayload(data: z.input<typeof reportPushDataSchema>): NotificationPayload {
+  const { title, body } = reportPushDataSchema.parse(data);
+  return {
+    title,
+    body: `*${escapeMarkdownV2(title)}*\n\n${escapeMarkdownV2(body)}`,
+    pushBody: body,
+  };
 }
 
-export function buildWeeklyAdherencePayload(data: z.input<typeof weeklyAdherenceDataSchema>): NotificationPayload {
-  const { firstName, percentage, taken, total } = weeklyAdherenceDataSchema.parse(data);
-  const nudge = getMotivationalNudge(percentage);
-  const title = '📊 Relatório Semanal';
-
-  const safeName = escapeMarkdownV2(firstName);
-
-  let richMsg = `Olá, *${safeName}*\\!\n\n`;
-  richMsg += `Sua adesão na última semana foi de *${percentage}%*\n`;
-  richMsg += `✅ *${taken}* de *${total}* doses registradas\\.\n\n`;
-  richMsg += `_${escapeMarkdownV2(nudge)}_`;
-
-  let plainMsg = `Olá, ${firstName}!\n`;
-  plainMsg += `Sua adesão na última semana foi de ${percentage}% `;
-  plainMsg += `✅ ${taken} de ${total} doses registradas.\n`;
-  plainMsg += nudge;
-
-  return { title, body: richMsg, pushBody: plainMsg };
-}
+export const buildAdherenceReportPayload = buildReportPushPayload;
+export const buildWeeklyAdherencePayload = buildReportPushPayload;
+export const buildMonthlyReportPayload = buildReportPushPayload;
 
 export function buildDoseReminderByPlanPayload(data: z.input<typeof doseReminderByPlanDataSchema>): NotificationPayload {
   const n = data.doses?.length ?? 0;
@@ -315,32 +274,6 @@ export function buildTitrationAlertPayload(data: z.input<typeof titrationAlertDa
     `${medicineName} • etapa ${currentStage} de ${totalStages} da evolução do tratamento, como prescrito.\n` +
     `Os lembretes já estão na dose nova.`;
   return { title, body: rich, pushBody: plain, actions: [] };
-}
-
-export function buildMonthlyReportPayload(data: z.input<typeof adherenceReportDataSchema>): NotificationPayload {
-  const { firstName, percentage, taken, total } = adherenceReportDataSchema.parse(data);
-  const title = '🗓️ Relatório Mensal';
-  
-  let richMsg = `📊 *Seu Relatório Mensal*\n\n`;
-  richMsg += `Olá ${escapeMarkdownV2(firstName)}, sua taxa de adesão no último mês foi de **${percentage}%**\\.\n`;
-  richMsg += `✅ **Doses tomadas:** ${taken}\n`;
-  richMsg += `📝 **Doses esperadas:** ${total}\n\n`;
-  
-  let plainMsg = `📊 Seu Relatório Mensal\n`;
-  plainMsg += `Olá ${firstName}, sua taxa de adesão no último mês foi de ${percentage}%.\n`;
-  plainMsg += `✅ Doses tomadas: ${taken}\n`;
-  plainMsg += `📝 Doses esperadas: ${total}\n\n`;
-  
-  let nudge = '';
-  let plainNudge = '';
-  if (percentage >= 90) { nudge = `🚀 *Desempenho excepcional\\!* Continue assim\\.`; plainNudge = `🚀 Desempenho excepcional! Continue assim.`; }
-  else if (percentage >= 70) { nudge = `💪 *Bom trabalho\\!* Vamos buscar os 100% no próximo mês?`; plainNudge = `💪 Bom trabalho! Vamos buscar os 100% no próximo mês?`; }
-  else { nudge = `💡 *Lembrete:* Manter a constância é fundamental para o sucesso do tratamento\\.`; plainNudge = `💡 Lembrete: Manter a constância é fundamental para o sucesso do tratamento.`; }
-  
-  richMsg += nudge;
-  plainMsg += plainNudge;
-  
-  return { title, body: richMsg, pushBody: plainMsg };
 }
 
 export function buildPrescriptionAlertPayload(data: z.input<typeof prescriptionAlertDataSchema>): NotificationPayload {

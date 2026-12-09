@@ -163,6 +163,11 @@ export function getServerTimestamp(): string {
   return new Date().toISOString()
 }
 
+/** Instante (epoch ms) em ISO 8601 UTC — para filtro de `timestamptz`, nunca para dia local. */
+export function instantToIso(epochMs: number): string {
+  return new Date(epochMs).toISOString()
+}
+
 /**
  * Converte string ISO para objeto Date
  * @param {string} isoString 

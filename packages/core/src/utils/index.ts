@@ -18,6 +18,7 @@ export {
   getNow,
   getRawNow,
   getServerTimestamp,
+  instantToIso,
   parseISO,
   parseISOOrNull,
   getSaoPauloTime,

@@ -7,6 +7,15 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Relatórios de adesão viram fato novo, e silêncio quando não há (spec 138, Fatia B1 — servidor)
+
+- **Backend + Core** (`Changed`, **sem version source** — só servidor; web e mobile sem mudança de código, nenhum OTA nem build; `Store Note Readiness: N/A`):
+  - Diário (09:00): só sai quando ontem (dia local da usuária) ficou dose sem registro, com o nome e o horário de cada uma. Sem dose em aberto, nada é enviado. O toque abre o Histórico, onde a dose pode ser corrigida para tomada.
+  - Semanal (domingo): vira insight com gatilho. Pode trazer o horário deslocado: nas últimas 4 semanas as tomadas caíram fora da tolerância, sempre do mesmo lado, em pelo menos 70 % das doses, com no mínimo 5 tomadas e pouca variação. O horário proposto vem das tomadas dela e o mesmo horário não volta a ser sugerido por 28 dias. Ou pode trazer lacunas concentradas: 2 ou mais doses sem registro no mesmo turno ou no mesmo remédio, somando pelo menos 40 % das doses agendadas daquele turno ou remédio. Sem gatilho, nada é enviado.
+  - Mensal (dia 1): contagem de doses registradas como tomadas no mês anterior (e de medidas, quando houver), só para quem tem algum tratamento com cadência menor que 15 dias.
+  - Janelas no dia local da usuária (antes: 7 e 30 dias corridos em UTC). Copy sem emoji, sem elogio nem cobrança ("sem registro", nunca "perdida"), com o primeiro nome só quando preenchido (sai o "Paciente"). A mensagem motivacional por percentual sai. Tratamentos só semanais ou mensais deixam de receber o diário e o semanal.
+  - Destino do toque no app atual: diário e mensal abrem o Histórico; semanal abre o Hoje. O push já leva o destino específico (Histórico em ontem, detalhe do tratamento, relatório clínico), que o app passa a usar a partir da 0.36.0; até lá, o servidor escolhe o destino pela versão de cada aparelho.
+
 ### Push só para a instalação viva do aparelho (spec 138, Fatia C)
 
 - **Backend** (`Fixed`, **patch sem version source** — só servidor e banco; web e mobile sem mudança de código, nenhum OTA nem build; `Store Note Readiness: N/A`; migração `20261206_138_c_upsert_device_fingerprint`):

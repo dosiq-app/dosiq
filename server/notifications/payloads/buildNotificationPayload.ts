@@ -17,7 +17,8 @@ import {
   metadataSchema,
   doseReminderDataSchema,
   doseReminderByPlanDataSchema,
-  doseReminderMiscDataSchema
+  doseReminderMiscDataSchema,
+  appGateSchema
 } from './_payloadSchemas.js';
 
 export { kindSchema, notificationPayloadSchema, actionSchema, metadataSchema };
@@ -58,6 +59,10 @@ interface NotificationContext {
 // só os campos que realmente usa; os demais campos aqui são acesso oportunista
 // (deeplink/metadata) e por isso ficam opcionais.
 interface NotificationEventData {
+  /** Relatórios: destino e gate resolvidos pelo builder do relatório. */
+  navigation?: { screen: string; params?: Record<string, unknown> };
+  appGate?: z.infer<typeof appGateSchema>;
+  scheduleTime?: string;
   scheduledTime?: string;
   time?: string;
   protocolId?: string;
@@ -312,8 +317,16 @@ function getNavigationMetadata(kind: Kind, data: NotificationEventData, protocol
     }
   }
 
+  // Relatórios de adesão: o builder do relatório já escolheu o destino (Histórico numa data,
+  // detalhe do tratamento, ClinicalReport).
+  if (REPORT_KINDS.has(kind) && data.navigation?.screen) {
+    return { screen: data.navigation.screen, params: data.navigation.params ?? {} }
+  }
+
   return routes[kind] || { screen: 'today', params: {} }
 }
+
+const REPORT_KINDS = new Set<string>(['adherence_report', 'weekly_adherence', 'monthly_report'])
 
 /**
  * Constrói objeto de metadados conforme whitelist estrita de `metadataSchema`.
@@ -351,6 +364,8 @@ function buildMetadata(kind: Kind, context: NotificationContext, data: Notificat
     // FR-013b — viaja do reminder (quem tem o `instanceId` de cada dose) até o canal.
     suppress_push_reason: data.suppress_push_reason,
     doseInstanceIds: doseInstanceIds.length > 0 ? doseInstanceIds : undefined,
+    appGate: data.appGate,
+    schedule_time: data.scheduleTime,
   }
 
   // Remove chaves com valor undefined

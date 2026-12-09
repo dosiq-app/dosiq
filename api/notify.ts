@@ -66,9 +66,9 @@ const OUTBOX_KINDS = new Set(
 // Registry outbox-kind → builder puro (nível B; injetado no ciclo da outbox para não arrastar
 // server/bot pro island strict-A — R-283). Só kinds aqui podem ser drenados.
 const OUTBOX_CONTENT_BUILDERS = {
-  daily_adherence: ({ userId, settings }) => buildDailyAdherenceData(userId, settings?.display_name),
-  weekly_adherence: ({ userId, settings }) => buildWeeklyAdherenceData(userId, settings?.display_name),
-  monthly_report: ({ userId, settings }) => buildMonthlyReportData(userId, settings?.display_name),
+  daily_adherence: ({ userId, settings }) => buildDailyAdherenceData(userId, settings?.display_name, settings?.timezone),
+  weekly_adherence: ({ userId, settings }) => buildWeeklyAdherenceData(userId, settings?.display_name, settings?.timezone),
+  monthly_report: ({ userId, settings }) => buildMonthlyReportData(userId, settings?.display_name, settings?.timezone),
   // 043 T023b: o digest revalida o modo/horário no DB no momento do envio (settings do drain
   // pode estar defasado) e devolve null se o usuário saiu do modo digest.
   daily_digest: ({ userId, settings }) => buildDailyDigestData(userId, settings),

@@ -29,30 +29,6 @@ export function getTimeOfDayGreeting(hour) {
 }
 
 /**
- * Retorna um incentivo motivacional baseado no percentual de adesão
- * @param {number} percentage - Percentual de 0 a 100
- * @returns {string}
- */
-export function getMotivationalNudge(percentage) {
-  if (percentage === 100) {
-    const wins = [
-      "🏆 Imbatível! Sua saúde agradece por tanto compromisso.",
-      "🌟 Brilhante! 100% de adesão é o caminho para o sucesso.",
-      "✅ Missão cumprida! Você é um exemplo de dedicação."
-    ];
-    return wins[Math.floor(Math.random() * wins.length)];
-  } else if (percentage >= 80) {
-    return "📈 Quase lá! Você está indo muito bem. Um pequeno ajuste e chegamos nos 100%!";
-  } else if (percentage >= 50) {
-    return "⚖️ No caminho certo. Cada dose conta para a sua melhora. Vamos subir essa média?";
-  } else if (percentage > 0) {
-    return "💪 Não desanime! O importante é recomeçar. Amanhã teremos uma nova chance.";
-  } else {
-    return "🧘 Respire fundo. Organizar sua rotina é o primeiro passo para o autocuidado.";
-  }
-}
-
-/**
  * Formata o nome do medicamento com sua dosagem (concentração)
  * Ex: "Omega 3" -> "Omega 3 1200 mg"
  *

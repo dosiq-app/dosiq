@@ -3,7 +3,7 @@
 // expoClient é injetado para facilitar testes sem chamadas HTTP reais
 // Desativa tokens com erros permanentes via shouldDeactivateDevice (R-042)
 
-import { resolveAndroidPushChannel } from '@dosiq/core'
+import { compareSemver, resolveAndroidPushChannel } from '@dosiq/core'
 import { shouldDeactivateDevice } from '../utils/shouldDeactivateDevice.js'
 import type { ChannelResultReason } from '../utils/normalizeChannelResults.js'
 
@@ -126,6 +126,45 @@ function _buildExpoMessages(devices: ExpoDevice[], payload: NotificationPayload,
   }))
 }
 
+interface AppGate {
+  minAppVersion: string
+  legacy: { pushBody?: string; navigation?: { screen: string; params?: Record<string, unknown> } } | null
+}
+
+/**
+ * Gate por versão do app (relatórios): o aparelho com versão >= `minAppVersion` recebe o payload
+ * como veio; abaixo dela (ou versão desconhecida) recebe a variante `legacy`, ou nada quando ela é
+ * null. A ordem de saída é a de entrada — os tickets do Expo casam com os aparelhos por índice.
+ */
+export function applyAppGate(devices: ExpoDevice[], payload: NotificationPayload): Array<{ device: ExpoDevice; payload: NotificationPayload }> {
+  const gate = payload?.metadata?.appGate as AppGate | undefined
+  if (!gate) return devices.map((device) => ({ device, payload }))
+  // O gate é decisão do servidor: não viaja no `data` do push.
+  const { appGate: _gate, ...metadata } = payload.metadata ?? {}
+  const current: NotificationPayload = { ...payload, metadata }
+  const out: Array<{ device: ExpoDevice; payload: NotificationPayload }> = []
+  for (const device of devices) {
+    const cmp = compareSemver(typeof device.app_version === 'string' ? device.app_version : null, gate.minAppVersion)
+    if (cmp !== null && cmp >= 0) {
+      out.push({ device, payload: current })
+      continue
+    }
+    if (!gate.legacy) continue
+    out.push({
+      device,
+      payload: {
+        ...current,
+        ...(gate.legacy.pushBody ? { pushBody: gate.legacy.pushBody } : {}),
+        metadata: {
+          ...metadata,
+          ...(gate.legacy.navigation ? { navigation: { screen: gate.legacy.navigation.screen, params: gate.legacy.navigation.params ?? {} } } : {}),
+        },
+      },
+    })
+  }
+  return out
+}
+
 // Executa o envio em lote das notificações via expoClient com fallback individual.
 async function _sendPushNotifications(expoClient: ExpoClient, messages: ReturnType<typeof _buildExpoMessages>, correlationId: string, userId: string): Promise<ExpoTicket[]> {
   try {
@@ -241,7 +280,8 @@ export async function sendExpoPushNotification({ userId, payload, context, repos
   const isCriticalDose = payload?.metadata?.critical_alarm === true
   const suppressReason = _resolveSuppressReason(payload, isDoseReminder, isCriticalDose)
 
-  const devices = suppressReason ? [] : allDevices
+  const routed = applyAppGate(suppressReason ? [] : allDevices, payload)
+  const devices = routed.map((r) => r.device)
   _logSuppression({ suppressReason, deviceCount: allDevices.length, correlationId, userId, payload, isCriticalDose })
 
   if (devices.length === 0) {
@@ -263,7 +303,7 @@ export async function sendExpoPushNotification({ userId, payload, context, repos
     }
   }
 
-  const messages = _buildExpoMessages(devices, payload, isCriticalDose)
+  const messages = routed.flatMap((r) => _buildExpoMessages([r.device], r.payload, isCriticalDose))
 
   let tickets: ExpoTicket[]
   try {
