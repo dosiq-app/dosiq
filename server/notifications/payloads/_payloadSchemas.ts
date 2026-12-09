@@ -37,6 +37,33 @@ export const weeklyAdherenceDataSchema = z.object({
   total: z.number()
 });
 
+const navigationSchema = z.object({
+  screen: z.string(),
+  params: z.record(z.string(), z.unknown()).default({})
+});
+
+/**
+ * Gate por versão do app: aparelho abaixo de `minAppVersion` recebe `legacy` (texto/destino que a
+ * versão dele trata) ou nada quando `legacy` é null. Versão desconhecida conta como antiga.
+ */
+export const appGateSchema = z.object({
+  minAppVersion: z.string(),
+  legacy: z.object({
+    pushBody: z.string().optional(),
+    navigation: navigationSchema.optional()
+  }).nullable()
+});
+
+/** Relatórios de adesão: texto e destino já resolvidos pelo builder (matriz de copy no core). */
+export const reportPushDataSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  navigation: navigationSchema,
+  appGate: appGateSchema.optional(),
+  protocolId: z.string().optional(),
+  scheduleTime: z.string().optional()
+});
+
 export const stockAlertDataSchema = z.object({
   medicineName: z.string(),
   remaining: z.number(),
@@ -230,6 +257,10 @@ export const metadataSchema = z.object({
    * Ids opacos, sem dado clínico.
    */
   doseInstanceIds: z.array(z.string()).optional(),
+  /** Relatórios: gate por versão do app, lido pelo canal Expo por aparelho. */
+  appGate: appGateSchema.optional(),
+  /** Insight de horário: horário agendado do par protocolo × horário (chave da supressão de 28 d). */
+  schedule_time: z.string().optional(),
 });
 
 

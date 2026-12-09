@@ -152,30 +152,19 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
   });
 
   describe('runDailyAdherenceReport', () => {
-    it('should generate storytelling based on yesterday vs anteontem performance', async () => {
+    it('envia o diário só com dose sem registro ontem, com destino no Histórico em ontem', async () => {
       globalThis.__mockTime = '09:00';
       globalThis.__mockWeekday = 3; // Quarta — dia comum (sem overlap semanal/mensal)
       globalThis.__mockDayOfMonth = 15;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-02T12:00:00Z'));
 
-      // 1. Mock user settings (retrieved in runDailyAdherenceReportViaDispatcher)
-      setMockData([{ user_id: 'user1', display_name: 'Test User', timezone: 'America/Sao_Paulo', notification_mode: 'active' }]);
-
-      // 2. Mock protocols active query (Filtro 1)
-      setMockData([{ id: 'p1' }]);
-
-      // 3. Mock yesterdayCounts (taken=2, missed=0, pending=0, skipped_paused=0, skipped_user=0)
-      setMockCount(2); // taken
-      setMockCount(0); // missed
-      setMockCount(0); // pending
-      setMockCount(0); // skipped_paused
-      setMockCount(0); // skipped_user
-
-      // 4. Mock beforeYesterdayCounts (taken=1, missed=1, pending=0, skipped_paused=0, skipped_user=0)
-      setMockCount(1); // taken
-      setMockCount(1); // missed
-      setMockCount(0); // pending
-      setMockCount(0); // skipped_paused
-      setMockCount(0); // skipped_user
+      setMockData([{ user_id: 'user1', display_name: 'Ana Souza', timezone: 'America/Sao_Paulo' }]);
+      setMockData([{ id: 'p1', frequency: 'diário', interval_days: null, weekdays: null }]);
+      setMockData([
+        { protocol_id: 'p1', medicine_id: 'm1', scheduled_for: '2026-12-01T11:00:00Z', tolerance_minutes: 60, status: 'taken', medicine: { name: 'Losartana' }, log: { taken_at: '2026-12-01T11:05:00Z' } },
+        { protocol_id: 'p1', medicine_id: 'm1', scheduled_for: '2026-12-01T23:00:00Z', tolerance_minutes: 60, status: 'missed', medicine: { name: 'Losartana' }, log: null },
+      ]);
 
       await runDailyAdherenceReport({}, { correlationId: 'test-corr', notificationDispatcher: mockDispatcher });
 
@@ -183,22 +172,42 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
         userId: 'user1',
         kind: 'adherence_report',
         data: expect.objectContaining({
-          firstName: 'Test User',
-          period: 'ontem',
-          percentage: 100,
-          taken: 2,
-          total: 2,
-          comparison: expect.objectContaining({
-            previousPercentage: 50,
-            deltaPercent: 50,
-            trend: 'up'
-          })
+          title: 'Ana, ontem ficou 1 dose sem registro',
+          body: 'Losartana, 20:00. Toque para revisar.',
+          navigation: { screen: 'history', params: { date: '2026-12-01' } },
+          appGate: { minAppVersion: '0.36.0', legacy: { navigation: { screen: 'history', params: {} } } },
         }),
-        context: expect.objectContaining({
-          correlationId: 'test-corr',
-          jobType: 'adherence_report'
-        })
+        context: expect.objectContaining({ correlationId: 'test-corr', jobType: 'adherence_report' }),
       });
+      vi.useRealTimers();
+    });
+
+    it('ontem sem dose sem registro ⇒ não envia (D5)', async () => {
+      globalThis.__mockTime = '09:00';
+      globalThis.__mockWeekday = 3;
+      globalThis.__mockDayOfMonth = 15;
+
+      setMockData([{ user_id: 'user1', display_name: null, timezone: 'America/Sao_Paulo' }]);
+      setMockData([{ id: 'p1', frequency: 'diário', interval_days: null, weekdays: null }]);
+      setMockData([{ protocol_id: 'p1', medicine_id: 'm1', scheduled_for: '2026-12-15T11:00:00Z', tolerance_minutes: 60, status: 'taken', medicine: { name: 'Losartana' }, log: null }]);
+
+      await runDailyAdherenceReport({}, { correlationId: 'test-corr', notificationDispatcher: mockDispatcher });
+
+      expect(mockDispatcher.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('só tratamento semanal ⇒ sem diário (cadência ≥ 7 d)', async () => {
+      globalThis.__mockTime = '09:00';
+      globalThis.__mockWeekday = 3;
+      globalThis.__mockDayOfMonth = 15;
+
+      setMockData([{ user_id: 'user1', display_name: null, timezone: 'America/Sao_Paulo' }]);
+      setMockData([{ id: 'p1', frequency: 'semanal', interval_days: null, weekdays: [3] }]);
+
+      await runDailyAdherenceReport({}, { correlationId: 'test-corr', notificationDispatcher: mockDispatcher });
+
+      expect(mockDispatcher.dispatch).not.toHaveBeenCalled();
+      expect(mockSupabase.from).not.toHaveBeenCalledWith('dose_instances');
     });
 
     // Supressão hierárquica de overlap (decisão PO 2026-06-15): mensal > semanal > diário.
@@ -322,9 +331,8 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
   });
   describe('buildDailyAdherenceData — varredura antes de medir (PO-138-6)', () => {
     const seedActiveAndCounts = () => {
-      setMockData([{ id: 'p1' }]); // tratamento ativo
-      [2, 1, 0, 0, 0].forEach(setMockCount); // ontem: taken, missed, pending, skipped_paused, skipped_user
-      [1, 0, 0, 0, 0].forEach(setMockCount); // anteontem
+      setMockData([{ id: 'p1', frequency: 'diário', interval_days: null, weekdays: null }]); // tratamento ativo
+      setMockData([{ protocol_id: 'p1', medicine_id: 'm1', scheduled_for: '2026-12-06T23:00:00Z', tolerance_minutes: 60, status: 'missed', medicine: { name: 'Losartana' }, log: null }]);
     };
 
     it('fecha as pendentes de ontem ANTES de contar ontem', async () => {
@@ -341,7 +349,7 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
         .filter((o) => o !== null);
       expect(doseQueryOrders.length).toBeGreaterThan(0);
       expect(doseQueryOrders.every((o) => o > sweepOrder)).toBe(true);
-      expect(data).toMatchObject({ taken: 2, total: 3 });
+      expect(data).toMatchObject({ title: 'Ana, ontem ficou 1 dose sem registro' });
     });
 
     it('drain de várias linhas no mesmo minuto varre uma vez só', async () => {
@@ -364,7 +372,7 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
 
       const data = await buildDailyAdherenceData('user1', 'Ana');
 
-      expect(data).toMatchObject({ taken: 2 });
+      expect(data).toMatchObject({ body: 'Losartana, 20:00. Toque para revisar.' });
     });
 
     it('varredura que falhou não se repete a cada linha do drain', async () => {

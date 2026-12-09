@@ -85,48 +85,49 @@ describe('buildNotificationPayload', () => {
     });
   });
 
-  describe('adherence_report', () => {
-    it('should generate dual formats for adherence report', () => {
-      const data = {
-        firstName: 'Antonio',
-        period: 'hoje',
-        percentage: 85,
-        taken: 6,
-        total: 7,
-        storytelling: 'Melhor que ontem!'
-      };
+  describe('relatórios de adesão (138 B — matriz de copy no core)', () => {
+    const report = {
+      title: 'Ontem ficou 1 dose sem registro',
+      body: 'Losartana, 20:00. Toque para revisar.',
+      navigation: { screen: 'history', params: { date: '2026-12-05' } },
+      appGate: { minAppVersion: '0.36.0', legacy: null },
+    };
 
-      const payload = buildNotificationPayload({ kind: 'adherence_report', data });
-
-      expect(payload.body).toContain('*Antonio*');
-      expect(payload.body).toContain('*85%*');
-      expect(payload.body).toContain('✅ *6* de *7*');
-      
-      expect(payload.pushBody).toContain('Olá, Antonio!');
-      expect(payload.pushBody).toContain('adesão hoje foi de 85%');
-      expect(payload.pushBody).toContain('✅ 6 de 7');
-      expect(payload.pushBody).not.toContain('*');
+    it('texto vem pronto: push = corpo puro, Telegram = título em negrito + corpo escapado', () => {
+      const payload = buildNotificationPayload({ kind: 'adherence_report', data: report });
+      expect(payload.title).toBe('Ontem ficou 1 dose sem registro');
+      expect(payload.pushBody).toBe('Losartana, 20:00. Toque para revisar.');
+      expect(payload.body).toBe('*Ontem ficou 1 dose sem registro*\n\nLosartana, 20:00\\. Toque para revisar\\.');
     });
 
-    // Payload salvo na DLQ antes da 138 A carrega `protocolId: null` — o reenvio precisa montá-lo.
-    it('aceita payload antigo da DLQ com protocolId null (metadados sem a chave)', () => {
-      const data = {
-        userId: 'u1',
-        protocolId: null,
-        type: 'adherence_report',
-        firstName: 'Antonio',
-        period: 'ontem',
-        percentage: 12,
-        taken: 1,
-        total: 8,
-      };
+    it('destino e gate do builder vão para o metadata', () => {
+      const payload = buildNotificationPayload({ kind: 'adherence_report', data: report });
+      expect(payload.metadata?.navigation).toEqual({ screen: 'history', params: { date: '2026-12-05' } });
+      expect(payload.metadata?.appGate).toEqual({ minAppVersion: '0.36.0', legacy: null });
+    });
 
+    it('insight de horário grava protocolo e horário (chave da supressão de 28 d)', () => {
       const payload = buildNotificationPayload({
-        kind: 'adherence_report',
-        data: data as unknown as Parameters<typeof buildNotificationPayload>[0]['data'],
+        kind: 'weekly_adherence',
+        data: {
+          title: 'Losartana: lembrete às 20:00',
+          body: 'Nas últimas 4 semanas você registrou por volta de 21:45. Quer ajustar o horário?',
+          navigation: { screen: 'treatment-detail', params: { protocolId: 'p1', proposedTime: '21:45' } },
+          protocolId: 'p1',
+          scheduleTime: '20:00',
+        },
       });
+      expect(payload.metadata).toMatchObject({ protocolId: 'p1', schedule_time: '20:00' });
+      expect(payload.metadata?.navigation?.screen).toBe('treatment-detail');
+    });
 
-      expect(payload.metadata).not.toHaveProperty('protocolId');
+    it('payload antigo (percentual) é recusado: o relatório se monta no envio', () => {
+      expect(() =>
+        buildNotificationPayload({
+          kind: 'adherence_report',
+          data: { firstName: 'Antonio', period: 'ontem', percentage: 12, taken: 1, total: 8 } as never,
+        })
+      ).toThrow();
     });
   });
 

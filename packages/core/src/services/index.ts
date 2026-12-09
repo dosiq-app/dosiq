@@ -291,3 +291,6 @@ export type {
   MedicineCandidate,
   SameMedicineMatch,
 } from './cmed/medicineCandidates'
+
+// Relatórios de adesão: janelas locais, elegibilidade, detectores e copy
+export * from './adherenceReports/index'

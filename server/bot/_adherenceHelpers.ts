@@ -1,177 +1,53 @@
 import { supabase } from '../services/supabase.js';
 import { createLogger } from '../bot/logger.js';
 import { shouldSendNotification } from '../services/notificationDeduplicator.js';
-import { getCurrentDatePartsInTimezone, getTodayLocal, parseLocalDate, addDays, getServerTimestamp } from '../utils/dateUtils.js';
-import { createDoseInstanceRepository } from '@dosiq/core';
+import { getCurrentDatePartsInTimezone } from '../utils/dateUtils.js';
+import {
+  buildReportCopy,
+  instantToIso,
+  detectConcentratedGaps,
+  detectTimingShift,
+  localReportWindows,
+  localTimeOfDay,
+  reportEligibility,
+  timingKey,
+  TIMING_SUPPRESSION_DAYS,
+  type ReportDose,
+  type ReportWindow,
+} from '@dosiq/core';
 import { sweepMissedInstances } from './doseInstanceScheduler.js';
 
 const logger = createLogger('AdherenceHelpers');
 const ADHERENCE_REPORT_TIME = '09:00';
-
-// Adesão do bot ← dose_instances (S3.7/ADR-054): % = taken/(taken+missed), skipped_* neutro.
-// countByStatus é head-count server-side (R-249 OOM-safe, imune a truncamento PostgREST AP-186).
-const doseInstanceRepo = createDoseInstanceRepository({ client: supabase as any }); // TODO(040-strict): dual @supabase/supabase-js version (server 2.90.1 vs root 2.105.4)
-
-// % de adesão a partir das contagens por status (clamp 0-100, AP-191). denom vazio → 0.
-function _adherencePct(taken, missed) {
-  const denom = taken + missed;
-  return denom > 0 ? Math.min(100, Math.round((taken / denom) * 100)) : 0;
-}
-
-// Janela rolante de N dias em UTC REAL. NÃO usar getNow()/getSaoPauloTime aqui: ele desloca
-// o instante pro wall-clock de SP, e .toISOString() sairia 3h atrás do UTC de `scheduled_for`
-// (omitiria as doses das últimas 3h). getServerTimestamp() = UTC real; 1 chamada (instante único).
-function _utcWindow(days) {
-  const nowIso = getServerTimestamp();
-  return { fromTs: addDays(nowIso, -days).toISOString(), toTs: nowIso };
-}
-
-async function _getEligibleUsersForAdherence(users, correlationId) {
-  const eligibleUsers = [];
-  for (const user of users) {
-    try {
-      const timezone = user.timezone || 'America/Sao_Paulo';
-      const { hhmm: currentHHMM, weekday, dayOfMonth } = getCurrentDatePartsInTimezone(timezone);
-
-      // Relatório de adesão é fixo às 09:00 (ADHERENCE_REPORT_TIME)
-      if (currentHHMM !== ADHERENCE_REPORT_TIME) continue;
-
-      // Supressão hierárquica de overlap (mensal > semanal > diário): os 3 relatórios
-      // disparam 09:00 tz do user. Quando um de granularidade maior cobre o mesmo dia,
-      // o diário é suprimido (semanal 7d ⊇ ontem; mensal 30d ⊇ semana). Decisão PO
-      // 2026-06-15. dia 1 → cede ao mensal; domingo → cede ao semanal.
-      if (dayOfMonth === 1 || weekday === 0) continue;
-
-      const shouldSend = await shouldSendNotification(user.user_id, null, 'adherence_report');
-      if (!shouldSend) continue;
-
-      eligibleUsers.push(user);
-    } catch (err) {
-      logger.error(`Error evaluating adherence report eligibility for user`, err, { userId: user.user_id, correlationId });
-    }
-  }
-  return eligibleUsers;
-}
-
-// _getAdherenceStorytelling removed — moved to Layer 2 (buildNotificationPayload.js)
-
-async function _hasActiveProtocols(userId) {
-  const { data, error } = await supabase
-    .from('protocols')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('active', true)
-    .limit(1);
-  return !error && data && data.length > 0;
-}
-
-async function _processUserAdherence(user, dispatcher, correlationId) {
-  const { user_id: userId, display_name: displayName } = user;
-  try {
-    // Filtro 1: Apenas usuários com tratamentos ativos no banco
-    const hasActive = await _hasActiveProtocols(userId);
-    if (!hasActive) {
-      logger.debug(`Usuário sem tratamentos ativos. Pulando relatório diário.`, { userId });
-      return;
-    }
-
-    const dateToday = getTodayLocal();
-    const startOfDay = parseLocalDate(dateToday);
-    
-    // Período de Ontem (análise principal): D-1 00:00:00 até D-1 23:59:59.999
-    const dateYesterdayDate = addDays(startOfDay, -1);
-    // eslint-disable-next-line no-restricted-syntax
-    const yesterdayEndExclusive = new Date(startOfDay.getTime() - 1).toISOString();
-    const yesterdayCounts = await doseInstanceRepo.countByStatus({
-      userId, fromTs: dateYesterdayDate.toISOString(), toTs: yesterdayEndExclusive,
-    });
-
-    const totalYesterday = yesterdayCounts.taken + yesterdayCounts.missed;
-
-    // Filtro 2: Apenas usuários com pelo menos 1 dose esperada no período analisado
-    if (totalYesterday === 0) {
-      logger.debug(`Usuário sem doses esperadas ontem. Pulando relatório diário.`, { userId });
-      return;
-    }
-
-    // Período de Anteontem (para comparação): D-2 00:00:00 até D-2 23:59:59.999
-    const dateBeforeYesterdayDate = addDays(startOfDay, -2);
-    // eslint-disable-next-line no-restricted-syntax
-    const beforeYesterdayEndExclusive = new Date(dateYesterdayDate.getTime() - 1).toISOString();
-    const beforeYesterdayCounts = await doseInstanceRepo.countByStatus({
-      userId, fromTs: dateBeforeYesterdayDate.toISOString(), toTs: beforeYesterdayEndExclusive,
-    });
-
-    const takenDoses = yesterdayCounts.taken;
-    const percentage = _adherencePct(yesterdayCounts.taken, yesterdayCounts.missed);
-    const percentageBeforeYesterday = _adherencePct(beforeYesterdayCounts.taken, beforeYesterdayCounts.missed);
-    const hasBeforeYesterday = (beforeYesterdayCounts.taken + beforeYesterdayCounts.missed) > 0;
-
-    const delta = percentage - percentageBeforeYesterday;
-    const trend = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
-    const comparison = hasBeforeYesterday
-      ? { previousPercentage: percentageBeforeYesterday, deltaPercent: Math.abs(delta), trend }
-      : undefined;
-
-    const data = {
-      firstName: displayName || 'Paciente',
-      period: 'ontem',
-      percentage,
-      taken: takenDoses,
-      total: totalYesterday,
-      comparison
-    };
-
-    await dispatcher.dispatch({
-      userId,
-      kind: 'adherence_report',
-      data,
-      context: { correlationId, jobType: 'adherence_report' }
-    });
-
-  } catch (err) {
-    logger.error(`Error processing daily adherence for user`, err, { userId, correlationId });
-  }
-}
+const DEFAULT_TIMEZONE = 'America/Sao_Paulo';
 
 /**
- * Relatório Diário de Adesão (Fase 12)
- * Disparado às 23:00 para todos os usuários (estratégia Inbox-First).
- * Foca em analytics e reforço positivo.
+ * Versão do app que trata os destinos novos dos relatórios (Histórico numa data com "Pulei",
+ * ClinicalReport, horário proposto no detalhe do tratamento). Aparelho abaixo dela recebe a versão
+ * `legacy` do payload, ou nada quando `legacy` é null.
  */
-export async function runDailyAdherenceReportViaDispatcher(dispatcher, correlationId) {
-  try {
-    const { data: users } = await supabase
-      .from('user_settings')
-      .select('user_id, timezone, display_name, digest_time, notification_mode');
+export const REPORTS_MIN_APP_VERSION = '0.36.0';
 
-    if (!users || users.length === 0) return;
+const PAGE_SIZE = 1000;
+type Navigation = { screen: string; params: Record<string, unknown> };
+const LEGACY_HOME: Navigation = { screen: 'today', params: {} };
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-    const eligibleUsers = await _getEligibleUsersForAdherence(users, correlationId);
 
-    if (eligibleUsers.length === 0) return;
-
-    logger.info(`Running daily adherence report for ${eligibleUsers.length} users`, { correlationId });
-
-    // Fecha as pendentes de ontem ANTES de medir (AC-2.5). Idempotente (writer #3, AP-190).
-    await sweepBeforeReport();
-
-    for (const user of eligibleUsers) {
-      await _processUserAdherence(user, dispatcher, correlationId);
-    }
-  } catch (error) {
-    logger.error('Error in runDailyAdherenceReportViaDispatcher', error, { correlationId });
-  }
-}
+// `type` (não `interface`): o registro de builders da outbox exige `Record<string, unknown>`.
+export type ReportPushData = {
+  title: string;
+  body: string;
+  navigation: Navigation;
+  /** Ausente ⇒ todo aparelho recebe igual. */
+  appGate?: { minAppVersion: string; legacy: { pushBody?: string; navigation?: Navigation } | null };
+  protocolId?: string;
+  /** Par protocolo × horário do insight H — chave da supressão de 28 dias. */
+  scheduleTime?: string;
+};
 
 // ===========================================================================================
-// Builders PUROS para a notification_outbox (spec 043 Slice A, ADR-078).
-// O drenador constrói o conteúdo NO ENVIO (SEC-1: a fila só guarda referências). Estes
-// builders reusam a MESMA computação de adesão dos jobs legados (_hasActiveProtocols,
-// _adherencePct, doseInstanceRepo, janelas) — paridade por construção (evita AP-241/drift).
-// Retornam `null` quando o usuário deixou de ser elegível no momento do envio (sem tratamento
-// ativo ou sem doses esperadas no período) → o drain marca 'sent' sem disparar nada.
-// Os jobs *ViaDispatcher legados permanecem intactos como cinto de segurança na transição.
+// Varredura pré-relatório
 // ===========================================================================================
 
 const REPORT_SWEEP_TTL_MS = 5 * 60 * 1000;
@@ -179,14 +55,16 @@ let lastReportSweepAt = Number.NEGATIVE_INFINITY;
 let reportSweepInFlight: Promise<void> | null = null;
 
 /**
- * Varredura de `missed` antes de medir um relatório (AC-2.5): o relatório lê ontem e, sem ela, uma
- * dose de ontem cuja tolerância passou das 03:00 seguiria `pending` e sairia do denominador.
- * Os relatórios em prod saem pela outbox, um builder por linha — por isso roda no máximo 1× a cada
- * 5 min por instância (e uma só em voo). Best-effort: falha loga e o relatório segue.
+ * Varredura de `missed` antes de medir um relatório (AC-2.5): sem ela, uma dose de ontem cuja
+ * tolerância passou seguiria `pending` e sairia do denominador. Os relatórios saem pela outbox, um
+ * builder por linha — por isso roda no máximo 1× a cada 5 min por instância (e uma só em voo).
+ * Best-effort: falha loga e o relatório segue.
  */
 export async function sweepBeforeReport(): Promise<void> {
   if (reportSweepInFlight) return reportSweepInFlight;
-  if (Date.now() - lastReportSweepAt < REPORT_SWEEP_TTL_MS) return;
+  // Relógio que voltou (ajuste de NTP) não deve congelar a varredura: só pula dentro da janela à frente.
+  const sinceLast = Date.now() - lastReportSweepAt;
+  if (sinceLast >= 0 && sinceLast < REPORT_SWEEP_TTL_MS) return;
   reportSweepInFlight = (async () => {
     try {
       await sweepMissedInstances();
@@ -201,186 +79,283 @@ export async function sweepBeforeReport(): Promise<void> {
   return reportSweepInFlight;
 }
 
-// daily_adherence → payload kind 'adherence_report' (ontem vs anteontem). data|null.
-export async function buildDailyAdherenceData(userId: string, displayName?: string | null) {
-  const hasActive = await _hasActiveProtocols(userId);
-  if (!hasActive) return null;
-  await sweepBeforeReport();
+// ===========================================================================================
+// Leitura
+// ===========================================================================================
 
-  const startOfDay = parseLocalDate(getTodayLocal());
-  const dateYesterdayDate = addDays(startOfDay, -1);
-  // eslint-disable-next-line no-restricted-syntax
-  const yesterdayEndExclusive = new Date(startOfDay.getTime() - 1).toISOString();
-  const yesterdayCounts = await doseInstanceRepo.countByStatus({
-    userId, fromTs: dateYesterdayDate.toISOString(), toTs: yesterdayEndExclusive,
-  });
-  const totalYesterday = yesterdayCounts.taken + yesterdayCounts.missed;
-  if (totalYesterday === 0) return null;
-
-  const dateBeforeYesterdayDate = addDays(startOfDay, -2);
-  // eslint-disable-next-line no-restricted-syntax
-  const beforeYesterdayEndExclusive = new Date(dateYesterdayDate.getTime() - 1).toISOString();
-  const beforeYesterdayCounts = await doseInstanceRepo.countByStatus({
-    userId, fromTs: dateBeforeYesterdayDate.toISOString(), toTs: beforeYesterdayEndExclusive,
-  });
-
-  const percentage = _adherencePct(yesterdayCounts.taken, yesterdayCounts.missed);
-  const percentageBeforeYesterday = _adherencePct(beforeYesterdayCounts.taken, beforeYesterdayCounts.missed);
-  const hasBeforeYesterday = (beforeYesterdayCounts.taken + beforeYesterdayCounts.missed) > 0;
-  const delta = percentage - percentageBeforeYesterday;
-  const trend = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
-  const comparison = hasBeforeYesterday
-    ? { previousPercentage: percentageBeforeYesterday, deltaPercent: Math.abs(delta), trend }
-    : undefined;
-
-  return {
-    firstName: displayName || 'Paciente',
-    period: 'ontem',
-    percentage,
-    taken: yesterdayCounts.taken,
-    total: totalYesterday,
-    comparison,
-  };
-}
-
-// weekly_adherence → payload kind 'weekly_adherence' (janela 7d). data|null.
-export async function buildWeeklyAdherenceData(userId: string, displayName?: string | null) {
-  const hasActive = await _hasActiveProtocols(userId);
-  if (!hasActive) return null;
-  await sweepBeforeReport();
-  const counts = await doseInstanceRepo.countByStatus({ userId, ..._utcWindow(7) });
-  const total = counts.taken + counts.missed;
-  if (total === 0) return null;
-  return {
-    firstName: displayName || 'Paciente',
-    percentage: _adherencePct(counts.taken, counts.missed),
-    taken: counts.taken,
-    total,
-  };
-}
-
-// monthly_report → payload kind 'monthly_report' (janela 30d). data|null.
-export async function buildMonthlyReportData(userId: string, displayName?: string | null) {
-  const hasActive = await _hasActiveProtocols(userId);
-  if (!hasActive) return null;
-  await sweepBeforeReport();
-  const counts = await doseInstanceRepo.countByStatus({ userId, ..._utcWindow(30) });
-  const total = counts.taken + counts.missed;
-  if (total === 0) return null;
-  return {
-    firstName: displayName || 'Paciente',
-    percentage: _adherencePct(counts.taken, counts.missed),
-    taken: counts.taken,
-    total,
-  };
+/** Tratamentos ativos (cadência) ou null em erro — erro não envia relatório. */
+async function _loadActiveProtocols(userId: string) {
+  const { data, error } = await supabase
+    .from('protocols')
+    .select('id, frequency, interval_days, weekdays')
+    .eq('user_id', userId)
+    .eq('active', true);
+  if (error) {
+    logger.error('Falha ao ler tratamentos para relatório', error, { userId });
+    return null;
+  }
+  return data ?? [];
 }
 
 /**
- * Check adherence reports for ALL users (weekly) via Dispatcher
+ * Doses da janela com o horário real da tomada. Identidade do remédio pela própria instância
+ * (`dose_instances.medicine_id`, R-299); paginado (AP-186).
  */
+async function _loadDoses(userId: string, window: ReportWindow, timeZone: string): Promise<ReportDose[] | null> {
+  const doses: ReportDose[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('dose_instances')
+      .select('protocol_id, medicine_id, scheduled_for, tolerance_minutes, status, medicine:medicines(name), log:medicine_logs!dose_instances_medicine_log_id_fkey(taken_at)')
+      .eq('user_id', userId)
+      .gte('scheduled_for', instantToIso(window.startMs))
+      .lt('scheduled_for', instantToIso(window.endMs))
+      .order('scheduled_for', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      logger.error('Falha ao ler doses para relatório', error, { userId });
+      return null;
+    }
+    for (const row of (data ?? []) as any[]) {
+      const scheduledForMs = Date.parse(row.scheduled_for);
+      const takenAt = row.log?.taken_at ? Date.parse(row.log.taken_at) : null;
+      doses.push({
+        protocolId: row.protocol_id ?? null,
+        medicineId: row.medicine_id ?? null,
+        medicineName: row.medicine?.name ?? 'Medicamento',
+        scheduleTime: localTimeOfDay(scheduledForMs, timeZone),
+        scheduledForMs,
+        toleranceMinutes: typeof row.tolerance_minutes === 'number' ? row.tolerance_minutes : null,
+        status: row.status,
+        takenAtMs: Number.isFinite(takenAt) ? takenAt : null,
+      });
+    }
+    if (!data || data.length < PAGE_SIZE) return doses;
+  }
+}
+
+/** Pares protocolo × horário que já receberam H nos últimos 28 dias. */
+async function _loadTimingSuppression(userId: string, nowMs: number): Promise<Set<string>> {
+  const since = instantToIso(nowMs - TIMING_SUPPRESSION_DAYS * MS_PER_DAY);
+  const { data, error } = await supabase
+    .from('notification_log')
+    .select('protocol_id, provider_metadata')
+    .eq('user_id', userId)
+    .eq('notification_type', 'weekly_adherence')
+    .gte('sent_at', since);
+  if (error) {
+    // Sem saber o que já foi enviado, não repete H: trata tudo como suprimido.
+    logger.error('Falha ao ler supressão do insight de horário', error, { userId });
+    return new Set(['*']);
+  }
+  const keys = new Set<string>();
+  for (const row of (data ?? []) as any[]) {
+    const time = row.provider_metadata?.schedule_time;
+    if (row.protocol_id && typeof time === 'string') keys.add(timingKey(row.protocol_id, time));
+  }
+  return keys;
+}
+
+async function _countMeasures(userId: string, window: ReportWindow): Promise<number> {
+  const { count, error } = await supabase
+    .from('biomarkers_log')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .gte('measured_at', instantToIso(window.startMs))
+    .lt('measured_at', instantToIso(window.endMs));
+  return error ? 0 : count ?? 0;
+}
+
+// ===========================================================================================
+// Builders — fonte única dos relatórios (outbox e jobs diretos). `null` ⇒ não envia.
+// ===========================================================================================
+
+// daily_adherence → payload kind 'adherence_report'. Só com dose sem registro ontem.
+export async function buildDailyAdherenceData(
+  userId: string,
+  displayName?: string | null,
+  timeZone?: string | null,
+  now: number = Date.now()
+): Promise<ReportPushData | null> {
+  const protocols = await _loadActiveProtocols(userId);
+  if (!protocols || !reportEligibility(protocols).daily) return null;
+  await sweepBeforeReport();
+
+  const tz = timeZone || DEFAULT_TIMEZONE;
+  const windows = localReportWindows(now, tz);
+  const doses = await _loadDoses(userId, windows.yesterday, tz);
+  if (!doses) return null;
+  const missed = doses.filter((d) => d.status === 'missed');
+  const copy = buildReportCopy({ kind: 'daily', missed }, displayName);
+  if (!copy) return null;
+
+  return {
+    ...copy,
+    navigation: { screen: 'history', params: { date: windows.yesterday.firstDay } },
+    // App antigo abre o Histórico no dia atual (sem `date`); a edição do registro já corrige missed → taken.
+    appGate: { minAppVersion: REPORTS_MIN_APP_VERSION, legacy: { navigation: { screen: 'history', params: {} } } },
+  };
+}
+
+// weekly_adherence → insight semanal: H (28 d) tem precedência sobre L (7 d); sem gatilho, nada.
+export async function buildWeeklyAdherenceData(
+  userId: string,
+  displayName?: string | null,
+  timeZone?: string | null,
+  now: number = Date.now()
+): Promise<ReportPushData | null> {
+  const protocols = await _loadActiveProtocols(userId);
+  if (!protocols || !reportEligibility(protocols).weekly) return null;
+  await sweepBeforeReport();
+
+  const tz = timeZone || DEFAULT_TIMEZONE;
+  const windows = localReportWindows(now, tz);
+  const doses28 = await _loadDoses(userId, windows.last28Days, tz);
+  if (!doses28) return null;
+
+  const suppressed = await _loadTimingSuppression(userId, now);
+  const shift = suppressed.has('*') ? null : detectTimingShift(doses28, suppressed);
+  if (shift) {
+    const copy = buildReportCopy({ kind: 'weekly_timing', shift, canPrefill: true }, displayName);
+    const legacy = buildReportCopy({ kind: 'weekly_timing', shift, canPrefill: false }, displayName);
+    if (!copy || !legacy) return null;
+    return {
+      ...copy,
+      navigation: {
+        screen: 'treatment-detail',
+        params: { protocolId: shift.protocolId, proposedTime: shift.proposedTime, scheduleTime: shift.scheduleTime },
+      },
+      // App antigo só abre o detalhe do tratamento com `supply` (aviso de compra): vai para o Hoje.
+      appGate: { minAppVersion: REPORTS_MIN_APP_VERSION, legacy: { pushBody: legacy.body, navigation: LEGACY_HOME } },
+      protocolId: shift.protocolId,
+      scheduleTime: shift.scheduleTime,
+    };
+  }
+
+  const doses7 = doses28.filter((d) => d.scheduledForMs >= windows.last7Days.startMs);
+  const gaps = detectConcentratedGaps(doses7);
+  if (!gaps) return null;
+  const copy = buildReportCopy({ kind: 'weekly_gaps', gaps }, displayName);
+  if (!copy) return null;
+  return {
+    ...copy,
+    navigation: gaps.protocolId
+      ? { screen: 'treatment-detail', params: { protocolId: gaps.protocolId } }
+      : { screen: 'history', params: {} },
+    appGate: { minAppVersion: REPORTS_MIN_APP_VERSION, legacy: { navigation: LEGACY_HOME } },
+    ...(gaps.protocolId ? { protocolId: gaps.protocolId } : {}),
+  };
+}
+
+// monthly_report → contagem do mês anterior; só com tratamento de cadência < 15 d.
+export async function buildMonthlyReportData(
+  userId: string,
+  displayName?: string | null,
+  timeZone?: string | null,
+  now: number = Date.now()
+): Promise<ReportPushData | null> {
+  const protocols = await _loadActiveProtocols(userId);
+  if (!protocols || !reportEligibility(protocols).monthly) return null;
+  await sweepBeforeReport();
+
+  const tz = timeZone || DEFAULT_TIMEZONE;
+  const { previousMonth } = localReportWindows(now, tz);
+  const doses = await _loadDoses(userId, previousMonth, tz);
+  if (!doses) return null;
+  const taken = doses.filter((d) => d.status === 'taken').length;
+  const due = taken + doses.filter((d) => d.status === 'missed').length;
+  const measures = due > 0 ? await _countMeasures(userId, previousMonth) : 0;
+  const copy = buildReportCopy({ kind: 'monthly', monthKey: previousMonth.monthKey, taken, due, measures }, displayName);
+  if (!copy) return null;
+
+  return {
+    ...copy,
+    navigation: { screen: 'clinical-report', params: { days: 30 } },
+    appGate: { minAppVersion: REPORTS_MIN_APP_VERSION, legacy: { navigation: { screen: 'history', params: {} } } },
+  };
+}
+
+// ===========================================================================================
+// Jobs diretos (kinds fora da outbox) — chamam os mesmos builders.
+// ===========================================================================================
+
+type SettingsRow = { user_id: string; timezone?: string | null; display_name?: string | null };
+
+async function _loadSettings(): Promise<SettingsRow[]> {
+  const { data, error } = await supabase.from('user_settings').select('user_id, timezone, display_name');
+  if (error) throw error;
+  return (data ?? []) as SettingsRow[];
+}
+
+/** Diário: 09:00 local; no domingo cede ao semanal e no dia 1 ao mensal (PO 2026-06-15). */
+export async function runDailyAdherenceReportViaDispatcher(dispatcher, correlationId) {
+  try {
+    for (const user of await _loadSettings()) {
+      try {
+        const { hhmm, weekday, dayOfMonth } = getCurrentDatePartsInTimezone(user.timezone || DEFAULT_TIMEZONE);
+        if (hhmm !== ADHERENCE_REPORT_TIME || dayOfMonth === 1 || weekday === 0) continue;
+        if (!(await shouldSendNotification(user.user_id, null, 'adherence_report'))) continue;
+        const data = await buildDailyAdherenceData(user.user_id, user.display_name, user.timezone);
+        if (!data) continue;
+        await dispatcher.dispatch({
+          userId: user.user_id,
+          kind: 'adherence_report',
+          data,
+          context: { correlationId, jobType: 'adherence_report' },
+        });
+      } catch (err) {
+        logger.error('Erro no relatório diário do usuário', err, { userId: user.user_id, correlationId });
+      }
+    }
+  } catch (error) {
+    logger.error('Error in runDailyAdherenceReportViaDispatcher', error, { correlationId });
+  }
+}
+
+/** Semanal: domingo 09:00 local; no dia 1 cede ao mensal. */
 export async function checkAdherenceReportsViaDispatcher(dispatcher, correlationId) {
   try {
-    const { data: eligibleUsers, error: userError } = await supabase
-      .from('user_settings')
-      .select('user_id, timezone, notification_mode, display_name');
-
-    if (userError) throw userError;
-    if (!eligibleUsers || eligibleUsers.length === 0) return;
-
-    logger.info(`Iniciando relatórios semanais via Dispatcher para ${eligibleUsers.length} usuários`, { correlationId });
-
-    for (const user of eligibleUsers) {
-      const userId = user.user_id;
-
-      const timezone = user.timezone || 'America/Sao_Paulo';
-      const { hhmm, weekday, dayOfMonth } = getCurrentDatePartsInTimezone(timezone);
-      if (weekday !== 0 || hhmm !== '09:00') continue;
-      // Supressão hierárquica: no dia 1 o semanal cede ao mensal (30d ⊇ 7d). Decisão PO 2026-06-15.
-      if (dayOfMonth === 1) continue;
-
-      // Filtro 1: Apenas usuários com tratamentos ativos no banco
-      const hasActive = await _hasActiveProtocols(userId);
-      if (!hasActive) continue;
-
-      const shouldSend = await shouldSendNotification(userId, null, 'weekly_adherence');
-      if (!shouldSend) continue;
-
-      // Adesão dos últimos 7 dias ← dose_instances (head-count server-side, janela UTC real).
-      const counts = await doseInstanceRepo.countByStatus({ userId, ..._utcWindow(7) });
-      const total = counts.taken + counts.missed;
-
-      // Filtro 2: Apenas usuários com pelo menos 1 dose esperada na janela
-      if (total === 0) continue;
-
-      const takenDoses = counts.taken;
-      const percentage = _adherencePct(counts.taken, counts.missed);
-
-      await dispatcher.dispatch({
-        userId,
-        kind: 'weekly_adherence',
-        data: {
-          firstName: user.display_name || 'Paciente',
-          percentage,
-          taken: takenDoses,
-          total
-        },
-        context: { correlationId, jobType: 'weekly_adherence_report' }
-      });
+    for (const user of await _loadSettings()) {
+      try {
+        const { hhmm, weekday, dayOfMonth } = getCurrentDatePartsInTimezone(user.timezone || DEFAULT_TIMEZONE);
+        if (weekday !== 0 || hhmm !== ADHERENCE_REPORT_TIME || dayOfMonth === 1) continue;
+        if (!(await shouldSendNotification(user.user_id, null, 'weekly_adherence'))) continue;
+        const data = await buildWeeklyAdherenceData(user.user_id, user.display_name, user.timezone);
+        if (!data) continue;
+        await dispatcher.dispatch({
+          userId: user.user_id,
+          kind: 'weekly_adherence',
+          data,
+          context: { correlationId, jobType: 'weekly_adherence_report' },
+        });
+      } catch (err) {
+        logger.error('Erro no insight semanal do usuário', err, { userId: user.user_id, correlationId });
+      }
     }
   } catch (err) {
     logger.error('Erro em checkAdherenceReportsViaDispatcher', err, { correlationId });
   }
 }
 
-/**
- * Check monthly reports for ALL users via Dispatcher
- */
+/** Mensal: dia 1, 09:00 local. */
 export async function checkMonthlyReportViaDispatcher(dispatcher, correlationId) {
   try {
-    const { data: eligibleUsers, error: userError } = await supabase
-      .from('user_settings')
-      .select('user_id, timezone, notification_mode, display_name');
-
-    if (userError) throw userError;
-    if (!eligibleUsers || eligibleUsers.length === 0) return;
-
-    logger.info(`Iniciando relatórios mensais via Dispatcher para ${eligibleUsers.length} usuários`, { correlationId });
-
-    for (const user of eligibleUsers) {
-      const userId = user.user_id;
-
-      const timezone = user.timezone || 'America/Sao_Paulo';
-      const { hhmm, dayOfMonth } = getCurrentDatePartsInTimezone(timezone);
-      if (dayOfMonth !== 1 || hhmm !== '09:00') continue;
-
-      // Filtro 1: Apenas usuários com tratamentos ativos no banco
-      const hasActive = await _hasActiveProtocols(userId);
-      if (!hasActive) continue;
-
-      const shouldSend = await shouldSendNotification(userId, null, 'monthly_report');
-      if (!shouldSend) continue;
-
-      // Adesão dos últimos 30 dias ← dose_instances (head-count server-side, R-249, janela UTC real).
-      const counts = await doseInstanceRepo.countByStatus({ userId, ..._utcWindow(30) });
-      const total = counts.taken + counts.missed;
-
-      // Filtro 2: Apenas usuários com pelo menos 1 dose esperada na janela
-      if (total === 0) continue;
-
-      const takenDoses = counts.taken;
-      const percentage = _adherencePct(counts.taken, counts.missed);
-
-      await dispatcher.dispatch({
-        userId,
-        kind: 'monthly_report',
-        data: {
-          firstName: user.display_name || 'Paciente',
-          percentage,
-          taken: takenDoses,
-          total
-        },
-        context: { correlationId, jobType: 'monthly_report' }
-      });
+    for (const user of await _loadSettings()) {
+      try {
+        const { hhmm, dayOfMonth } = getCurrentDatePartsInTimezone(user.timezone || DEFAULT_TIMEZONE);
+        if (dayOfMonth !== 1 || hhmm !== ADHERENCE_REPORT_TIME) continue;
+        if (!(await shouldSendNotification(user.user_id, null, 'monthly_report'))) continue;
+        const data = await buildMonthlyReportData(user.user_id, user.display_name, user.timezone);
+        if (!data) continue;
+        await dispatcher.dispatch({
+          userId: user.user_id,
+          kind: 'monthly_report',
+          data,
+          context: { correlationId, jobType: 'monthly_report' },
+        });
+      } catch (err) {
+        logger.error('Erro no relatório mensal do usuário', err, { userId: user.user_id, correlationId });
+      }
     }
   } catch (err) {
     logger.error('Erro em checkMonthlyReportViaDispatcher', err, { correlationId });
