@@ -16,11 +16,13 @@ function shiftDateStr(dateStr, days) {
 }
 
 
-export function useHistoryData() {
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
+
+export function useHistoryData({ initialDay }: { initialDay?: string } = {}) {
   const [allItems, setAllItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [selectedDay, setSelectedDay] = useState(getTodayLocal())
+  const [selectedDay, setSelectedDay] = useState(() => (initialDay && DAY_KEY.test(initialDay) ? initialDay : getTodayLocal()))
   const [timezone, setTimezone] = useState('America/Sao_Paulo')
 
   // ADR-054: KPIs usam apenas eventos de dose (nunca biomarkers)
@@ -64,6 +66,11 @@ export function useHistoryData() {
       return true
     })
   }, [allItems, selectedDay])
+
+  // Novo toque em push com outro dia, com a tela já montada.
+  useEffect(() => {
+    if (initialDay && DAY_KEY.test(initialDay)) startTransition(() => setSelectedDay(initialDay))
+  }, [initialDay])
 
   const load = useCallback(async () => {
     try {

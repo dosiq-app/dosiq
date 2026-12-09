@@ -7,6 +7,13 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Relatórios de adesão com ação no app (spec 138, Fatia B2 — mobile)
+
+- **Mobile** (`Added`, **minor** `0.35.0 → 0.36.0` — feature nova; canal: **build de loja** (R-314); `Store Note Readiness: sim`):
+  - Histórico: a dose sem registro ganha duas saídas, **Tomei** (registra a hora) e **Pulei** (registra o pulo, no horário previsto da dose). O push do resumo diário abre o Histórico já no dia de ontem (antes abria no dia atual).
+  - Detalhe do tratamento: quando o insight semanal mostra que a pessoa registra a dose sempre por volta de outro horário, um cartão leva ao editor com esse horário já preenchido no lugar do lembrete. Nada muda até ela tocar em Salvar.
+  - O push do resumo mensal abre o relatório clínico, pronto para compartilhar (antes abria o Histórico). O semanal abre o detalhe do tratamento (antes abria o Hoje).
+
 ### Relatórios de adesão viram fato novo, e silêncio quando não há (spec 138, Fatia B1 — servidor)
 
 - **Backend + Core** (`Changed`, **sem version source** — só servidor; web e mobile sem mudança de código, nenhum OTA nem build; `Store Note Readiness: N/A`):

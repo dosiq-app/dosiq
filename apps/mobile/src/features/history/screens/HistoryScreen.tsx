@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, useRoute } from '@react-navigation/native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
 const { ArrowLeft } = LucideIcons as any
@@ -16,6 +16,7 @@ import DoseActionSheet from '@history/components/DoseActionSheet'
 import MeasureDetailSheet from '@features/measures/components/MeasureDetailSheet'
 import MeasureLogSheet from '@features/measures/components/MeasureLogSheet'
 import { measuresRepo } from '@features/measures/services/measuresRepo'
+import { useToast } from '@shared/components/feedback/Toast'
 
 const WEEK_DAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado']
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
@@ -27,7 +28,11 @@ function formatDayHeader(dateStr) {
 
 export default function HistoryScreen() {
   const navigation = useNavigation()
-  const { instances, loading, selectedDay, setSelectedDay, kpis, instancesForDay, timezone, minDay, maxDay, refresh } = useHistoryData()
+  const route = useRoute<any>()
+  const { show } = useToast()
+  // Push de relatório abre o Histórico num dia (`date`, YYYY-MM-DD local).
+  const initialDay = typeof route?.params?.date === 'string' ? route.params.date : undefined
+  const { instances, loading, selectedDay, setSelectedDay, kpis, instancesForDay, timezone, minDay, maxDay, refresh } = useHistoryData({ initialDay })
   const [sheetInstance, setSheetInstance] = useState(null)
   // detailMeasure: shape normalizado para MeasureDetailSheet ({id, type, value, ...})
   const [detailMeasure, setDetailMeasure] = useState(null)
@@ -64,6 +69,12 @@ export default function HistoryScreen() {
   }, [])
 
   const handleSheetClose = useCallback(() => setSheetInstance(null), [])
+
+  const handleSkipUnlogged = useCallback(async (inst) => {
+    const result = await mutation.skipUnlogged(inst)
+    if (result.success) show('Dose marcada como pulada', { variant: 'success', duration: 2000 })
+    else show(result.message || 'Não foi possível marcar esta dose.', { variant: 'error' })
+  }, [mutation, show])
 
   // Editar via MeasureDetailSheet → abre MeasureLogSheet (mesmo fluxo de MeasuresScreen)
   const handleDetailMeasureEdit = useCallback((item) => {
@@ -156,6 +167,7 @@ export default function HistoryScreen() {
         onUndo={mutation.undo}
         onUpdateLog={mutation.updateLog}
         onDeleteLog={mutation.deleteLog}
+        onSkip={handleSkipUnlogged}
         loading={mutation.loading}
       />
 

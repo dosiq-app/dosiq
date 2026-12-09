@@ -96,7 +96,9 @@ function punctualityLabel(takenAt, scheduledFor) {
   return { text: `${diffMin} min · No horário`, color: colors.brand.primary }
 }
 
-function SheetMainView({ instance, isTaken, isOrphan, takenTime, scheduledTime, punctuality, onEditPress, onDeletePress }) {
+function SheetMainView({ instance, isTaken, isOrphan, takenTime, scheduledTime, punctuality, onEditPress, onDeletePress, onSkipPress }) {
+  // Dose sem registro: duas saídas de mesmo peso — registrar que tomou ou que não tomou.
+  const isUnlogged = instance?.status === 'missed' && !isOrphan
   return (
     <>
       <View style={styles.infoCard}>
@@ -142,11 +144,31 @@ function SheetMainView({ instance, isTaken, isOrphan, takenTime, scheduledTime, 
             <Clock size={18} color={colors.brand.primary} strokeWidth={2} />
           </View>
           <View style={styles.actionBody}>
-            <Text style={styles.actionTitle}>Editar registro</Text>
-            <Text style={styles.actionDesc}>Ajustar a hora ou a dose que você efetivamente tomou</Text>
+            <Text style={styles.actionTitle}>{isUnlogged ? 'Tomei' : 'Editar registro'}</Text>
+            <Text style={styles.actionDesc}>
+              {isUnlogged ? 'Registrar a hora em que você tomou' : 'Ajustar a hora ou a dose que você efetivamente tomou'}
+            </Text>
           </View>
           <ChevronRight size={16} color={colors.neutral[400]} strokeWidth={1.5} />
         </TouchableOpacity>
+
+        {isUnlogged && onSkipPress && (
+          <TouchableOpacity
+            style={[styles.actionRow, styles.actionRowBorder]}
+            onPress={onSkipPress}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+          >
+            <View style={[styles.actionIcon, { backgroundColor: colors.neutral[100] }]}>
+              <RedoDot size={18} color={colors.neutral[500]} strokeWidth={2} />
+            </View>
+            <View style={styles.actionBody}>
+              <Text style={styles.actionTitle}>Pulei</Text>
+              <Text style={styles.actionDesc}>Marcar que você pulou esta dose</Text>
+            </View>
+            <ChevronRight size={16} color={colors.neutral[400]} strokeWidth={1.5} />
+          </TouchableOpacity>
+        )}
 
         {isTaken && (
           <TouchableOpacity
@@ -514,6 +536,7 @@ export default function DoseActionSheet({
   onUndo,
   onUpdateLog,
   onDeleteLog,
+  onSkip,
   loading = false,
 }) {
   const {
@@ -633,6 +656,7 @@ export default function DoseActionSheet({
                 punctuality={punctuality}
                 onEditPress={() => setView('edit')}
                 onDeletePress={() => setView('confirm_delete')}
+                onSkipPress={onSkip ? () => { onSkip(instance); onClose?.() } : undefined}
               />
             )}
 

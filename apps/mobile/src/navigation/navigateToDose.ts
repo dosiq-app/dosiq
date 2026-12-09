@@ -170,8 +170,14 @@ export function navigateToDose(raw: unknown): void {
  * `initial: false` mantém a raiz do Perfil embaixo, para o voltar e o re-tap da aba funcionarem
  * (a classe de bug que o `navigateCrossTab` documenta).
  */
-export function navigateToHistory(): void {
-  navigateWhenTabsReady(ROUTES.PROFILE, { screen: ROUTES.DOSE_HISTORY, initial: false })
+export function navigateToHistory(date?: unknown): void {
+  const params = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : undefined
+  navigateWhenTabsReady(ROUTES.PROFILE, { screen: ROUTES.DOSE_HISTORY, initial: false, ...(params ? { params } : {}) })
+}
+
+/** Relatório clínico (push do resumo mensal) — mesmo stack do Perfil que o Histórico. */
+export function navigateToClinicalReport(): void {
+  navigateWhenTabsReady(ROUTES.PROFILE, { screen: ROUTES.CLINICAL_REPORT, initial: false })
 }
 
 /**
@@ -206,14 +212,17 @@ export function buildSupplyTarget(raw: unknown): SupplyTarget | null {
 }
 
 /** Detalhe do tratamento (aba Tratamentos, `ProtocolDetail { id }`), com a lista embaixo. */
-export function navigateToTreatmentDetail(protocolId: string): void {
+export function navigateToTreatmentDetail(protocolId: string, proposedTime?: unknown, scheduleTime?: unknown): void {
   if (!isUuid(protocolId)) {
     navigateToDose(null)
     return
   }
+  // Horário proposto pelo insight semanal (vem das tomadas dela): só pré-preenche, nunca salva.
+  const isHHMM = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+  const time = isHHMM(proposedTime) && isHHMM(scheduleTime) ? { proposedTime, scheduleTime } : undefined
   navigateWhenTabsReady(ROUTES.TREATMENTS, {
     screen: ROUTES.PROTOCOL_DETAIL,
-    params: { id: protocolId },
+    params: { id: protocolId, ...(time ?? {}) },
     initial: false,
   })
 }

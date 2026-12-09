@@ -102,6 +102,9 @@ function useProtocolDetailState() {
   // Optimistic toggle state — Switch reflete intenção imediata; reverte se mutation falhar.
   const [activeOverride, setActiveOverride] = useState(null)
   const [toggling, setToggling] = useState(false)
+  // Insight semanal: horário em que ela registra a dose (servidor manda o par agendado → proposto).
+  const proposedTime = typeof route.params?.proposedTime === 'string' ? route.params.proposedTime : null
+  const proposedFrom = typeof route.params?.scheduleTime === 'string' ? route.params.scheduleTime : null
 
   // Memos
   const frequencyLabel = useMemo(
@@ -118,6 +121,14 @@ function useProtocolDetailState() {
   }, [protocol])
 
   const inUseDays = useMemo(() => daysInUse(protocol?.start_date), [protocol])
+
+  // Só sugere quando o horário de origem ainda existe e o proposto ainda não está na agenda.
+  const timeSuggestion = useMemo(() => {
+    const times = protocol?.time_schedule
+    if (!proposedTime || !proposedFrom || !Array.isArray(times)) return null
+    if (!times.includes(proposedFrom) || times.includes(proposedTime)) return null
+    return { from: proposedFrom, to: proposedTime }
+  }, [protocol, proposedTime, proposedFrom])
 
   // Fase 2.5 — status derivado (ativo/pausado/finalizado).
   // `activeOverride` permite optimistic UI no toggle Ligado/Desligado: enquanto
@@ -146,6 +157,13 @@ function useProtocolDetailState() {
     selectionTap()
     navigation.navigate(ROUTES.PROTOCOL_FORM, { id })
   }, [navigation, id])
+
+  // O editor abre com o horário trocado; nada muda até ela tocar em Salvar.
+  const goReviewTime = useCallback(() => {
+    if (!timeSuggestion) return
+    selectionTap()
+    navigation.navigate(ROUTES.PROTOCOL_FORM, { id, timeSwap: timeSuggestion })
+  }, [navigation, id, timeSuggestion])
 
   const goToMedicine = useCallback(() => {
     if (!protocol?.medicine?.id) return
@@ -268,6 +286,8 @@ function useProtocolDetailState() {
     handleToggleActive,
     handleConfirmDelete,
     handleCloseDelete,
+    timeSuggestion,
+    goReviewTime,
   }
 }
 
@@ -313,6 +333,8 @@ export default function ProtocolDetailScreen() {
     handleToggleActive,
     handleConfirmDelete,
     handleCloseDelete,
+    timeSuggestion,
+    goReviewTime,
   } = useProtocolDetailState()
 
   if (loading && !protocol) {
@@ -374,6 +396,8 @@ export default function ProtocolDetailScreen() {
           medicine={medicine}
           frequencyLabel={frequencyLabel}
           dailyIntakeTotal={dailyIntakeTotal}
+          timeSuggestion={timeSuggestion}
+          onReviewTime={goReviewTime}
         />
 
         <CriticalAlarmSection protocol={protocol} />
@@ -520,7 +544,7 @@ function ProtocolHero({ protocol, goToMedicine, inUseDays }) {
   )
 }
 
-function DosageFrequencySection({ protocol, medicine, frequencyLabel, dailyIntakeTotal }) {
+function DosageFrequencySection({ protocol, medicine, frequencyLabel, dailyIntakeTotal, timeSuggestion = null, onReviewTime = null }) {
   return (
     <SectionCard title="DOSAGEM & FREQUÊNCIA">
       <DetailRow
@@ -567,6 +591,24 @@ function DosageFrequencySection({ protocol, medicine, frequencyLabel, dailyIntak
               </View>
             ))}
           </View>
+          {timeSuggestion && onReviewTime ? (
+            <Pressable
+              onPress={onReviewTime}
+              style={styles.timeSuggestion}
+              accessibilityRole="button"
+              accessibilityLabel={`Ajustar o lembrete de ${timeSuggestion.from} para ${timeSuggestion.to}`}
+            >
+              <View style={styles.timeSuggestionBody}>
+                <Text style={styles.timeSuggestionTitle}>
+                  Você tem registrado por volta de {timeSuggestion.to}
+                </Text>
+                <Text style={styles.timeSuggestionDesc}>
+                  Lembrete às {timeSuggestion.from}. Toque para ajustar o horário.
+                </Text>
+              </View>
+              <ChevronRight size={16} color={colors.neutral[400]} strokeWidth={1.5} />
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
       {dailyIntakeTotal !== null ? (
@@ -755,6 +797,20 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing[2],
   },
+  timeSuggestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+    marginTop: spacing[3],
+    padding: spacing[3],
+    borderRadius: 12,
+    backgroundColor: colors.primary[50],
+    borderWidth: 1,
+    borderColor: colors.primary[200],
+  },
+  timeSuggestionBody: { flex: 1, gap: 2 },
+  timeSuggestionTitle: { fontSize: 14, fontWeight: '600', color: colors.text.primary },
+  timeSuggestionDesc: { fontSize: 13, color: colors.text.secondary },
   timeChip: {
     flexDirection: 'row',
     alignItems: 'center',
