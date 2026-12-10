@@ -2,6 +2,7 @@ import { createLogger } from '../logger.js';
 import { parseLocalDate, getTodayLocal, getNow, addDays, parseISO } from '../../utils/dateUtils.js';
 import { _fetchAllPages } from './_pagination.js';
 import { logSuccessfulNotification } from '../../services/notificationDeduplicator.js';
+import { REPORTS_MIN_APP_VERSION } from '../_appGates.js';
 
 const logger = createLogger('PrescriptionAlerts');
 
@@ -120,6 +121,8 @@ async function _dispatchPrescriptionAlert(
       medicineName: protocol.medicine?.name || 'Medicamento',
       endDate: protocol.end_date,
       daysRemaining,
+      // Até a 0.35.0 o app não abre o detalhe do tratamento a partir do push: segue no Estoque.
+      appGate: { minAppVersion: REPORTS_MIN_APP_VERSION, legacy: { navigation: { screen: 'stock', params: {} } } },
     },
     context: { correlationId, jobType: 'prescription_alert' },
   });

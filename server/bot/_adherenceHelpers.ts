@@ -16,17 +16,13 @@ import {
   type ReportWindow,
 } from '@dosiq/core';
 import { sweepMissedInstances } from './doseInstanceScheduler.js';
+import { REPORTS_MIN_APP_VERSION } from './_appGates.js';
 
 const logger = createLogger('AdherenceHelpers');
 const ADHERENCE_REPORT_TIME = '09:00';
 const DEFAULT_TIMEZONE = 'America/Sao_Paulo';
 
-/**
- * Versão do app que trata os destinos novos dos relatórios (Histórico numa data com "Pulei",
- * ClinicalReport, horário proposto no detalhe do tratamento). Aparelho abaixo dela recebe a versão
- * `legacy` do payload, ou nada quando `legacy` é null.
- */
-export const REPORTS_MIN_APP_VERSION = '0.35.1';
+export { REPORTS_MIN_APP_VERSION } from './_appGates.js';
 
 const PAGE_SIZE = 1000;
 type Navigation = { screen: string; params: Record<string, unknown> };

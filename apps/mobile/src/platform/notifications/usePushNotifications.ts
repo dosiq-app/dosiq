@@ -69,7 +69,7 @@ function navigateFromPush(data) {
   if (_navigateToReportDestination(screen, navigationData?.params)) {
     // aviso informativo: privacidade, Histórico numa data, relatório clínico, detalhe do tratamento
   } else if (screen === 'stock') {
-    // 105 FR-019: `stock_alert`/`stock_expiry_alert`/`prescription_alert` — antes caíam no Hoje (C-12).
+    // 105 FR-019: `stock_alert`/`stock_expiry_alert` (e `prescription_alert` de app antigo) — antes caíam no Hoje (C-12).
     void _navigateToStockTab()
   } else if (screen === 'treatment-detail') {
     void _navigateToSupplyTarget(navigationData?.params)

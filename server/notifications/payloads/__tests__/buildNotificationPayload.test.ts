@@ -535,6 +535,18 @@ describe('prescription_alert (076 — janela <= band)', () => {
   it('protocolId viaja para metadata — é dele que sai notification_log.protocol_id (dedup 076)', () => {
     expect(build(7).metadata?.protocolId).toBe('p-1');
   });
+
+  it('toque abre o detalhe do tratamento, onde ficam as datas da receita', () => {
+    expect(build(7).metadata?.navigation).toEqual({ screen: 'treatment-detail', params: { protocolId: 'p-1' } });
+  });
+
+  it('sem protocolId o destino volta ao Estoque', () => {
+    const payload = buildNotificationPayload({
+      kind: 'prescription_alert',
+      data: { medicineName: 'Pregabalina', endDate: '2026-09-27', daysRemaining: 7 },
+    });
+    expect(payload.metadata?.navigation).toEqual({ screen: 'stock', params: {} });
+  });
 })
 
 describe('prune_admin_alert — só contagens (107 US-2 / S-7)', () => {
