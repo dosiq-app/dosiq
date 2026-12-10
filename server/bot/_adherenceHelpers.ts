@@ -26,7 +26,7 @@ const DEFAULT_TIMEZONE = 'America/Sao_Paulo';
  * ClinicalReport, horário proposto no detalhe do tratamento). Aparelho abaixo dela recebe a versão
  * `legacy` do payload, ou nada quando `legacy` é null.
  */
-export const REPORTS_MIN_APP_VERSION = '0.36.0';
+export const REPORTS_MIN_APP_VERSION = '0.35.1';
 
 const PAGE_SIZE = 1000;
 type Navigation = { screen: string; params: Record<string, unknown> };

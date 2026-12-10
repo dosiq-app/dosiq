@@ -175,7 +175,7 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
           title: 'Ana, ontem ficou 1 dose sem registro',
           body: 'Losartana, 20:00. Toque para revisar.',
           navigation: { screen: 'history', params: { date: '2026-12-01' } },
-          appGate: { minAppVersion: '0.36.0', legacy: { navigation: { screen: 'history', params: {} } } },
+          appGate: { minAppVersion: '0.35.1', legacy: { navigation: { screen: 'history', params: {} } } },
         }),
         context: expect.objectContaining({ correlationId: 'test-corr', jobType: 'adherence_report' }),
       });
