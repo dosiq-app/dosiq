@@ -9,9 +9,10 @@ import React, { useState } from 'react'
 import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
-const { AlertTriangle, Bell, Clock, Package, BarChart2, TrendingUp, ListChecks, Tablets, PieChart, BarChart3, NotepadText } = LucideIcons as any
+const { AlertTriangle, Bell, Clock, Package, BarChart2, TrendingUp, ListChecks, Tablets, PieChart, BarChart3, NotepadText, CalendarCheck } = LucideIcons as any
 import { getNotificationIcon, formatRelativeTime } from '@dosiq/core'
 import { parseTelegramMarkdownNative } from '../utils/markdownParser'
+import { isReportKind, stripReportTitleLine } from '../utils/reportInboxText'
 import { colors } from '../../../shared/styles/tokens'
 import NotificationActions from './NotificationActions'
 
@@ -25,6 +26,7 @@ const ICON_COMPONENTS = {
   Tablets,
   PieChart,
   BarChart3,
+  CalendarCheck,
   Bell
 }
 
@@ -65,7 +67,8 @@ function NotificationItemBody({ doses, displayBody, isDailyDigest, expanded, onT
 }
 
 function resolveTitle(notification, label) {
-  const { notification_type, medicine_name, protocol_name, treatment_plan_name } = notification
+  const { notification_type, medicine_name, protocol_name, treatment_plan_name, title } = notification
+  if (isReportKind(notification_type)) return title || label
   switch (notification_type) {
     case 'dose_reminder':
     case 'stock_alert':
@@ -106,7 +109,7 @@ export default function NotificationItem({ notification, wasTaken, onNavigate, s
   const isStockNotification = ['stock_alert', 'prescription_alert'].includes(notification_type)
 
   const displayTitle = resolveTitle(notification, label)
-  const displayBody  = body ?? null
+  const displayBody  = stripReportTitleLine(notification_type, body)
   const doses        = notification.doses ?? null
 
   const IconComponent = ICON_COMPONENTS[iconName] ?? Bell

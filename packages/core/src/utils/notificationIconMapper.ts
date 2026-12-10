@@ -72,6 +72,13 @@ export function getNotificationIcon(type: string): {
       label: 'Doses agora',
       deepLinkAction: 'bulk-misc',
     },
+    adherence_report: {
+      iconName: 'CalendarCheck',
+      color: '#8b5cf6',
+      bgColor: 'rgba(139, 92, 246, 0.10)',
+      label: 'Relatório diário',
+      deepLinkAction: 'history',
+    },
     weekly_adherence: {
       iconName: 'PieChart',
       color: '#8b5cf6',
