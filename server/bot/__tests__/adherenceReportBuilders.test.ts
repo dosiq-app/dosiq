@@ -57,7 +57,7 @@ describe('buildWeeklyAdherenceData', () => {
       navigation: { screen: 'treatment-detail', params: { protocolId: 'p1', proposedTime: '21:45', scheduleTime: '20:00' } },
       protocolId: 'p1',
       scheduleTime: '20:00',
-      appGate: { minAppVersion: '0.36.0', legacy: { pushBody: expect.stringContaining('Quer revisar o horário?') } },
+      appGate: { minAppVersion: '0.35.1', legacy: { pushBody: expect.stringContaining('Quer revisar o horário?') } },
     });
   });
 
@@ -77,7 +77,7 @@ describe('buildWeeklyAdherenceData', () => {
       title: 'Losartana: 4 doses sem registro',
       navigation: { screen: 'treatment-detail', params: { protocolId: 'p1' } },
     });
-    expect(data?.appGate).toEqual({ minAppVersion: '0.36.0', legacy: { navigation: { screen: 'today', params: {} } } });
+    expect(data?.appGate).toEqual({ minAppVersion: '0.35.1', legacy: { navigation: { screen: 'today', params: {} } } });
   });
 
   it('erro ao ler a supressão ⇒ não arrisca repetir H', async () => {
