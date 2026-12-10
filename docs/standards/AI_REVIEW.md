@@ -1,7 +1,7 @@
 ---
 title: "AI Review (RC5/RC6) — operação pós-Gemini"
 description: "Protocolo de revisão de código por IA em 4 camadas após descontinuação do Gemini bot, incluindo RC5 (self-review) e RC6 (review independente)."
-version: "1.5.0"
+version: "1.6.0"
 status: active
 category: standard
 audience:
@@ -13,13 +13,13 @@ tags:
   - rc5
   - rc6
 created_at: "2026-07-18"
-updated_at: "2026-11-25"
+updated_at: "2026-12-10"
 epic: "056"
 ---
 
 # AI Review (RC5/RC6) — operação pós-Gemini
 
-> Extraído do CLAUDE.md em 2026-07-18; atualizado em 2026-11-25. Arquitetura: ADR-069 (accepted). Specs: 034, 056, 058, 060, 078, 080 (+ melhorias `A1–A5`, `B1–B4`, `C2/C4/C6`, `A4` shift-left, e `devflow v3.5.0`).
+> Extraído do CLAUDE.md em 2026-07-18; atualizado em 2026-12-10. Arquitetura: ADR-069 (accepted). Specs: 034, 056, 058, 060, 078, 080 (+ melhorias `A1–A5`, `B1–B4`, `C2/C4/C6`, `A4` shift-left, e `devflow v3.5.0 → v3.8.0`: `RC6_PR_MANIFEST`, `RelocateAcrossFiles` + `Ground A`, `RC6_OLD_CONTEXT`, `RC6_POLYGLOT`, `RC6_PASSB_RICH_CTX` + `product_decisions` / `behavior_deltas`).
 > O `gemini-code-assist[bot]` foi descontinuado em 2026-07-17; o substituto é em camadas.
 
 ## As 4 camadas
@@ -61,7 +61,7 @@ Motores (`engine-core.sh 1.3.0`): `agy` primário (`gemini-4-neon-medium` base, 
 | **Quota do `claude` baixa/esgotada** | `RC6_ENGINE_CLAUDE=0 bash ~/SKILLS/devflow/scripts/ai-review.sh <PR#> --post` | Pass A (`agy` inteiro em `neon-medium` sem duplicar `high`) + Pass B (`agy` em `neon-high` nos chunks `HOT`/`NORMAL` e `neon-medium` em `COLD`). |
 | **Quota do `agy` (Gemini) curta / `claude` liberado (Tier 1 ou Tier 2)** | `RC6_ENGINE_AGY=0 bash ~/SKILLS/devflow/scripts/ai-review.sh <PR#> [--tier1\|--tier2] --post` | Desliga `agy` (`RC6_SKIP_PROBE` automático); Pass A roda no `claude` por chunk preservando Review Cards `A2`, seletor `A1/A5`, grafo `B1` e callees `B2`. Em Tier 2, soma o Pass B full-context no `claude` (`reviewers_min=2`). Opcional: `RC6_CLAUDE_MODEL=opus`. |
 | **PR grande (`>8` chunks) ou arquivo central cortado** | Inspecionar `coverage.not_reviewed` e re-rodar com `RC6_MAX_CHUNKS=10` (ou `12`) | `rank_chunks.py` prioriza os 8 chunks de maior risco; se um arquivo crítico cair fora, subir o cap explicitamente e declarar no PR. |
-| **PR com `.sql` / `.sh` / `.swift` / `.py`** | Comando padrão + conferência humana dos arquivos não-JS | Aparecem em `coverage.not_reviewed_by_type` com `partial: true`; declarar no PR quem revisou `docs/migrations/*.sql` (ver regra de GRANT abaixo). |
+| **PR com `.sql` / `.sh` / `.py` / `.swift` / `.kt` / workflows** | Comando padrão (`RC6_POLYGLOT=1` é o novo default) | Revisados nativamente com `Lang Rule Cards` dedicados por extensão (`.sql` e `.kt`/`.swift` pontuam `HOT`, pareamento `B1` `.sql ↔ .test.sql`). Apenas `.java`/`.m`/`.mm` seguem em `not_reviewed_by_type`; `RC6_POLYGLOT=0` restaura o modo legado. |
 | **Medir payload/preâmbulo antes de gastar quota** | `RC6_MEASURE=1 RC6_KEEP_PREAMBLE=1 bash ~/SKILLS/devflow/scripts/ai-review.sh <PR#>` | Monta chunks (com `B1`/`B2`/`A1`), imprime bytes por chunk e sai sem chamar LLM. |
 | **Inspecionar quais regras o seletor escolheu** | `node scripts/select-rules.mjs --diff-file <diff> --limit 5` | Mostra as 5 regras/APs ranqueadas + motivo (`path`, `adj_path`, `diff_trigger`, `keyword`, `domain`). Use `--format card` se houver `review_card` no índice. |
 | **Segunda opinião em spec/plano (RC1–RC4)** | `bash ~/SKILLS/devflow/scripts/second-opinion.sh --artifact plan\|spec\|analysis --spec-dir <dir>` | Auditoria fria pré-código com os mesmos invariantes de segurança (`--measure` mede sem gastar LLM). |
@@ -97,7 +97,7 @@ Refutado é **rebaixado, não escondido**: continua publicado, some só de
 O campo `refutation` traz a saída literal que justificou — refutação sem evidência citável é tratada
 como bug do gate e o finding é preservado.
 
-**Cobertura hoje (`C4`):** além de `compile` (`tsc`) e `schema` (curl no PostgREST), o gate cobre `comment_only` (refuta achado sobre comentário preservando prompt-injection), `rule_id_warning` (alerta ID inexistente sem refutar) e `corroborated_by_tool` (`tsc`/`eslint`). As classes de FP sem verificador determinístico (atribuição em move-only, inferência por ausência) continuam fora, por desenho.
+**Cobertura hoje (`C4` + Fase 1):** além de `compile` (`tsc`) e `schema` (curl no PostgREST), o gate cobre `comment_only` (refuta achado sobre comentário preservando prompt-injection), `rule_id_warning` (alerta ID inexistente sem refutar), `corroborated_by_tool` (`tsc`/`eslint`) e **`Ground A` (`out_of_diff_scope`)** — refutação determinística de findings abertos contra `EXTERNAL CALLEES` ou arquivos ausentes de `RC6_DIFF_FILE`, preservando veto absoluto de *prompt injection* e resgate quando há ocorrência única real no diff (`RelocateAcrossFiles`). As classes de FP sem verificador determinístico (atribuição em move-only, inferência por ausência) continuam fora, por desenho.
 
 ### 🔻 Pendências que só fecham em PR real — instruções para quem rodar o RC6
 
@@ -140,6 +140,10 @@ O preâmbulo (`CLAUDE.md` + `SELECTED MEMORIES` + índices `R`/`AP` + `DETAIL_FI
 | `RC6_CALLEES` | **`1`** | **`B2` (default ativo):** fatia definições externas chamadas nos hunks (`rc6_graph_context.py callees`, arquivos não modificados/fora do chunk) sob `===== EXTERNAL CALLEES =====`, respeitando a folga até `RC6_CALLEES_MAX_BYTES` (`12000`). `=0` desliga. |
 | `RC6_DIFF_LINE_NUMS` | **`1`** | **`B3` (default ativo):** anota linhas `+`/contexto do diff com número de linha `RIGHT` (`HEAD`). |
 | `RC6_CONTRACTS` / `RC6_CONTRACTS_MAX_BYTES` | **`1`** / `6000` | **`B4` (default ativo):** injeta `CON-NNN`/`ADR-NNN` ativos tocados pelo chunk. |
+| `RC6_PR_MANIFEST` | **`1`** | **`F1.1` (default ativo):** injeta `PR FILE MANIFEST` (`<=60` linhas / `3500 B`) com todos os arquivos alterados (incl. docs/SQL/non-code) nos chunks Pass A e no `CTXB`. |
+| `RC6_OLD_CONTEXT` / `RC6_OLD_CONTEXT_MAX_BYTES` | **`1`** / `4000` | **Fase 2 (default ativo):** injeta definição `BASE` (`<=45` linhas) em `drops > 0`/renames/refactors `>=15` linhas e callers em `HEAD` de exports removidos (`<=6000 B` no `CTXB`). |
+| `RC6_POLYGLOT` | **`1`** | **Fase 3 (default ativo; `=0` legado):** habilita revisão nativa de `*.sql`, `*.sh`, `*.py`, `*.swift`, `*.kt`, `*.kts` e `.github/workflows/*.{yml,yaml}` com injeção condicional de `references/lang-cards/*.md` (`0 B` em PRs só JS/TS). |
+| `RC6_PASSB_RICH_CTX` | **`1`** | **Fase 4B / `v3.8.0` (default ativo):** injeta no `CTXB` do Pass B a união deduplicada dos Review Cards dos chunks (`<=15` / `<=6500 B`, `RC6_PASSB_SEL_MAX_*`) + contratos `B4` (`<=6000 B`), mantendo o foco generalista + `product_decisions` / `behavior_deltas`. |
 | `RC6_LANG` | `pt-BR` | Padroniza o idioma dos campos em prosa (`summary`, `issue`, `causation`, `fix`, `executive_summary`), mantendo chaves JSON, `file`, `snippet` e enums intactos. |
 | `RC6_SPEC_FILE` | `auto` | Caminho de spec (ou `plans/specs/*/spec.md` único alterado no PR) injetado apenas no Pass B (`<=3000B`, fail-open). |
 | `RC6_ADAPTIVE_EFFORT` | **`auto`** | **`C2`:** classifica chunks via `rank_chunks.py` (`HOT`, `NORMAL`, `COLD`, limiar `RC6_EFFORT_HOT_MIN=4`). Em Tier 1 ou Tier 2 + `claude`, chunks `HOT` no Pass A sobem para `RC6_AGY_HOT_MODEL` (`gemini-4-neon-high`, `RC6_AGY_HOT_TIMEOUT=10m`). Em Tier 2 `agy`-only, Pass A usa modelo base (`neon-medium`, sem duplicar `high`) e Pass B rebaixa apenas chunks `COLD` (`__tests__`, `_dev`, fixtures) para o modelo base. `=0` ou `RC6_AGY_MODEL` explícito trava modelo fixo. |
@@ -147,7 +151,7 @@ O preâmbulo (`CLAUDE.md` + `SELECTED MEMORIES` + índices `R`/`AP` + `DETAIL_FI
 | `RC6_MEASURE` | `0` | `=1` monta preâmbulo + chunks (`B1`/`B2`/`A1`) + ranking, imprime contabilidade em bytes e **PARA antes do engine** (`$0` de quota). Use `RC6_KEEP_PREAMBLE=1` para dumpar o preâmbulo em `/tmp/rc6_preamble.txt`. |
 | `RC6_ENGINE_AGY` | `1` | `=0` desliga o `agy` do RC6; Pass A roda no `claude` por chunk preservando Review Cards `A2`, seletor por chunk `A1/A5`, grafo `B1` e callees `B2` (em Tier 2, soma o Pass B full-context no `claude`). Use quando a quota do `agy` (Gemini) estiver curta e a do `claude` liberada. |
 | `RC6_ENGINE_CLAUDE` | `1` | `=0` desliga o `claude` do RC6; Pass B roda no `agy` chunked (`C2`). Use quando a quota do `claude` estiver baixa. |
-| `RC6_CLAUDE_MODEL` | `sonnet` | Sobrescreve `--model` nas chamadas do `claude` (`sonnet`, `opus`, etc.). |
+| `RC6_CLAUDE_MODEL` | `sonnet` | Sobrescreve `--model` nas chamadas do `claude` (`sonnet` default confirmado por spike fatorial de 32 runs — `opus` consome ~6× mais janela `session_5h` e fica estritamente como opt-in manual). |
 | `RC6_PASSB_TIMEOUT` | `480` | Teto wall-clock (`s`) do `claude` no Pass B (também aceita `RC6_AGY_PASSB_MODEL=gemini-4-neon-high` e `RC6_AGY_PASSB_TIMEOUT=10m` no fallback `agy`). |
 | `RC6_JSON_OUT` | `${TMPDIR}/rc6-<PR>.json` | Caminho de escrita do veredito JSON (`--json-out=PATH`). Leia este arquivo (não stdout) para checar findings e `coverage`. |
 | `RC6_POST_RETRIES` / `RC6_POST_BACKOFF` | `2` / `5` | Só no `--post`: tentativas extras (backoff `BACKOFF×n` s) quando a API de reviews recusa uma review sem comentários inline (ex.: 422). Esgotadas, o corpo vai por `gh pr comment` (fallback) e só então exit 1. Rate limit 403 segue a regra própria (30/60/90 s). |
@@ -338,7 +342,7 @@ sobre um diff não-confiável). Absorvemos as estratégias:
 ## Regras de operação (aprendidas em produção)
 
 - **Checklist de veredito após todo RC6:** antes de declarar revisão limpa, confira o arquivo JSON (`RC6_JSON_OUT`) e a linha `VERDICT:` no stderr:
-  - `executive_summary` (veredicto de produto, risco `low|medium|high` e checklist de QA manual) e `test_coverage_alert` (arquivos em `core/`/`services/`/`schemas/`/`shared-data/`/`storage/`/`api/`/`server/` alterados sem arquivo de teste no PR);
+  - `executive_summary` (obrigatório no schema `v3.8.0`: veredicto de produto, risco `low|medium|high`, checklist de QA manual, `product_decisions` com `0–3` escolhas materiais de produto/escopo vs `spec.md` ou `[]` em PRs puramente técnicos, e tabela `behavior_deltas` `Antes → Depois` quando há `>=2` mudanças comportamentais materiais) e `test_coverage_alert` (arquivos em `core/`/`services/`/`schemas/`/`shared-data/`/`storage/`/`api/`/`server/` alterados sem arquivo de teste no PR);
   - `coverage.partial` (`false` esperado; se `true`, checar `coverage.not_reviewed` e `coverage.not_reviewed_by_type`);
   - `coverage.truncated_chunks` (`0` esperado; `>0` ou `truncated=` no `VERDICT` indica que Turn 1 do `agy` bateu o teto de `~79.6K` tokens — baixar `RC6_CTX_TOTAL_MAX` ou dividir o chunk);
   - `coverage.selector.status` (`ok`; se `failed` ou `empty`, inspecionar `reason`);
@@ -365,8 +369,7 @@ sobre um diff não-confiável). Absorvemos as estratégias:
   revisor também — o critical falso do #757 ("coluna não existe") caiu com 1 query no
   `information_schema`.
 - **Migração SQL: revisar GRANT, não REVOKE (spec 108 · ADR-119).** Desde 2026-10-31 objeto novo no
-  `public` nasce fechado. O que RC5/RC6 (e o humano — `.sql` fica fora dos globs do RC6, cobertura
-  `partial`) procuram: **GRANT ausente** (tabela/view/função nova ou recriada por DROP+CREATE sem
+  `public` nasce fechado. O que RC5/RC6 (agora revisando `.sql` nativamente via `references/lang-cards/sql.md` + pareamento `B1` `.sql ↔ .test.sql`) e o humano procuram: **GRANT ausente** (tabela/view/função nova ou recriada por DROP+CREATE sem
   grant ⇒ 42501 no app), **GRANT amplo demais** (`ALL`/TRUNCATE a `authenticated`, papel que não chama
   a RPC) e **grant a `anon` fora da allowlist** (`app_version_gate`, `consent_policy`,
   `capture_access`). "Falta `REVOKE … FROM anon`" deixou de ser achado. O `lint:migration-grants`
