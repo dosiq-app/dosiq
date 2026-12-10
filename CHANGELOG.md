@@ -13,7 +13,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   - Histórico: a dose sem registro ganha duas saídas, **Tomei** (registra a hora) e **Pulei** (registra o pulo, no horário previsto da dose). O push do resumo diário abre o Histórico já no dia de ontem (antes abria no dia atual).
   - Detalhe do tratamento: quando o insight semanal mostra que a pessoa registra a dose sempre por volta de outro horário, um cartão abre a confirmação "20:00 → 21:45". Ao tocar em **Alterar lembrete**, só aquele horário muda (os demais ficam), e lembretes e doses futuras se ajustam. "Agora não" não altera nada.
   - O push do resumo mensal abre o relatório clínico, pronto para compartilhar (antes abria o Histórico). O semanal abre o detalhe do tratamento (antes abria o Hoje).
-  - Avisos: os relatórios aparecem com o próprio título ("Ontem ficou 1 dose sem registro") e ícone, em vez de "Notificação" com sino, e o título não se repete no texto.
+  - Avisos: cada tipo de aviso tem ícone próprio (antes vários caíam no sino genérico). Relatórios e troca de etapa aparecem com o próprio título ("Ontem ficou 1 dose sem registro"), sem repeti-lo no texto. Relatório semanal, troca de etapa, reposição e receita ganham o toque "Ver tratamento" (abre o tratamento do aviso, ou a lista quando o aviso não aponta um); validade do estoque abre o Estoque.
 
 ### Relatórios de adesão viram fato novo, e silêncio quando não há (spec 138, Fatia B1 — servidor)
 

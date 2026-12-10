@@ -24,6 +24,8 @@ import { useNotificationLog, fetchRecentDoseLogs } from '@shared/hooks/useNotifi
 import { useUnreadNotificationCount } from '@shared/hooks/useUnreadNotificationCount'
 import { useStockTracking } from '@shared/hooks/useStockTracking'
 import NotificationItem from '@notifications/components/NotificationItem'
+import { resolveInboxTreatment } from '@notifications/utils/inboxText'
+import { navigateToTreatmentDetail } from '@navigation/navigateToDose'
 import { colors } from '@shared/styles/tokens'
 import SignalDot from '@shared/components/ui/SignalDot'
 import { useHomeSignal } from '@dashboard/state/todaySurfaceSignal'
@@ -50,7 +52,6 @@ const DOSE_KINDS = [
   'dose_reminder',
   'dose_reminder_by_plan',
   'dose_reminder_misc',
-  'missed_dose',
   'daily_digest',
 ]
 
@@ -405,6 +406,16 @@ export default function NotificationInboxScreen({ navigation, route }) {
       onNavigate={(view) => {
         let target = DEEP_LINK_TARGETS[view]
         if (!target) return
+        // "Ver tratamento": detalhe quando o item carrega o tratamento; senão, a lista.
+        if (view === 'treatment') {
+          const treatment = resolveInboxTreatment(item)
+          if (treatment) {
+            navigateToTreatmentDetail(treatment.protocolId, treatment.proposedTime, treatment.scheduleTime)
+            return
+          }
+          navigation.navigate(target)
+          return
+        }
         // Guard de deep-link (spec 044/F3): a StockStack não é montada quando o
         // controle de estoque está desligado — navegar pra ROUTES.STOCK crasharia.
         // Redirect silencioso pra Hoje, sem tela de erro/toast (decisão PO).

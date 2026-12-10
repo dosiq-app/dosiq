@@ -14,35 +14,65 @@ export function getNotificationIcon(type: string): {
   label: string
   deepLinkAction: string | null
 } {
+  // Um item por kind que o servidor emite (`kindSchema`, server/notifications/payloads).
+  // `iconName` é o nome do componente Lucide; quem renderiza mapeia nome → componente.
   const map = {
     dose_reminder: {
-      iconName: 'Pill',
+      iconName: 'AlarmClock',
       color: '#006a5e',
       bgColor: 'rgba(0, 106, 94, 0.10)',
       label: 'Lembrete de dose',
       deepLinkAction: 'dashboard',
     },
+    dose_reminder_by_plan: {
+      iconName: 'AlarmClock',
+      color: '#006a5e',
+      bgColor: 'rgba(0, 106, 94, 0.10)',
+      label: 'Lembrete de plano',
+      deepLinkAction: 'bulk-plan',
+    },
+    dose_reminder_misc: {
+      iconName: 'AlarmClock',
+      color: '#006a5e',
+      bgColor: 'rgba(0, 106, 94, 0.10)',
+      label: 'Doses agora',
+      deepLinkAction: 'bulk-misc',
+    },
     stock_alert: {
-      iconName: 'Package',
+      iconName: 'PackageSearch',
       color: '#d97706',
       bgColor: 'rgba(217, 119, 6, 0.10)',
       label: 'Alerta de estoque',
       deepLinkAction: 'stock',
     },
+    stock_expiry_alert: {
+      iconName: 'PackageX',
+      color: '#dc2626',
+      bgColor: 'rgba(220, 38, 38, 0.10)',
+      label: 'Validade do estoque',
+      deepLinkAction: 'stock',
+    },
     // 105: um kind para o aviso de dose mensal e o lembrete de compra; o rótulo serve aos dois.
     supply_reminder: {
-      iconName: 'CalendarClock',
+      iconName: 'PackagePlus',
       color: '#d97706',
       bgColor: 'rgba(217, 119, 6, 0.10)',
       label: 'Lembrete de reposição',
-      deepLinkAction: 'dashboard',
+      deepLinkAction: 'treatment',
     },
-    missed_dose: {
-      iconName: 'AlertTriangle',
-      color: '#dc2626',
-      bgColor: 'rgba(220, 38, 38, 0.10)',
-      label: 'Dose perdida',
-      deepLinkAction: 'history',
+    prescription_alert: {
+      iconName: 'ScrollText',
+      color: '#d97706',
+      bgColor: 'rgba(217, 119, 6, 0.10)',
+      label: 'Receita',
+      deepLinkAction: 'treatment',
+    },
+    titration_alert: {
+      iconName: 'ChartBarIncreasing',
+      color: '#16a34a',
+      bgColor: 'rgba(22, 163, 74, 0.10)',
+      label: 'Troca de etapa',
+      deepLinkAction: 'treatment',
     },
     daily_digest: {
       iconName: 'NotepadText',
@@ -51,47 +81,54 @@ export function getNotificationIcon(type: string): {
       label: 'Resumo do dia',
       deepLinkAction: null,
     },
-    titration_update: {
-      iconName: 'TrendingUp',
-      color: '#16a34a',
-      bgColor: 'rgba(22, 163, 74, 0.10)',
-      label: 'Atualização de titulação',
-      deepLinkAction: 'treatment',
-    },
-    dose_reminder_by_plan: {
-      iconName: 'ListChecks',
-      color: '#006a5e',
-      bgColor: 'rgba(0, 106, 94, 0.10)',
-      label: 'Lembrete de plano',
-      deepLinkAction: 'bulk-plan',
-    },
-    dose_reminder_misc: {
-      iconName: 'Tablets',
-      color: '#006a5e',
-      bgColor: 'rgba(0, 106, 94, 0.10)',
-      label: 'Doses agora',
-      deepLinkAction: 'bulk-misc',
-    },
     adherence_report: {
-      iconName: 'CalendarCheck',
+      iconName: 'CalendarX2',
       color: '#8b5cf6',
       bgColor: 'rgba(139, 92, 246, 0.10)',
       label: 'Relatório diário',
       deepLinkAction: 'history',
     },
     weekly_adherence: {
-      iconName: 'PieChart',
+      iconName: 'FileChartColumn',
       color: '#8b5cf6',
       bgColor: 'rgba(139, 92, 246, 0.10)',
       label: 'Relatório semanal',
-      deepLinkAction: 'stats-weekly',
+      deepLinkAction: 'treatment',
     },
     monthly_report: {
-      iconName: 'BarChart3',
-      color: '#0ea5e9',
-      bgColor: 'rgba(14, 165, 233, 0.10)',
+      iconName: 'FileChartColumn',
+      color: '#8b5cf6',
+      bgColor: 'rgba(139, 92, 246, 0.10)',
       label: 'Relatório mensal',
-      deepLinkAction: 'stats-monthly',
+      deepLinkAction: 'history',
+    },
+    consent_prune_notice: {
+      iconName: 'ShieldUser',
+      color: '#6b7280',
+      bgColor: 'rgba(107, 114, 128, 0.10)',
+      label: 'Conta',
+      deepLinkAction: null,
+    },
+    prune_admin_alert: {
+      iconName: 'ShieldUser',
+      color: '#6b7280',
+      bgColor: 'rgba(107, 114, 128, 0.10)',
+      label: 'Conta',
+      deepLinkAction: null,
+    },
+    dlq_digest: {
+      iconName: 'ShieldUser',
+      color: '#6b7280',
+      bgColor: 'rgba(107, 114, 128, 0.10)',
+      label: 'Aviso do dosiq',
+      deepLinkAction: null,
+    },
+    reactivation_notice: {
+      iconName: 'ShieldUser',
+      color: '#6b7280',
+      bgColor: 'rgba(107, 114, 128, 0.10)',
+      label: 'Aviso do dosiq',
+      deepLinkAction: null,
     },
   }
   return map[type as keyof typeof map] ?? {

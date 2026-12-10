@@ -6,10 +6,10 @@
  */
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
-import { 
-  AlertTriangle, BellOff, CheckCircle2, Bell, 
-  Clock, Package, BarChart2, TrendingUp, ListChecks, Tablets, 
-  PieChart, BarChart3, NotepadText 
+import {
+  AlertTriangle, BellOff, CheckCircle2, Bell, NotepadText,
+  AlarmClock, CalendarX2, PackageSearch, PackagePlus, PackageX,
+  FileChartColumn, ScrollText, ShieldUser, ChartBarIncreasing
 } from 'lucide-react'
 import { getNotificationIcon, formatRelativeTime } from '@dosiq/core'
 import { NOTIFICATION_TYPES, DOSE_RELATED_NOTIFICATION_TYPES } from '@schemas'
@@ -18,17 +18,19 @@ import NotificationActions from './NotificationActions'
 import { parseTelegramMarkdown } from '@features/notifications/utils/markdownParser'
 import './NotificationCard.css'
 
+// Nome do ícone (mapa do core) → componente Lucide. Nome ausente cai no sino.
 const ICON_COMPONENTS = {
-  Pill: Clock,
-  Package,
-  AlertTriangle,
+  AlarmClock,
+  CalendarX2,
+  PackageSearch,
+  PackagePlus,
+  PackageX,
+  FileChartColumn,
+  ScrollText,
+  ShieldUser,
+  ChartBarIncreasing,
   NotepadText,
-  TrendingUp,
-  ListChecks,
-  Tablets,
-  PieChart,
-  BarChart3,
-  Bell
+  Bell,
 }
 
 function resolveTitle(notification, label) {
