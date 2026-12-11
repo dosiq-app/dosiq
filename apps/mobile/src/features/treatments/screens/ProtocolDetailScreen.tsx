@@ -38,6 +38,7 @@ import ErrorState from '@shared/components/states/ErrorState'
 import { useProtocol } from '@treatments/hooks/useProtocols'
 import { useProtocolDelete } from '@treatments/hooks/useProtocolDelete'
 import { useProtocolMutation } from '@treatments/hooks/useProtocolMutation'
+import { useTimeSuggestion } from '@treatments/hooks/useTimeSuggestion'
 import ProtocolDeleteSheet from '@treatments/components/ProtocolDeleteSheet'
 import TimeSuggestionSheet from '@treatments/components/TimeSuggestionSheet'
 import { applyTimeSwap } from '@treatments/utils/applyTimeSwap'
@@ -126,13 +127,19 @@ function useProtocolDetailState() {
 
   const inUseDays = useMemo(() => daysInUse(protocol?.start_date), [protocol])
 
+  const routeSuggestion = useMemo(
+    () => (proposedTime && proposedFrom ? { from: proposedFrom, to: proposedTime } : null),
+    [proposedTime, proposedFrom]
+  )
+  const candidateSuggestion = useTimeSuggestion(id, routeSuggestion)
+
   // Só sugere quando o horário de origem ainda existe e o proposto ainda não está na agenda.
   const timeSuggestion = useMemo(() => {
     const times = protocol?.time_schedule
-    if (!proposedTime || !proposedFrom || !Array.isArray(times)) return null
-    if (!times.includes(proposedFrom) || times.includes(proposedTime)) return null
-    return { from: proposedFrom, to: proposedTime }
-  }, [protocol, proposedTime, proposedFrom])
+    if (!candidateSuggestion || !Array.isArray(times)) return null
+    if (!times.includes(candidateSuggestion.from) || times.includes(candidateSuggestion.to)) return null
+    return candidateSuggestion
+  }, [protocol, candidateSuggestion])
 
   // Fase 2.5 — status derivado (ativo/pausado/finalizado).
   // `activeOverride` permite optimistic UI no toggle Ligado/Desligado: enquanto
