@@ -25,7 +25,7 @@ import { useUnreadNotificationCount } from '@shared/hooks/useUnreadNotificationC
 import { useStockTracking } from '@shared/hooks/useStockTracking'
 import NotificationItem from '@notifications/components/NotificationItem'
 import { resolveInboxTreatment } from '@notifications/utils/inboxText'
-import { navigateToTreatmentDetail } from '@navigation/navigateToDose'
+import { navigateToClinicalReport, navigateToHistory, navigateToTreatmentDetail } from '@navigation/navigateToDose'
 import { colors } from '@shared/styles/tokens'
 import SignalDot from '@shared/components/ui/SignalDot'
 import { useHomeSignal } from '@dashboard/state/todaySurfaceSignal'
@@ -414,6 +414,13 @@ export default function NotificationInboxScreen({ navigation, route }) {
             return
           }
           navigation.navigate(target)
+          return
+        }
+        // Relatórios: mesmo destino do toque no push (Histórico no dia do aviso; mensal no relatório clínico).
+        if (view === 'history') {
+          const nav = item.provider_metadata?.navigation
+          if (nav?.screen === 'clinical-report') navigateToClinicalReport()
+          else navigateToHistory(nav?.params?.date)
           return
         }
         // Guard de deep-link (spec 044/F3): a StockStack não é montada quando o

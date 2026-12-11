@@ -156,7 +156,9 @@ export function useHistoryMutation({ onSuccess }: { onSuccess?: () => void | Pro
         if (onSuccess) await onSuccess()
         return { success: true }
       } catch (err) {
-        const message = err?.message || 'Não foi possível marcar esta dose.'
+        // Erro de transporte/runtime não vai cru para a UI (texto técnico, às vezes em inglês).
+        console.error('[useHistoryMutation] skipUnlogged:', err)
+        const message = 'Não foi possível marcar esta dose.'
         setError(message)
         return { success: false, message }
       } finally {

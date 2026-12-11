@@ -13,7 +13,7 @@ const CTA_MAP = {
   prescription_alert:    { label: 'Ver tratamento',     action: 'treatment' },
   stock_expiry_alert:    { label: 'Ver estoque',        action: 'stock' },
   adherence_report:      { label: 'Ver histórico',      action: 'history' },
-  monthly_report:        { label: 'Ver histórico',      action: 'history' },
+  monthly_report:        { label: 'Ver relatório',      action: 'history' },
   weekly_adherence:      { label: 'Ver tratamento',     action: 'treatment' },
   titration_alert:       { label: 'Ver tratamento',     action: 'treatment' },
   supply_reminder:       { label: 'Ver tratamento',     action: 'treatment' },

@@ -524,7 +524,7 @@ export default function ProtocolDetailScreen() {
         isDeleting={isDeleting}
       />
       <TimeSuggestionSheet
-        open={timeSheetOpen}
+        open={timeSheetOpen && !!timeSuggestion}
         from={timeSuggestion?.from ?? null}
         to={timeSuggestion?.to ?? null}
         saving={timeSaving}
