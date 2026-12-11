@@ -7,6 +7,11 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Sugestão de horário visível pela navegação (spec 138, Fatia B3 — mobile)
+
+- **Mobile** (`Added`, **patch interno** `0.35.1 → 0.35.2` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314); `Store Note Readiness: sim`):
+  - Detalhe do tratamento: o cartão de horário sugerido aparece também ao abrir o tratamento pelo app, não só pelo toque no push ou na Avisos. Vale pelo último insight semanal de horário daquele tratamento (até 28 dias) e some quando o horário já foi ajustado ou o horário de origem saiu da agenda.
+
 ### Relatórios de adesão com ação no app (spec 138, Fatia B2 — mobile)
 
 - **Mobile** (`Added`, **patch interno** `0.35.0 → 0.35.1` — build interno do trem; vira **minor 0.36.0** no corte; canal: **build de loja** (R-314); `Store Note Readiness: sim`):
