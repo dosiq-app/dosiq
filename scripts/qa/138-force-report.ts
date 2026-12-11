@@ -5,9 +5,9 @@
 //
 // Uso:
 //   set -a; . apps/web/.env.qa; set +a
-//   npx tsx scripts/qa/138-force-report.ts --email eu@dosiq.app --kind daily   --now 2026-12-11T09:00:00-03:00
-//   npx tsx scripts/qa/138-force-report.ts --email eu@dosiq.app --kind weekly  --now 2026-12-13T09:00:00-03:00
-//   npx tsx scripts/qa/138-force-report.ts --email eu@dosiq.app --kind monthly --now 2027-01-01T09:00:00-03:00
+//   npx tsx scripts/qa/138-force-report.ts --email <conta-qa> --kind daily   --now 2026-12-11T09:00:00-03:00
+//   npx tsx scripts/qa/138-force-report.ts --email <conta-qa> --kind weekly  --now 2026-12-13T09:00:00-03:00
+//   npx tsx scripts/qa/138-force-report.ts --email <conta-qa> --kind monthly --now 2027-01-01T09:00:00-03:00
 //   --dry  ⇒ só imprime o payload, não envia.
 
 import { Expo } from 'expo-server-sdk';
