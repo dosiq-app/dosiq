@@ -7,7 +7,7 @@ import { fetchLatestTimeSuggestion, type TimeSuggestionPair } from '../services/
 
 export function useTimeSuggestion(protocolId: string | null | undefined, fromRoute: TimeSuggestionPair | null) {
   // States
-  const [stored, setStored] = useState<TimeSuggestionPair | null>(null)
+  const [stored, setStored] = useState<{ protocolId: string; pair: TimeSuggestionPair | null } | null>(null)
 
   // Effects
   useFocusEffect(
@@ -16,7 +16,7 @@ export function useTimeSuggestion(protocolId: string | null | undefined, fromRou
       let cancelled = false
       fetchLatestTimeSuggestion(protocolId)
         .then((pair) => {
-          if (!cancelled) setStored(pair)
+          if (!cancelled) setStored({ protocolId, pair })
         })
         .catch(() => {})
       return () => {
@@ -25,7 +25,9 @@ export function useTimeSuggestion(protocolId: string | null | undefined, fromRou
     }, [protocolId, fromRoute])
   )
 
-  return fromRoute ?? stored
+  if (fromRoute) return fromRoute
+  // A leitura é de um tratamento: nunca mostra o par de outro enquanto a nova busca não volta.
+  return stored && stored.protocolId === protocolId ? stored.pair : null
 }
 
 export default useTimeSuggestion
