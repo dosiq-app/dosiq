@@ -16,17 +16,13 @@ import {
   type ReportWindow,
 } from '@dosiq/core';
 import { sweepMissedInstances } from './doseInstanceScheduler.js';
+import { REPORTS_MIN_APP_VERSION } from './_appGates.js';
 
 const logger = createLogger('AdherenceHelpers');
 const ADHERENCE_REPORT_TIME = '09:00';
 const DEFAULT_TIMEZONE = 'America/Sao_Paulo';
 
-/**
- * Versão do app que trata os destinos novos dos relatórios (Histórico numa data com "Pulei",
- * ClinicalReport, horário proposto no detalhe do tratamento). Aparelho abaixo dela recebe a versão
- * `legacy` do payload, ou nada quando `legacy` é null.
- */
-export const REPORTS_MIN_APP_VERSION = '0.35.1';
+export { REPORTS_MIN_APP_VERSION } from './_appGates.js';
 
 const PAGE_SIZE = 1000;
 type Navigation = { screen: string; params: Record<string, unknown> };
@@ -87,7 +83,7 @@ export async function sweepBeforeReport(): Promise<void> {
 async function _loadActiveProtocols(userId: string) {
   const { data, error } = await supabase
     .from('protocols')
-    .select('id, frequency, interval_days, weekdays')
+    .select('id, name, frequency, interval_days, weekdays')
     .eq('user_id', userId)
     .eq('active', true);
   if (error) {
@@ -188,7 +184,7 @@ export async function buildDailyAdherenceData(
   const doses = await _loadDoses(userId, windows.yesterday, tz);
   if (!doses) return null;
   const missed = doses.filter((d) => d.status === 'missed');
-  const copy = buildReportCopy({ kind: 'daily', missed }, displayName);
+  const copy = buildReportCopy({ kind: 'daily', missed });
   if (!copy) return null;
 
   return {
@@ -215,11 +211,17 @@ export async function buildWeeklyAdherenceData(
   const doses28 = await _loadDoses(userId, windows.last28Days, tz);
   if (!doses28) return null;
 
+  // O semanal fala do tratamento como ele está hoje (o toque abre o detalhe dele): o rótulo é o nome
+  // atual do tratamento, não o remédio da dose — dois tratamentos do mesmo remédio se distinguem.
+  const treatmentName = (protocolId: string | null, fallback: string) =>
+    protocols.find((p) => p.id === protocolId)?.name?.trim() || fallback;
+
   const suppressed = await _loadTimingSuppression(userId, now);
-  const shift = suppressed.has('*') ? null : detectTimingShift(doses28, suppressed);
+  const detected = suppressed.has('*') ? null : detectTimingShift(doses28, suppressed);
+  const shift = detected ? { ...detected, medicineName: treatmentName(detected.protocolId, detected.medicineName) } : null;
   if (shift) {
-    const copy = buildReportCopy({ kind: 'weekly_timing', shift, canPrefill: true }, displayName);
-    const legacy = buildReportCopy({ kind: 'weekly_timing', shift, canPrefill: false }, displayName);
+    const copy = buildReportCopy({ kind: 'weekly_timing', shift, canPrefill: true });
+    const legacy = buildReportCopy({ kind: 'weekly_timing', shift, canPrefill: false });
     if (!copy || !legacy) return null;
     return {
       ...copy,
@@ -235,9 +237,13 @@ export async function buildWeeklyAdherenceData(
   }
 
   const doses7 = doses28.filter((d) => d.scheduledForMs >= windows.last7Days.startMs);
-  const gaps = detectConcentratedGaps(doses7);
-  if (!gaps) return null;
-  const copy = buildReportCopy({ kind: 'weekly_gaps', gaps }, displayName);
+  const detectedGaps = detectConcentratedGaps(doses7);
+  if (!detectedGaps) return null;
+  const gaps =
+    detectedGaps.kind === 'medicine'
+      ? { ...detectedGaps, medicineName: treatmentName(detectedGaps.protocolId, detectedGaps.medicineName) }
+      : detectedGaps;
+  const copy = buildReportCopy({ kind: 'weekly_gaps', gaps });
   if (!copy) return null;
   return {
     ...copy,
@@ -267,7 +273,7 @@ export async function buildMonthlyReportData(
   const taken = doses.filter((d) => d.status === 'taken').length;
   const due = taken + doses.filter((d) => d.status === 'missed').length;
   const measures = due > 0 ? await _countMeasures(userId, previousMonth) : 0;
-  const copy = buildReportCopy({ kind: 'monthly', monthKey: previousMonth.monthKey, taken, due, measures }, displayName);
+  const copy = buildReportCopy({ kind: 'monthly', monthKey: previousMonth.monthKey, taken, due, measures });
   if (!copy) return null;
 
   return {

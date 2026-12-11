@@ -184,6 +184,20 @@ describe('checkPrescriptionAlertsViaDispatcher — 076', () => {
     expect(dispatchCount(dispatcher)).toBe(1);
   });
 
+  it('app até a 0.35.0 segue no Estoque: a variante legada vai no appGate', async () => {
+    state.protocolsPages = [{ data: [protocol('gate', 7)], error: null }];
+    state.dedupResponse = { data: [], error: null };
+    const dispatcher = makeDispatcher();
+
+    await checkPrescriptionAlertsViaDispatcher(dispatcher, 'corr-gate');
+
+    const [payload] = alertCalls(dispatcher)[0];
+    expect(payload.data.appGate).toEqual({
+      minAppVersion: '0.35.1',
+      legacy: { navigation: { screen: 'stock', params: {} } },
+    });
+  });
+
   it('dedup fail-open: erro ao consultar notification_log NÃO suprime (melhor duplicar que silenciar)', async () => {
     state.protocolsPages = [{ data: [protocol('b1', 1)], error: null }];
     state.dedupResponse = { data: null, error: { code: '08006', message: 'connection failure' } };

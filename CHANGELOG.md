@@ -7,6 +7,21 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Relatórios de adesão com ação no app (spec 138, Fatia B2 — mobile)
+
+- **Mobile** (`Added`, **patch interno** `0.35.0 → 0.35.1` — build interno do trem; vira **minor 0.36.0** no corte; canal: **build de loja** (R-314); `Store Note Readiness: sim`):
+  - Histórico: a dose sem registro ganha duas saídas, **Tomei** (registra a hora) e **Pulei** (registra o pulo, no horário previsto da dose). O push do resumo diário abre o Histórico já no dia de ontem (antes abria no dia atual).
+  - Detalhe do tratamento: quando o insight semanal mostra que a pessoa registra a dose sempre por volta de outro horário, um cartão abre a confirmação "20:00 → 21:45". Ao tocar em **Alterar lembrete**, só aquele horário muda (os demais ficam), e lembretes e doses futuras se ajustam. "Agora não" não altera nada.
+  - O push do resumo mensal abre o relatório clínico, pronto para compartilhar (antes abria o Histórico). O semanal abre o detalhe do tratamento (antes abria o Hoje).
+  - O push de receita vencendo abre o detalhe do tratamento, onde ficam as datas da receita (antes abria o Estoque). Muda também no servidor; apps até a 0.35.0 seguem abrindo o Estoque.
+  - Detalhe do tratamento: o cartão de horário sugerido ganha visual próprio (fundo neutro, ícone de relógio, ação "Ajustar para HH:MM") e deixa de se confundir com os horários agendados.
+  - Avisos: cada tipo de aviso tem ícone próprio (antes vários caíam no sino genérico). Relatórios e troca de etapa aparecem com o próprio título ("Revisar: 1 dose de ontem"), sem repeti-lo no texto. Relatório semanal, troca de etapa, reposição e receita ganham o toque "Ver tratamento" (abre o tratamento do aviso, ou a lista quando o aviso não aponta um); validade do estoque abre o Estoque.
+
+- **Backend + Core** (`Changed`, sem version source — servidor; vale para todos os apps):
+  - Títulos dos relatórios com assinatura e sem o nome da pessoa: "Revisar: …" no diário e no semanal (só saem quando há algo a revisar) e "Resumo de {mês}" no mensal. O nome só cabia às vezes no título e, na tela de bloqueio, nome + remédio expunha demais.
+  - Semanal fala do tratamento pelo nome atual dele (o que a pessoa editou), e as lacunas passam a ser contadas por tratamento: dois tratamentos do mesmo remédio não somam mais as doses. Texto mais claro: "4 de 5 doses de X ficaram sem registro. Quer revisar o horário?". O diário segue com o nome do remédio da dose, que é o que o Histórico mostra.
+  - Horário deslocado (semanal): "fora do horário" passa a ser mais de 30 min do agendado, e não a tolerância da dose (com a tolerância padrão de 2 h, só tomadas que já seriam perdidas contavam). Basta que 60 % das tomadas estejam deslocadas para o mesmo lado (doses perdidas não entram na conta); o horário proposto sai só das tomadas deslocadas.
+
 ### Relatórios de adesão viram fato novo, e silêncio quando não há (spec 138, Fatia B1 — servidor)
 
 - **Backend + Core** (`Changed`, **sem version source** — só servidor; web e mobile sem mudança de código, nenhum OTA nem build; `Store Note Readiness: N/A`):

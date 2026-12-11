@@ -10,11 +10,13 @@ const CTA_MAP = {
   dose_reminder_by_plan: { label: 'Registrar plano',   action: 'bulk-plan' },
   dose_reminder_misc:    { label: 'Registrar doses',   action: 'bulk-misc' },
   stock_alert:           { label: 'Ver estoque',        action: 'stock' },
-  prescription_alert:    { label: 'Ver estoque',        action: 'stock' },
-  missed_dose:           { label: 'Registrar atrasada', action: 'history' },
+  prescription_alert:    { label: 'Ver tratamento',     action: 'treatment' },
+  stock_expiry_alert:    { label: 'Ver estoque',        action: 'stock' },
   adherence_report:      { label: 'Ver histórico',      action: 'history' },
-  monthly_report:        { label: 'Ver histórico',      action: 'history' },
-  titration_update:      { label: 'Ver tratamento',     action: 'treatment' },
+  monthly_report:        { label: 'Ver relatório',      action: 'history' },
+  weekly_adherence:      { label: 'Ver tratamento',     action: 'treatment' },
+  titration_alert:       { label: 'Ver tratamento',     action: 'treatment' },
+  supply_reminder:       { label: 'Ver tratamento',     action: 'treatment' },
   daily_digest:          null,
 }
 
@@ -33,7 +35,7 @@ export default function NotificationActions({
   const { notification_type } = notification
   // Spec 044/F3: sem CTA "Ver estoque" quando o controle de estoque está desligado
   // (a StockStack não existe na nav — o item fica sem ação, não quebra).
-  const isStockNotification = notification_type === 'stock_alert' || notification_type === 'prescription_alert'
+  const isStockNotification = notification_type === 'stock_alert' || notification_type === 'stock_expiry_alert'
   const cta = (isStockNotification && !stockTrackingEnabled) ? null : CTA_MAP[notification_type]
 
   // Caso: Dose já tomada individualmente

@@ -317,6 +317,12 @@ function getNavigationMetadata(kind: Kind, data: NotificationEventData, protocol
     }
   }
 
+  // Receita vencendo: as datas da receita só existem no detalhe do tratamento. Sem `protocolId`
+  // (não deveria acontecer) o destino volta ao Estoque, que toda a frota trata.
+  if (kind === 'prescription_alert' && data.protocolId) {
+    return { screen: 'treatment-detail', params: { protocolId: data.protocolId } }
+  }
+
   // Relatórios de adesão: o builder do relatório já escolheu o destino (Histórico numa data,
   // detalhe do tratamento, ClinicalReport).
   if (REPORT_KINDS.has(kind) && data.navigation?.screen) {

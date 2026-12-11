@@ -15,6 +15,7 @@ import { ensureTitrationCategories, handleTitrationNotificationAction, isTitrati
 import {
   navigateToDose,
   navigateToHistory,
+  navigateToClinicalReport,
   navigateToPrivacyData,
   navigateToStock,
   navigateToStockDetail,
@@ -65,12 +66,10 @@ function navigateFromPush(data) {
   // que o RootStack não resolvia ("'Hoje' was not handled" no cold start; `history` idem).
   const navigationData = data.navigation
   const screen = navigationData?.screen
-  if (screen === 'history') {
-    navigateToHistory()
-  } else if (screen === 'privacy-data') {
-    navigateToPrivacyData()
+  if (_navigateToReportDestination(screen, navigationData?.params)) {
+    // aviso informativo: privacidade, Histórico numa data, relatório clínico, detalhe do tratamento
   } else if (screen === 'stock') {
-    // 105 FR-019: `stock_alert`/`stock_expiry_alert`/`prescription_alert` — antes caíam no Hoje (C-12).
+    // 105 FR-019: `stock_alert`/`stock_expiry_alert` (e `prescription_alert` de app antigo) — antes caíam no Hoje (C-12).
     void _navigateToStockTab()
   } else if (screen === 'treatment-detail') {
     void _navigateToSupplyTarget(navigationData?.params)
@@ -78,6 +77,30 @@ function navigateFromPush(data) {
     void _navigateToDoseUnlessResolved(data, screen ? { screen, ...(navigationData?.params ?? {}) } : null)
   }
   debugLog('[usePushNotifications] Navegando para:', screen ?? ROUTES.TODAY)
+}
+
+/**
+ * Destinos de aviso informativo: hub de privacidade e os dos relatórios de adesão. `treatment-detail` sem `supply` é o insight de rotina (o aviso
+ * de compra, com `supply`, segue no `_navigateToSupplyTarget`). true ⇔ tratou o toque.
+ */
+function _navigateToReportDestination(screen, params): boolean {
+  if (screen === 'privacy-data') {
+    navigateToPrivacyData()
+    return true
+  }
+  if (screen === 'history') {
+    navigateToHistory(params?.date)
+    return true
+  }
+  if (screen === 'clinical-report') {
+    navigateToClinicalReport()
+    return true
+  }
+  if (screen === 'treatment-detail' && !params?.supply) {
+    navigateToTreatmentDetail(params?.protocolId, params?.proposedTime, params?.scheduleTime)
+    return true
+  }
+  return false
 }
 
 // 105 FR-019: avisos de compra. Payload inválido ⇒ Hoje; o resto decide `resolveSupplyTarget`.

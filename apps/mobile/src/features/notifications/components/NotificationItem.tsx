@@ -9,23 +9,26 @@ import React, { useState } from 'react'
 import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
-const { AlertTriangle, Bell, Clock, Package, BarChart2, TrendingUp, ListChecks, Tablets, PieChart, BarChart3, NotepadText } = LucideIcons as any
+const { AlertTriangle, Bell, NotepadText, AlarmClock, CalendarX2, PackageSearch, PackagePlus, PackageX, FileChartColumn, ScrollText, ShieldUser, ChartBarIncreasing } = LucideIcons as any
 import { getNotificationIcon, formatRelativeTime } from '@dosiq/core'
 import { parseTelegramMarkdownNative } from '../utils/markdownParser'
+import { usesStoredTitle, stripTelegramTitleLine } from '../utils/inboxText'
 import { colors } from '../../../shared/styles/tokens'
 import NotificationActions from './NotificationActions'
 
+// Nome do ícone (mapa do core) → componente Lucide. Nome ausente cai no sino.
 const ICON_COMPONENTS = {
-  Pill: Clock,
-  Package,
-  AlertTriangle,
+  AlarmClock,
+  CalendarX2,
+  PackageSearch,
+  PackagePlus,
+  PackageX,
+  FileChartColumn,
+  ScrollText,
+  ShieldUser,
+  ChartBarIncreasing,
   NotepadText,
-  TrendingUp,
-  ListChecks,
-  Tablets,
-  PieChart,
-  BarChart3,
-  Bell
+  Bell,
 }
 
 // Renderiza o corpo da notificação (doses ou body text)
@@ -65,14 +68,12 @@ function NotificationItemBody({ doses, displayBody, isDailyDigest, expanded, onT
 }
 
 function resolveTitle(notification, label) {
-  const { notification_type, medicine_name, protocol_name, treatment_plan_name } = notification
+  const { notification_type, medicine_name, treatment_plan_name, title } = notification
+  if (usesStoredTitle(notification_type)) return title || label
   switch (notification_type) {
     case 'dose_reminder':
     case 'stock_alert':
-    case 'missed_dose':
       return medicine_name ?? label
-    case 'titration_update':
-      return protocol_name ?? label
     case 'daily_digest':
       return 'Resumo do dia'
     case 'dose_reminder_by_plan':
@@ -103,10 +104,10 @@ export default function NotificationItem({ notification, wasTaken, onNavigate, s
   const isDoseReminder = ['dose_reminder', 'dose_reminder_by_plan', 'dose_reminder_misc'].includes(notification_type)
   // Notificações de estoque perdem o CTA quando o controle de estoque está desligado
   // (spec 044/F3) — o item histórico continua visível, só sem ação de navegação.
-  const isStockNotification = ['stock_alert', 'prescription_alert'].includes(notification_type)
+  const isStockNotification = ['stock_alert', 'stock_expiry_alert'].includes(notification_type)
 
   const displayTitle = resolveTitle(notification, label)
-  const displayBody  = body ?? null
+  const displayBody  = stripTelegramTitleLine(notification_type, body)
   const doses        = notification.doses ?? null
 
   const IconComponent = ICON_COMPONENTS[iconName] ?? Bell

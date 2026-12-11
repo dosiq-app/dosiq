@@ -52,12 +52,23 @@ describe('buildWeeklyAdherenceData', () => {
     push([]); // notification_log: sem H recente
     const data = await buildWeeklyAdherenceData('u1', 'Ana', 'America/Sao_Paulo', NOW);
     expect(data).toMatchObject({
-      title: 'Ana, Losartana: lembrete às 20:00',
+      title: 'Revisar: horário de Losartana',
       body: 'Nas últimas 4 semanas você registrou por volta de 21:45. Quer ajustar o horário?',
       navigation: { screen: 'treatment-detail', params: { protocolId: 'p1', proposedTime: '21:45', scheduleTime: '20:00' } },
       protocolId: 'p1',
       scheduleTime: '20:00',
       appGate: { minAppVersion: '0.35.1', legacy: { pushBody: expect.stringContaining('Quer revisar o horário?') } },
+    });
+  });
+
+  it('rótulo do semanal = nome atual do tratamento (editado), não o remédio da dose', async () => {
+    push([{ ...DAILY[0], name: 'Losartana noite' }]);
+    push([1, 2, 3, 4, 5, 6, 7].map((d) => row(d, d <= 4 ? null : 0)));
+    push([]);
+    const data = await buildWeeklyAdherenceData('u1', null, 'America/Sao_Paulo', NOW);
+    expect(data).toMatchObject({
+      title: 'Revisar: Losartana noite nesta semana',
+      body: '4 de 7 doses de Losartana noite ficaram sem registro. Quer revisar o horário?',
     });
   });
 
@@ -74,7 +85,7 @@ describe('buildWeeklyAdherenceData', () => {
     push([]);
     const data = await buildWeeklyAdherenceData('u1', null, 'America/Sao_Paulo', NOW);
     expect(data).toMatchObject({
-      title: 'Losartana: 4 doses sem registro',
+      title: 'Revisar: Losartana nesta semana',
       navigation: { screen: 'treatment-detail', params: { protocolId: 'p1' } },
     });
     expect(data?.appGate).toEqual({ minAppVersion: '0.35.1', legacy: { navigation: { screen: 'today', params: {} } } });
@@ -103,7 +114,7 @@ describe('buildMonthlyReportData', () => {
     queue.push({ count: 4, error: null });
     const data = await buildMonthlyReportData('u1', null, 'America/Sao_Paulo', DEC1);
     expect(data).toMatchObject({
-      title: 'Seu resumo de novembro',
+      title: 'Resumo de novembro',
       body: '2 de 3 doses e 4 medidas registradas. Relatório pronto para compartilhar com quem te acompanha.',
       navigation: { screen: 'clinical-report', params: { days: 30 } },
       appGate: { legacy: { navigation: { screen: 'history', params: {} } } },

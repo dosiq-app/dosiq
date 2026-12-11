@@ -172,8 +172,8 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
         userId: 'user1',
         kind: 'adherence_report',
         data: expect.objectContaining({
-          title: 'Ana, ontem ficou 1 dose sem registro',
-          body: 'Losartana, 20:00. Toque para revisar.',
+          title: 'Revisar: 1 dose de ontem',
+          body: 'Losartana, 20:00, sem registro. Toque para revisar.',
           navigation: { screen: 'history', params: { date: '2026-12-01' } },
           appGate: { minAppVersion: '0.35.1', legacy: { navigation: { screen: 'history', params: {} } } },
         }),
@@ -349,7 +349,7 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
         .filter((o) => o !== null);
       expect(doseQueryOrders.length).toBeGreaterThan(0);
       expect(doseQueryOrders.every((o) => o > sweepOrder)).toBe(true);
-      expect(data).toMatchObject({ title: 'Ana, ontem ficou 1 dose sem registro' });
+      expect(data).toMatchObject({ title: 'Revisar: 1 dose de ontem' });
     });
 
     it('drain de várias linhas no mesmo minuto varre uma vez só', async () => {
@@ -372,7 +372,7 @@ describe('Tasks Service - Wave 11 Refactor & Phase 3', () => {
 
       const data = await buildDailyAdherenceData('user1', 'Ana');
 
-      expect(data).toMatchObject({ body: 'Losartana, 20:00. Toque para revisar.' });
+      expect(data).toMatchObject({ body: 'Losartana, 20:00, sem registro. Toque para revisar.' });
     });
 
     it('varredura que falhou não se repete a cada linha do drain', async () => {
