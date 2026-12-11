@@ -24,9 +24,14 @@ export interface ReportDose {
 }
 
 export const TIMING_MIN_SAMPLES = 5
-export const TIMING_MIN_SHARE = 0.7
+export const TIMING_MIN_SHARE = 0.6
 export const TIMING_MAX_IQR_MINUTES = 30
-export const TIMING_DEFAULT_TOLERANCE_MINUTES = 30
+/**
+ * Desvio que conta como hábito fora do horário. Fixo, e NÃO a tolerância da dose: a tolerância
+ * decide se a dose foi perdida (2 h por padrão); usá-la aqui faria o H só enxergar tomadas que já
+ * seriam perdidas.
+ */
+export const TIMING_DRIFT_MINUTES = 30
 export const TIMING_ROUND_MINUTES = 15
 export const TIMING_SUPPRESSION_DAYS = 28
 export const GAPS_MIN_MISSED = 2
@@ -88,18 +93,17 @@ export interface TimingShift {
 
 type ShiftCandidate = TimingShift & { share: number }
 
-/** Desvios (min) das tomadas e quantas caíram fora da tolerância de cada lado. */
+/** Desvios (min) das tomadas e os que passaram do desvio de hábito, por lado. */
 function deviationsOf(group: ReadonlyArray<ReportDose>) {
   const deviations: number[] = []
-  let later = 0
-  let earlier = 0
+  const later: number[] = []
+  const earlier: number[] = []
   for (const d of group) {
     if (d.status !== 'taken' || d.takenAtMs === null) continue
     const dev = (d.takenAtMs - d.scheduledForMs) / MS_PER_MINUTE
-    const tol = d.toleranceMinutes ?? TIMING_DEFAULT_TOLERANCE_MINUTES
     deviations.push(dev)
-    if (dev > tol) later++
-    else if (dev < -tol) earlier++
+    if (dev > TIMING_DRIFT_MINUTES) later.push(dev)
+    else if (dev < -TIMING_DRIFT_MINUTES) earlier.push(dev)
   }
   return { deviations, later, earlier }
 }
@@ -110,11 +114,14 @@ function evaluateTimingGroup(group: ReadonlyArray<ReportDose>): ShiftCandidate |
   if (scheduledMinutes === null) return null
   const { deviations, later, earlier } = deviationsOf(group)
   if (deviations.length < TIMING_MIN_SAMPLES) return null
-  if (later > 0 && earlier > 0) return null
-  const share = (later + earlier) / group.length
+  if (later.length > 0 && earlier.length > 0) return null
+  // Hábito de horário se mede nas TOMADAS: a dose perdida já é assunto do L.
+  const drifted = later.length > 0 ? later : earlier
+  const share = drifted.length / deviations.length
   if (share < TIMING_MIN_SHARE) return null
 
-  const sorted = [...deviations].sort((a, b) => a - b)
+  // Consistência e horário proposto saem só das tomadas deslocadas (o hábito em si).
+  const sorted = [...drifted].sort((a, b) => a - b)
   if (quantile(sorted, 0.75) - quantile(sorted, 0.25) > TIMING_MAX_IQR_MINUTES) return null
   const rounded = Math.round(quantile(sorted, 0.5) / TIMING_ROUND_MINUTES) * TIMING_ROUND_MINUTES
   if (rounded === 0) return null
@@ -124,14 +131,14 @@ function evaluateTimingGroup(group: ReadonlyArray<ReportDose>): ShiftCandidate |
     medicineName: group[0].medicineName,
     scheduleTime: fromMinutes(scheduledMinutes),
     proposedTime: fromMinutes(scheduledMinutes + rounded),
-    direction: later > 0 ? 'later' : 'earlier',
+    direction: later.length > 0 ? 'later' : 'earlier',
     samples: deviations.length,
     due: group.length,
     share,
   }
 }
 
-/** H: o par protocolo × horário com maior proporção fora da tolerância, ou null. */
+/** H: o par protocolo × horário com maior proporção de tomadas deslocadas, ou null. */
 export function detectTimingShift(
   doses: ReadonlyArray<ReportDose>,
   suppressedKeys: ReadonlySet<string> = new Set()
@@ -180,7 +187,7 @@ function mostMissedProtocol(group: ReadonlyArray<ReportDose>): string | null {
   return best
 }
 
-/** L: grupo (turno ou remédio) com ≥2 sem registro somando ≥40 % das doses dele; o maior vence. */
+/** L: grupo (turno ou tratamento — remédio quando a dose não aponta tratamento) com ≥2 sem registro somando ≥40 % das doses dele; o maior vence. */
 export function detectConcentratedGaps(doses: ReadonlyArray<ReportDose>): ConcentratedGaps | null {
   const due = doses.filter(isDue)
   let best: ConcentratedGaps | null = null
@@ -196,7 +203,7 @@ export function detectConcentratedGaps(doses: ReadonlyArray<ReportDose>): Concen
     const missed = group.filter((d) => d.status === 'missed').length
     consider({ kind: 'shift', shift: shift as DayShift, missed, due: group.length, protocolId: mostMissedProtocol(group) })
   }
-  for (const [, group] of groupBy(due, (d) => d.medicineId ?? d.medicineName)) {
+  for (const [, group] of groupBy(due, (d) => d.protocolId ?? d.medicineId ?? d.medicineName)) {
     const missed = group.filter((d) => d.status === 'missed').length
     consider({ kind: 'medicine', medicineName: group[0].medicineName, missed, due: group.length, protocolId: mostMissedProtocol(group) })
   }

@@ -12,7 +12,7 @@ import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/nativ
 // Pen/CircleCheck — existem em runtime, só não no .d.ts) — ver nota em TreatmentsScreen.tsx
  
 import * as LucideIcons from 'lucide-react-native'
-const { ArrowLeft, ChevronRight, Clock, Edit3, Trash2 } = LucideIcons as any
+const { ArrowLeft, ChevronRight, Clock, ClockFading, Edit3, Trash2 } = LucideIcons as any
 import MedicineIcon from '@shared/components/ui/MedicineIcon'
 import {
   formatDatePtBR,
@@ -637,15 +637,23 @@ function DosageFrequencySection({ protocol, medicine, frequencyLabel, dailyIntak
               accessibilityRole="button"
               accessibilityLabel={`Ajustar o lembrete de ${timeSuggestion.from} para ${timeSuggestion.to}`}
             >
-              <View style={styles.timeSuggestionBody}>
-                <Text style={styles.timeSuggestionTitle}>
-                  Você tem registrado por volta de {timeSuggestion.to}
-                </Text>
-                <Text style={styles.timeSuggestionDesc}>
-                  Lembrete às {timeSuggestion.from}. Toque para alterar o horário.
-                </Text>
+              <View style={styles.timeSuggestionHeader}>
+                <View style={styles.timeSuggestionIcon}>
+                  <ClockFading size={24} color={colors.text.primary} strokeWidth={2} />
+                </View>
+                <View style={styles.timeSuggestionBody}>
+                  <Text style={styles.timeSuggestionTitle}>
+                    Você tem registrado por volta de {timeSuggestion.to}
+                  </Text>
+                  <Text style={styles.timeSuggestionDesc}>
+                    Dose agendada às {timeSuggestion.from}.
+                  </Text>
+                </View>
               </View>
-              <ChevronRight size={16} color={colors.neutral[400]} strokeWidth={1.5} />
+              <View style={styles.timeSuggestionCta}>
+                <Text style={styles.timeSuggestionCtaText}>Ajustar para {timeSuggestion.to}</Text>
+                <ChevronRight size={16} color={colors.brand.primary} strokeWidth={2} />
+              </View>
             </Pressable>
           ) : null}
         </View>
@@ -836,18 +844,29 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing[2],
   },
+  // Superfície neutra: o verde-claro é dos chips de horário (informação), não de sugestão.
   timeSuggestion: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing[2],
+    gap: spacing[3],
     marginTop: spacing[3],
     padding: spacing[3],
     borderRadius: 12,
-    backgroundColor: colors.primary[50],
+    backgroundColor: colors.neutral[50],
     borderWidth: 1,
-    borderColor: colors.primary[200],
+    borderColor: colors.border.default,
   },
+  timeSuggestionHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing[3] },
+  timeSuggestionIcon: { paddingTop: 1 },
   timeSuggestionBody: { flex: 1, gap: 2 },
+  timeSuggestionCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+    paddingTop: spacing[2],
+    borderTopWidth: 1,
+    borderTopColor: colors.border.default,
+  },
+  timeSuggestionCtaText: { fontSize: 14, fontWeight: '600', color: colors.brand.primary },
   timeSuggestionTitle: { fontSize: 14, fontWeight: '600', color: colors.text.primary },
   timeSuggestionDesc: { fontSize: 13, color: colors.text.secondary },
   timeChip: {

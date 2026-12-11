@@ -52,11 +52,15 @@ describe('detectTimingShift (H)', () => {
     expect(detectTimingShift(series([100, 100, 100, 100, 100]))).not.toBeNull()
   })
 
-  it('69 % ⇒ não; 70 % ⇒ sim (missed conta no denominador)', () => {
-    // 7 de 10 fora (70 %)
-    expect(detectTimingShift(series([100, 100, 100, 100, 100, 100, 100, 'missed', 'missed', 'missed']))).not.toBeNull()
-    // 9 de 13 ≈ 69,2 %
-    expect(detectTimingShift(series([100, 100, 100, 100, 100, 100, 100, 100, 100, 'missed', 'missed', 'missed', 'missed']))).toBeNull()
+  it('58 % ⇒ não; 60 % ⇒ sim (proporção sobre as tomadas)', () => {
+    // 6 de 10 tomadas deslocadas (60 %)
+    expect(detectTimingShift(series([100, 100, 100, 100, 100, 100, 0, 0, 0, 0]))).toMatchObject({ proposedTime: '21:45' })
+    // 7 de 12 ≈ 58,3 %
+    expect(detectTimingShift(series([100, 100, 100, 100, 100, 100, 100, 0, 0, 0, 0, 0]))).toBeNull()
+  })
+
+  it('dose perdida não entra no denominador do H (é assunto do L)', () => {
+    expect(detectTimingShift(series([100, 100, 100, 100, 100, 'missed', 'missed', 'missed', 'missed', 'missed']))).not.toBeNull()
   })
 
   it('IQR 30 ⇒ sim; 31 ⇒ não', () => {
@@ -69,13 +73,18 @@ describe('detectTimingShift (H)', () => {
     expect(detectTimingShift(series([100, 100, 100, 100, 100, -40]))).toBeNull()
   })
 
-  it('tolerância nula ⇒ piso de 30 min', () => {
-    expect(detectTimingShift(series([29, 29, 29, 29, 29], { toleranceMinutes: null }))).toBeNull()
+  it('desvio de hábito é 30 min fixos: 30 ⇒ não; 31 ⇒ sim', () => {
+    expect(detectTimingShift(series([30, 30, 30, 30, 30]))).toBeNull()
+    expect(detectTimingShift(series([31, 31, 31, 31, 31]))).not.toBeNull()
+  })
+
+  it('independe da tolerância da dose (120 min, tomadas a +45 ⇒ propõe +45)', () => {
+    expect(detectTimingShift(series([45, 45, 45, 45, 45], { toleranceMinutes: 120 }))).toMatchObject({ proposedTime: '20:45' })
     expect(detectTimingShift(series([45, 45, 45, 45, 45], { toleranceMinutes: null }))).toMatchObject({ proposedTime: '20:45' })
   })
 
-  it('tolerância da instância é o piso (60 ⇒ 45 min não conta)', () => {
-    expect(detectTimingShift(series([45, 45, 45, 45, 45], { toleranceMinutes: 60 }))).toBeNull()
+  it('IQR e mediana medem só as tomadas deslocadas', () => {
+    expect(detectTimingShift(series([45, 45, 45, 50, 45, 45, 0, -5, 5, 0]))).toMatchObject({ proposedTime: '20:45' })
   })
 
   it('supressão de 28 d pelo par protocolo × horário', () => {
@@ -146,6 +155,18 @@ describe('detectConcentratedGaps (L)', () => {
       dose(5, { status: 'taken', scheduleTime: '21:00' }),
     ]
     expect(detectConcentratedGaps(doses)).toMatchObject({ kind: 'medicine', medicineName: 'Losartana', missed: 3, due: 6 })
+  })
+
+  it('mesmo remédio em 2 tratamentos ⇒ cada tratamento é um grupo (denominador não se soma)', () => {
+    const doses = [
+      dose(0, { status: 'missed', scheduleTime: '08:00' }),
+      dose(1, { status: 'missed', scheduleTime: '14:00' }),
+      dose(2, { status: 'taken', scheduleTime: '21:00' }),
+      dose(3, { status: 'taken', scheduleTime: '08:00', protocolId: 'p2' }),
+      dose(4, { status: 'taken', scheduleTime: '14:00', protocolId: 'p2' }),
+      dose(5, { status: 'taken', scheduleTime: '21:00', protocolId: 'p2' }),
+    ]
+    expect(detectConcentratedGaps(doses)).toMatchObject({ kind: 'medicine', protocolId: 'p1', missed: 2, due: 3 })
   })
 
   it('1 sem registro ⇒ nada; 2 de 6 (33 %) ⇒ nada; 2 de 5 (40 %) ⇒ dispara; 3 de 7 ⇒ dispara', () => {
