@@ -64,7 +64,7 @@ function alertOf(c: (typeof STOCK_FORECAST_CASES)[number]) {
     dosageUnit: c.medicine.dosage_unit,
     dosagePerPill: c.medicine.dosage_per_pill,
   };
-  return _computeStockAlertPayload(c.medicine.id, stock, c.protocols, []);
+  return _computeStockAlertPayload(c.medicine.id, stock, c.protocols, [], STOCK_FORECAST_AS_OF);
 }
 
 async function estoqueOf(c: (typeof STOCK_FORECAST_CASES)[number]) {
@@ -74,6 +74,7 @@ async function estoqueOf(c: (typeof STOCK_FORECAST_CASES)[number]) {
     data: [{ ...c.medicine, stock: [{ quantity: c.quantity }], protocols: c.protocols }],
     error: null,
   });
+  mockDataQueue.push({ data: { timezone: 'America/Sao_Paulo' }, error: null });
   await handleEstoque(bot, { chat: { id: 1 } });
   const text = String(bot.sendMessage.mock.calls[0]?.[1] ?? '');
   return { text, low: text.includes('estoque baixo') };

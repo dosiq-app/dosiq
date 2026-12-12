@@ -1,7 +1,7 @@
 // server/services/notificationMetrics.js
 import { createLogger } from '../bot/logger.js';
 import { 
-  getNow, 
+  getRawNow, 
   getServerTimestamp, 
   addMinutes 
 } from '../utils/dateUtils.js';
@@ -64,7 +64,7 @@ class MetricsStore {
    */
   cleanup() {
     const cutoff = addMinutes(-METRICS_RETENTION_MINUTES);
-    // eslint-disable-next-line no-restricted-syntax -- chave interna; escrita e leitura usam o mesmo deslocamento (spec 077 Non-Goal)
+    // eslint-disable-next-line no-restricted-syntax -- chave interna em UTC, igual à da escrita (getServerTimestamp)
     const cutoffKey = cutoff.toISOString().slice(0, 16);
 
     const cleanMap = (map) => {
@@ -204,13 +204,13 @@ function percentile(arr, p) {
  * @returns {object} Métricas agregadas
  */
 export function getMetrics(windowMinutes = 5) {
-  const now = getNow();
+  const now = getRawNow();
   const keys = [];
   
   // Gerar chaves dos últimos N minutos
   for (let i = 0; i < windowMinutes; i++) {
     const d = addMinutes(-i, now);
-    // eslint-disable-next-line no-restricted-syntax -- chave interna; escrita e leitura usam o mesmo deslocamento (spec 077 Non-Goal)
+    // eslint-disable-next-line no-restricted-syntax -- chave interna em UTC, igual à da escrita (getServerTimestamp)
     keys.push(d.toISOString().slice(0, 16));
   }
 

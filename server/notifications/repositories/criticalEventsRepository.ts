@@ -12,7 +12,7 @@
 //   envio      → por APARELHO (decidido no canal, não aqui)
 
 import { createLogger } from '../../bot/logger.js'
-import { getNow } from '../../utils/dateUtils.js'
+import { getRawNow } from '../../utils/dateUtils.js'
 
 const logger = createLogger('CriticalEventsRepository')
 
@@ -299,7 +299,7 @@ const EVENT_DEVICE_CAPABILITY = 'device_capability'
 export async function findLatestIncapableAt(
   client: SupabaseLike,
   userId: string,
-  now: Date = getNow(),
+  now: Date = getRawNow(),
   before: string | null = null
 ): Promise<string | null> {
   let query = client

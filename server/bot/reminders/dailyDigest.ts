@@ -2,6 +2,7 @@ import { supabase } from '../../services/supabase.js';
 import { createLogger } from '../logger.js';
 import { shouldSendNotification } from '../../services/notificationDeduplicator.js';
 import { getCurrentTimeInTimezone, getProtocolPeriodPrefilter } from '../../utils/dateUtils.js';
+import { resolveUserTimezone } from '../../utils/timezone.js';
 import { isProtocolActiveOnDate, getTodayLocal as getTodayLocalInTz } from '@dosiq/core';
 // 109 (E-2): regra do minuto exato em fonte única — o gate do tick usa a MESMA.
 import { isLegacyDigestMinute } from '../../notifications/windows.js';
@@ -13,7 +14,7 @@ async function _getEligibleUsersForDigest(users, correlationId) {
   for (const user of users) {
     const userId = user.user_id;
     try {
-      const timezone = user.timezone || 'America/Sao_Paulo';
+      const timezone = resolveUserTimezone(user.timezone, { userId });
       const digestTime = (user.digest_time || '07:00').slice(0, 5);
       const currentHHMM = getCurrentTimeInTimezone(timezone);
 

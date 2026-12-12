@@ -1,6 +1,7 @@
 import { _fetchAllPages, _fetchAllPagesByUsers } from './_pagination.js';
 import { createLogger } from '../logger.js';
 import { parseISO } from '../../utils/dateUtils.js';
+import { resolveUserTimezone } from '../../utils/timezone.js';
 import { deriveStockForecast, getTodayLocal } from '@dosiq/core';
 
 const logger = createLogger('StockAlerts');
@@ -18,10 +19,10 @@ const logger = createLogger('StockAlerts');
  * planejada (105) não alerta — quem cobre é o `supply_reminder`. `steps` ausente ⇒ [] ⇒ só a regra
  * do esparso vale: erra para o lado AUDÍVEL (INV-4).
  *
- * `asOf`: o mesmo "hoje" de antes (`getTodayLocal()` = America/Sao_Paulo); corrigir para o fuso do
- * usuário é da spec 077, não daqui (RC3 E-5).
+ * `asOf`: o "hoje" (YYYY-MM-DD) no fuso de agenda da usuária — obrigatório: o chamador conhece a
+ * usuária, esta função não.
  */
-export function _computeStockAlertPayload(medicineId, stock, protocols, steps: any[] = [], asOf: string = getTodayLocal()) {
+export function _computeStockAlertPayload(medicineId, stock, protocols, steps: any[], asOf: string) {
   const forecast = deriveStockForecast({
     medicineId,
     medicine: {
@@ -43,8 +44,8 @@ export function _computeStockAlertPayload(medicineId, stock, protocols, steps: a
   };
 }
 
-async function _processUserStockAlert(userId, medicineId, stock, protocols, steps, dispatcher, correlationId) {
-  const data = _computeStockAlertPayload(medicineId, stock, protocols, steps);
+async function _processUserStockAlert(userId, medicineId, stock, protocols, steps, asOf, dispatcher, correlationId) {
+  const data = _computeStockAlertPayload(medicineId, stock, protocols, steps, asOf);
   if (!data) return;
 
   logger.info(`Disparando alerta de estoque baixo: ${data.medicineName} (${data.daysRemaining} dias / ${data.remaining} doses)`, {
@@ -266,6 +267,10 @@ export async function checkStockAlertsViaDispatcher(dispatcher, correlationId) {
 
     const { protocolsByMedicine, stockByMedicine, stepsByUser } =
       await _scanStockAlertCandidates(trackingUsers, correlationId);
+    const todayByUser = new Map<string, string>(trackingUsers.map((u: any) => [
+      u.user_id,
+      getTodayLocal(resolveUserTimezone(u.timezone, { userId: u.user_id })),
+    ]));
 
     for (const key in stockByMedicine) {
       const [userId, medicineId] = key.split('_');
@@ -274,7 +279,8 @@ export async function checkStockAlertsViaDispatcher(dispatcher, correlationId) {
 
       if (protocols.length === 0) continue;
 
-      await _processUserStockAlert(userId, medicineId, stock, protocols, stepsByUser[userId] || [], dispatcher, correlationId);
+      const asOf = todayByUser.get(userId) ?? getTodayLocal(resolveUserTimezone(null));
+      await _processUserStockAlert(userId, medicineId, stock, protocols, stepsByUser[userId] || [], asOf, dispatcher, correlationId);
     }
 
     // 012 Fase A / eixo de validade biológica (ADR-059): o produtor legado

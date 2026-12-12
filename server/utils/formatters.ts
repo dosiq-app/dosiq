@@ -1,15 +1,4 @@
 import { calculateTitrationData, STOCK_LOW_DAYS } from '@dosiq/core';
-import {
-  getCurrentTime as getLocalTime
-} from './dateUtils.js';
-
-/**
- * Format time in HH:MM format for Brazil timezone (legacy)
- * @deprecated Use getCurrentTime from dateUtils.js instead
- */
-export function getCurrentTime() {
-  return getLocalTime();
-}
 
 
 /**

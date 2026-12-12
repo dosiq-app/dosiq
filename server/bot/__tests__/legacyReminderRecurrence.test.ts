@@ -82,13 +82,38 @@ describe('lembrete legado no fuso da usuária — Asia/Tokyo às 23:30 de SP', (
   });
 
   it('PO-4: alternado decide pelo dia de Tóquio nos dois eixos (11/05 é dia de dose)', async () => {
-    // A hora do lembrete legado segue SP (Non-Goal): o horário agendado é o 23:30 de SP.
-    tables.protocols = [protocol({ frequency: 'dias_alternados', time_schedule: ['23:30'] })];
+    // A hora também é a de Tóquio: 23:30 de SP = 11:30 de 11/05 em Tóquio.
+    tables.protocols = [protocol({ frequency: 'dias_alternados', time_schedule: ['11:30'] })];
     expect(await dispatched()).toBe(1);
   });
 
   it('tratamento encerrado ontem em Tóquio (= hoje em SP) não dispara', async () => {
-    tables.protocols = [protocol({ end_date: '2026-05-10', time_schedule: ['23:30'] })];
+    tables.protocols = [protocol({ end_date: '2026-05-10', time_schedule: ['11:30'] })];
     expect(await dispatched()).toBe(0);
+  });
+
+  it('horário agendado na hora de SP não dispara para quem está em Tóquio', async () => {
+    tables.protocols = [protocol({ time_schedule: ['23:30'] })];
+    expect(await dispatched()).toBe(0);
+  });
+});
+
+describe('fuso inválido de uma usuária não derruba o lote (PO-SEC-1)', () => {
+  it('3 usuárias, 1 com fuso inválido: as 3 recebem; a inválida no horário de SP', async () => {
+    vi.setSystemTime(atSpNoon('2026-05-04'));
+    tables.user_settings = [
+      { user_id: 'user-1', timezone: 'America/Sao_Paulo', notification_mode: 'realtime' },
+      { user_id: 'user-2', timezone: 'Foo/Bar', notification_mode: 'realtime' },
+      { user_id: 'user-3', timezone: 'America/Porto_Velho', notification_mode: 'realtime' },
+    ];
+    tables.protocols = [
+      protocol({ id: 'p1', user_id: 'user-1' }),
+      protocol({ id: 'p2', user_id: 'user-2' }),
+      protocol({ id: 'p3', user_id: 'user-3', time_schedule: ['11:00'] }),
+    ];
+    const dispatcher = { dispatch: vi.fn(async (_a: any) => ({ success: true })) };
+    await checkRemindersViaDispatcher(dispatcher, 'corr');
+    const users = dispatcher.dispatch.mock.calls.map(([a]) => a.userId).sort();
+    expect(users).toEqual(['user-1', 'user-2', 'user-3']);
   });
 });

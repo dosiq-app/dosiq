@@ -5,7 +5,7 @@
 import { createClient } from '@supabase/supabase-js'
 import ws from 'ws'
 import { z } from 'zod'
-import { getNow, getServerTimestamp } from '../../utils/dateUtils.js'
+import { getRawNow, getServerTimestamp } from '../../utils/dateUtils.js'
 
 const supabase = createClient(
   (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL) as string,
@@ -79,7 +79,7 @@ export const notificationDeviceRepository = {
     deviceName,
     deviceFingerprint,
     appVersion,
-    now = getNow(),
+    now = getRawNow(),
   }: UpsertDeviceParams): Promise<void> {
     const parsed = upsertSchema.safeParse({ userId, appKind, platform, provider, pushToken, deviceName, deviceFingerprint, appVersion })
     if (!parsed.success) {

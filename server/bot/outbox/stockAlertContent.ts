@@ -8,6 +8,8 @@
 
 import { supabase } from '../../services/supabase.js';
 import { createLogger } from '../logger.js';
+import { getTodayLocal } from '@dosiq/core';
+import { resolveUserTimezone } from '../../utils/timezone.js';
 import { _buildProtocolsAndStockMaps, _computeStockAlertPayload, TITRATION_STEP_SCAN_COLUMNS } from '../reminders/stockAlerts.js';
 
 const logger = createLogger('StockAlertContent');
@@ -27,7 +29,7 @@ export async function buildStockAlertContent(
   // leitura ou coluna NULL = tracking LIGADO — a ausência de dado nunca silencia alerta.
   const { data: settings, error: settingsErr } = await supabase
     .from('user_settings')
-    .select('stock_tracking_enabled')
+    .select('stock_tracking_enabled, timezone')
     .eq('user_id', userId)
     .maybeSingle();
   if (settingsErr) {
@@ -37,10 +39,9 @@ export async function buildStockAlertContent(
   }
 
   // Mesmo predicado de vigência do scan (050 US4/FR-009): tratamento encerrado ou pausado entre
-  // o enqueue e o envio não gera alerta. Data local via Intl (R-020/R-254) — `end_date` é `date`
-  // e o wall-clock UTC do servidor já é o dia seguinte às 21h em GMT−3.
-  const todayLocal = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
-    .format(Date.now());
+  // o enqueue e o envio não gera alerta. `end_date` é `date`: compara com o dia no fuso da usuária
+  // (R-020/R-254), nunca com o relógio UTC do servidor.
+  const todayLocal = getTodayLocal(resolveUserTimezone(settings?.timezone, { userId }));
 
   const { data: protocols, error: protocolsErr } = await supabase
     .from('protocols')
@@ -79,7 +80,7 @@ export async function buildStockAlertContent(
     .eq('user_id', userId);
   if (stepsErr) logger.error('Falha ao ler etapas no envio — predicado sem escada (INV-2)', stepsErr, { userId });
 
-  const payload = _computeStockAlertPayload(subjectId, stock, protocols, steps || []);
+  const payload = _computeStockAlertPayload(subjectId, stock, protocols, steps || [], todayLocal);
   if (!payload) {
     logger.info('Alerta de estoque descartado no envio (deixou de estar baixo)', { userId, medicineId: subjectId });
     return null;

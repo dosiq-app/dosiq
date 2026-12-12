@@ -31,6 +31,8 @@ import {
   planPurchasesForUser,
 } from '../reminders/supplyPlan.js';
 import { isInStockAlertWindow as isInAlertWindow } from '../../notifications/windows.js';
+import { getTodayLocal } from '@dosiq/core';
+import { resolveUserTimezone } from '../../utils/timezone.js';
 
 // Janela do alerta (10:00–10:09 na TZ do usuário) vive em fonte única (109/E-2): o gate do tick
 // usa a MESMA regra para decidir se este enqueue roda.
@@ -51,7 +53,9 @@ function buildVolumeEntries(
     // Mesmo predicado do legado (previsão canônica 072: dias inteiros <= 7, consumo > 0) — uma implementação só.
     // 105 (E-7): o predicado da escada/esparso cala o volume onde o eixo de COMPRA atua — os dois
     // consultam o MESMO predicado, então o mesmo medicamento nunca gera os dois no mesmo dia.
-    const payload = _computeStockAlertPayload(medicineId, stockByMedicine[key], protocols, stepsByUser[userId] || []);
+    const payload = _computeStockAlertPayload(
+      medicineId, stockByMedicine[key], protocols, stepsByUser[userId] || [], getTodayLocal(tzOf(userId))
+    );
     if (!payload) continue;
 
     entries.push({
@@ -204,12 +208,12 @@ export async function enqueueStockAlerts(
   // Filtra ANTES da varredura: fora da janela, nenhuma das duas queries pesadas roda.
   const usersInWindow = users.filter((u: any) => {
     try {
-      return isInAlertWindow(now, u.timezone || 'America/Sao_Paulo');
+      return isInAlertWindow(now, resolveUserTimezone(u.timezone, { userId: u.user_id }));
     } catch (err: any) {
-      // tz corrompida no DB → Intl lança RangeError. Isolar por usuário (Gemini #734): um
-      // registro inválido não pode derrubar o enqueue de todos os outros.
+      // Fuso inválido já cai em SP no resolveUserTimezone; qualquer outra falha fica isolada por
+      // usuário: um registro não pode derrubar o enqueue de todos os outros.
       // Assinatura do logger do bot: (mensagem, erro, dados) — metadados no 3º argumento.
-      logger?.error('[enqueueStockAlerts] tz inválida — usuário pulado', err, {
+      logger?.error('[enqueueStockAlerts] falha na janela do usuário — usuário pulado', err, {
         userId: u.user_id, correlationId,
       });
       return false;
@@ -221,7 +225,7 @@ export async function enqueueStockAlerts(
     await _scanStockAlertCandidates(usersInWindow, correlationId);
 
   const tzByUser = new Map<string, string>(
-    usersInWindow.map((u: any) => [u.user_id, u.timezone || 'America/Sao_Paulo'])
+    usersInWindow.map((u: any) => [u.user_id, resolveUserTimezone(u.timezone, { userId: u.user_id })])
   );
 
   const tzOf = (userId: string) => tzByUser.get(userId) || 'America/Sao_Paulo';

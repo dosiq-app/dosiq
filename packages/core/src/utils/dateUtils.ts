@@ -196,14 +196,46 @@ export function parseISOOrNull(value: string | number | Date | null | undefined)
  * @returns {string} ISO 8601 string (UTC)
  */
 export function getStartOfDayISO(dateStr: string, tz = 'America/Sao_Paulo'): string {
-  const d = new Date(dateStr + 'T00:00:00Z')
-  // Descobrir o offset do fuso para esta data específica.
-  // Reusa getUserTime (Intl.DateTimeFormat + formatToParts) em vez de
-  // toLocaleString('en-CA', hour12:false), que pode retornar AM/PM em
-  // engines sem ICU completo (Hermes/RN, navegadores antigos) — AP-155/R-199.
-  const spHour = getUserTime(d, tz).getHours()
-  const offset = spHour >= 12 ? spHour - 24 : spHour
-  return new Date(d.getTime() - offset * 60 * 60 * 1000).toISOString()
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const wallMidnight = Date.UTC(y, m - 1, d)
+  // Duas passadas: o offset de "meia-noite local" pode diferir do offset no palpite UTC.
+  let instant = wallMidnight - tzOffsetMs(wallMidnight, tz)
+  instant = wallMidnight - tzOffsetMs(instant, tz)
+  // Meia-noite inexistente (DST que pula 00:00→01:00): o dia começa no instante da
+  // virada, que é a meia-noite de parede pelo offset de antes da virada.
+  if (localDayKey(instant, tz) < dateStr) {
+    instant = wallMidnight - tzOffsetMs(instant, tz)
+  }
+  while (localDayKey(instant - 60 * 60 * 1000, tz) === dateStr) instant -= 60 * 60 * 1000
+  return new Date(instant).toISOString()
+}
+
+/** Offset do fuso (relógio de parede − UTC) em ms no instante dado; cobre meia hora e 45 min. */
+function tzOffsetMs(epochMs: number, tz: string): number {
+  const p = wallParts(epochMs, tz)
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
+  return asUtc - (epochMs - (epochMs % 1000 + 1000) % 1000)
+}
+
+function wallParts(epochMs: number, tz: string) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(epochMs))
+  const map: Record<string, number> = {}
+  parts.forEach(p => { if (p.type !== 'literal') map[p.type] = Number(p.value) })
+  return { year: map.year, month: map.month, day: map.day, hour: map.hour % 24, minute: map.minute, second: map.second }
+}
+
+function localDayKey(epochMs: number, tz: string): string {
+  const p = wallParts(epochMs, tz)
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`
 }
 
 /**
@@ -213,8 +245,10 @@ export function getStartOfDayISO(dateStr: string, tz = 'America/Sao_Paulo'): str
  * @returns {string} ISO 8601 string (UTC)
  */
 export function getEndOfDayISO(dateStr: string, tz = 'America/Sao_Paulo'): string {
-  const start = new Date(getStartOfDayISO(dateStr, tz))
-  return new Date(start.getTime() + 24 * 60 * 60 * 1000 - 1).toISOString()
+  // Dia local tem 23, 24 ou 25 h em DST: o fim é o início do dia seguinte − 1 ms.
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
+  return new Date(Date.parse(getStartOfDayISO(next, tz)) - 1).toISOString()
 }
 
 /**
@@ -237,7 +271,7 @@ export function getUserTime(date: Date = new Date(), tz = 'America/Sao_Paulo'): 
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
   })
 
   const parts = formatter.formatToParts(date)

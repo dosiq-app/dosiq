@@ -1,6 +1,7 @@
 import { supabase } from './supabase.js';
 import { createLogger } from '../bot/logger.js';
-import { getTodayLocal } from '../utils/dateUtils.js';
+import { getTodayLocal } from '@dosiq/core';
+import { fetchUserTimezone } from './userTimezone.js';
 
 const logger = createLogger('ProtocolCache');
 
@@ -37,7 +38,7 @@ export async function getActiveProtocols(userId, useCache = true) {
   }
 
   try {
-    const today = getTodayLocal();
+    const today = getTodayLocal(await fetchUserTimezone(userId));
     const { data, error } = await supabase
       .from('protocols')
       .select('*, medicine:medicines(*)')

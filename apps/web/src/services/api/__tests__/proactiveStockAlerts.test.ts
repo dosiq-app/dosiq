@@ -49,8 +49,8 @@ vi.mock('../../../../../../server/utils/formatters.js', () => ({
 }))
 
 vi.mock('../../../../../../server/utils/timezone.js', () => ({
-  getCurrentTimeInTimezone: vi.fn(() => '09:00'),
-  getCurrentDateInTimezone: vi.fn(() => '2025-01-01'),
+  DEFAULT_TIMEZONE: 'America/Sao_Paulo',
+  resolveUserTimezone: vi.fn((tz: unknown) => (typeof tz === 'string' && tz ? tz : 'America/Sao_Paulo')),
 }))
 
 // --- Helpers ---
