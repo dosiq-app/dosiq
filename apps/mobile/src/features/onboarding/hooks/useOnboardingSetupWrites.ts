@@ -45,6 +45,8 @@ function inFlight<T>(ref: { current: Promise<T> | null }, start: () => Promise<T
 export interface SetupWritesInput {
   medicine: Record<string, unknown> | null
   medicineSource: string | null
+  /** Resposta da pergunta de uso do injetável manual; null fora desse caminho. */
+  medicineInjectableUse?: 'inteiro' | 'divide' | null
   treatment: (Record<string, unknown> & { _remind?: boolean }) | null
   /** null = não escolheu no onboarding ⇒ preferência fica no default do banco (estoque ligado). */
   stockTracking: boolean | null
@@ -62,7 +64,8 @@ export function useOnboardingSetupWrites() {
   const pendingMedicine = useRef<Promise<any> | null>(null)
   const pendingProtocol = useRef<Promise<any> | null>(null)
 
-  const writeSetup = useCallback(async ({ medicine, medicineSource, treatment, stockTracking }: SetupWritesInput) => {
+  const writeSetup = useCallback(async ({ medicine, medicineSource, medicineInjectableUse = null, treatment, stockTracking }: SetupWritesInput) => {
+    const useProp = medicineInjectableUse ? { injectableUse: medicineInjectableUse } : null
     // Spec 125 (ADR-131): "Terminar depois" com remédio e sem tratamento grava só o remédio.
     if (!medicine) {
       throw new Error('Dados do onboarding não encontrados. Volte e revise os passos.')
@@ -75,14 +78,14 @@ export function useOnboardingSetupWrites() {
       // 066 E: `source` diz se o 1º remédio veio da caixa, da busca ou digitado (TRACKING_PLAN §5.3).
       const createdMedicine = await timed(
         inFlight(pendingMedicine, () =>
-          medicineService.create(withNormalizedConcentration(medicine), { surface: SURFACES.MOBILE, source: medicineSource }),
+          medicineService.create(withNormalizedConcentration(medicine), { surface: SURFACES.MOBILE, source: medicineSource, ...useProp }),
         ),
       )
       medicineId = createdMedicine.id
       createdMedicineId.current = medicineId
       writtenMedicine.current = medicine
     } else if (writtenMedicine.current !== medicine) {
-      await timed(medicineService.update(medicineId, withNormalizedConcentration(medicine), { surface: SURFACES.MOBILE }))
+      await timed(medicineService.update(medicineId, withNormalizedConcentration(medicine), { surface: SURFACES.MOBILE, ...useProp }))
       writtenMedicine.current = medicine
     }
 

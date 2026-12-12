@@ -8,12 +8,12 @@ import { render as rtlRender, fireEvent, act } from '@testing-library/react-nati
 import { Alert } from 'react-native'
 import MedicineFormScreen from '../MedicineFormScreen'
 
-// 125 1c (AC7.3/AC7.7): campos que este teste lê moram em "Mais detalhes", fechado por padrão — o
-// bloco é aberto logo após o render. O "nasce fechado" tem teste próprio (formsOrder1c.test.tsx).
+// Campos que este teste lê moram em "Mais detalhes" — aberto logo após o render quando nasce fechado
+// (com dado preenchido ele já nasce aberto). O "nasce fechado" tem teste próprio (formsOrder1c.test.tsx).
 function render(ui) {
   const utils = rtlRender(ui)
   const more = utils.queryByTestId('more-details')
-  if (more) fireEvent.press(more)
+  if (more && !more.props.accessibilityState?.expanded) fireEvent.press(more)
   return utils
 }
 
@@ -244,12 +244,14 @@ describe('MedicineFormScreen — sugestões do catálogo (119 B)', () => {
     expect(utils.queryByTestId('catalog-suggestions')).toBeNull()
   })
 
-  it('Princípio Ativo também sugere; "Ver todos" abre a busca com o texto', () => {
+  it('Princípio Ativo sugere só a molécula; o toque preenche o texto e não abre a busca', () => {
     const utils = render(<MedicineFormScreen />)
     typeAndSettle(utils, 'Princípio ativo', 'semaglu')
-    expect(utils.getByRole('button', { name: 'Ozempic, Semaglutida, Novo' })).toBeTruthy()
-    fireEvent.press(utils.getByRole('button', { name: 'Ver todos na lista ANVISA' }))
-    expect(mockSheet.props).toMatchObject({ open: true, initialItem: null, initialQuery: 'semaglu' })
+    expect(utils.queryByRole('button', { name: 'Ozempic, Semaglutida, Novo' })).toBeNull()
+    fireEvent.press(utils.getByRole('button', { name: 'Usar Semaglutida' }))
+    expect(utils.getByDisplayValue('Semaglutida')).toBeTruthy()
+    expect(utils.queryByTestId('ingredient-suggestions')).toBeNull()
+    expect(mockSheet.props).not.toMatchObject({ open: true })
   })
 
   it('aceitar a caixa ⇒ código de classe e registro gravados (PO-119-6)', async () => {
@@ -264,6 +266,7 @@ describe('MedicineFormScreen — sugestões do catálogo (119 B)', () => {
     typeAndSettle(utils, 'Nome', 'tizerpatida')
     fireEvent.changeText(utils.getByLabelText('Concentração'), '5')
     fireEvent.press(utils.getByTestId('presentation-chip-injetavel'))
+    fireEvent.press(utils.getByTestId('injectable-use-divide'))
     fireEvent.press(utils.getByTestId('unit-chip-mg/ml'))
     await act(async () => fireEvent.press(utils.getByText('Salvar remédio')))
     const payload = mockCreate.mock.calls[0][0]
@@ -280,6 +283,7 @@ describe('MedicineFormScreen — sugestões do catálogo (119 B)', () => {
     expect(utils.queryByTestId('catalog-suggestions')).toBeNull()
     fireEvent.changeText(utils.getByLabelText('Concentração'), '5')
     fireEvent.press(utils.getByTestId('presentation-chip-injetavel'))
+    fireEvent.press(utils.getByTestId('injectable-use-divide'))
     fireEvent.press(utils.getByTestId('unit-chip-mg/ml'))
     await act(async () => fireEvent.press(utils.getByText('Salvar remédio')))
     expect(mockCreate).toHaveBeenCalledTimes(1)

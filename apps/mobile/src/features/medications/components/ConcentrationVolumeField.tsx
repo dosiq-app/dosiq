@@ -3,6 +3,10 @@ import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { isLiquidDosageUnit, checkDosePlausibility } from '@dosiq/core'
 import FormInput from '@shared/components/form/FormInput'
 import { colors, spacing } from '@shared/styles/tokens'
+// TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
+import * as LucideIcons from 'lucide-react-native'
+
+const { AlertCircle, ChevronRight } = LucideIcons as any
 
 // FR-031 (ADR-066) · spec 113 (FR-005) · spec 125 (FR-010, AC3.4): denominador do rótulo
 // ("Mounjaro 2,5 mg / 0,5 mL" ⇒ 0,5). Campo na notação da caixa: sem 2º número por padrão (vazio = 1 mL);
@@ -26,8 +30,15 @@ export function ConcentrationVolumeField({ dosageUnit, presentation = null, inpu
   const shown = open || hasValue(inputProps?.value)
   if (!shown) {
     return (
-      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" style={styles.link} testID="volume-shortcut">
-        <Text style={styles.linkText}>Na caixa tem outro número depois da barra?</Text>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.link, pressed && styles.linkPressed]}
+        testID="volume-shortcut"
+      >
+        <AlertCircle size={18} color={colors.status.warning} strokeWidth={2} />
+        <Text style={styles.linkText}>A dosagem tem outro número depois da barra?</Text>
+        <ChevronRight size={18} color={colors.status.warning} strokeWidth={2} />
       </Pressable>
     )
   }
@@ -52,7 +63,17 @@ export function ConcentrationVolumeField({ dosageUnit, presentation = null, inpu
 }
 
 const styles = StyleSheet.create({
-  link: { minHeight: 44, justifyContent: 'center' },
-  linkText: { fontSize: 14, fontWeight: '600', color: colors.brand.primary },
+  link: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+    borderRadius: 12,
+    backgroundColor: colors.status.warningLight,
+  },
+  linkPressed: { opacity: 0.7 },
+  linkText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.status.warning },
   warn: { marginTop: spacing[1], fontSize: 13, lineHeight: 18, color: colors.status.warning },
 })

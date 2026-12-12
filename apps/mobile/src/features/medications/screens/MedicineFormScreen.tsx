@@ -23,7 +23,10 @@ import {
   REGULATORY_CATEGORY_LABELS,
   normalizeRegulatoryCategory,
   labelAmount,
+  injectableUseFromUnit,
+  INJECTABLE_USE_UNITS,
   type CmedStrengthChoice,
+  type InjectableUse,
 } from '@dosiq/core'
 import { useFormState } from '@shared/hooks/useFormState'
 import FormInput from '@shared/components/form/FormInput'
@@ -39,10 +42,11 @@ import { boxKeepsSavedStrength, keepSavedStrength } from '@medications/utils/cat
 import { presentationPatch, SHELF_LIFE_FORMS } from '@medications/utils/presentationPatch'
 import { useCatalogSuggestionSheet } from '@medications/hooks/useCatalogSuggestionSheet'
 import { StrengthChoiceCard } from '@medications/components/StrengthChoiceCard'
-import { PresentationChips, UnitChipsField, ChoiceChips } from '@medications/components/FormFirstStrength'
+import { PresentationChips, UnitChipsField, ChoiceChips, InjectableUseChips, INJECTABLE_WHOLE_HINT } from '@medications/components/FormFirstStrength'
 import { ConcentrationVolumeField } from '@medications/components/ConcentrationVolumeField'
 import FormChangeSheet from '@medications/components/FormChangeSheet'
 import CollapsibleSection from '@shared/components/form/CollapsibleSection'
+import ActiveIngredientField from '@medications/components/ActiveIngredientField'
 import { useFormChangeReview } from '@medications/hooks/useFormChangeReview'
 import { moreDetailsSummary } from '@medications/utils/moreDetailsSummary'
 import { useLeaveMedicineForm } from '@medications/hooks/useLeaveMedicineForm'
@@ -131,25 +135,28 @@ function ScanGenericNote({ scanInfo }) {
   )
 }
 
-// 125 1c (AC7.3): "Mais detalhes" nasce fechado — princípio ativo, tipo em 2 chips, classe, categoria,
-// laboratório. Erro visível em qualquer um abre o bloco sozinho.
-function MedicineMoreDetails({ form, catalog, onIdentificationChange, scanInfo }) {
+// "Mais detalhes" — princípio ativo, tipo em 2 chips, classe, categoria, laboratório. Nasce aberto quando
+// algum deles já tem valor (como o "Mais detalhes" do tratamento); erro visível em qualquer um abre sozinho.
+function MedicineMoreDetails({ form, scanInfo }) {
   const forceOpen = MORE_DETAIL_FIELDS.some((k) => form.touched[k] && form.errors[k])
+  const hasDetails = MORE_DETAIL_FIELDS.some((k) => k !== 'type' && String(form.values[k] ?? '').trim() !== '')
+  const ingredientProps = formProps(form, 'active_ingredient')
   return (
     <CollapsibleSection
       title="Mais detalhes"
       summary={moreDetailsSummary(form.values)}
       forceOpen={forceOpen}
+      defaultOpen={hasDetails}
       testID="more-details"
     >
       <View style={styles.details}>
-        <FormInput
-          name="active_ingredient"
+        <ActiveIngredientField
           label="Princípio ativo"
-          {...formProps(form, 'active_ingredient')}
-          onChange={onIdentificationChange}
+          value={form.values.active_ingredient as string | null}
+          onChange={(v) => form.handleChange('active_ingredient', v)}
+          error={ingredientProps.error as string | undefined}
+          onBlur={ingredientProps.onBlur}
         />
-        <CatalogFieldSuggestions catalog={catalog} field="active_ingredient" />
         <Text style={styles.fieldLabel}>Tipo</Text>
         <ChoiceChips
           options={TYPE_OPTIONS}
@@ -215,6 +222,8 @@ export default function MedicineFormScreen() {
   const isEditing = !!medicine
   // 125 2a (AC8.8): "Corrigir forma" abre com a forma proposta marcada; só "Salvar remédio" grava.
   const proposedPresentation = isEditing ? route.params?.proposedPresentation ?? null : null
+  // Pergunta de uso do injetável sem caixa; a edição vem marcada pela unidade gravada.
+  const [injectableUse, setInjectableUse] = useState<InjectableUse | null>(() => (medicine?.presentation === 'injetavel' ? injectableUseFromUnit(medicine.dosage_unit) : null))
 
   // Memos
   // FormInput espera string. Converter dosage_per_pill (number no DB) para string
@@ -247,6 +256,9 @@ export default function MedicineFormScreen() {
   // (não pode apagar nome/dose/unidade ao editar).
   const form = useFormState(medicineCreateSchema, { initialValues })
   const { create, update, isLoading } = useMedicineMutation()
+  // Remédio sem caixa (nem registro gravado, nem scan/busca aplicados) e injetável ⇒ pergunta de uso.
+  const asksUse = !medicine?.anvisa_registration && !scanInfo && !anvisaFilledLabel && form.values.presentation === 'injetavel'
+  const activeUse = asksUse ? injectableUse : null
   // 125 1c (AC7.5/AC7.10): fila da folha de troca de forma depois de salvar a edição.
   const formChange = useFormChangeReview({ navigation, before: medicine })
   const leave = useLeaveMedicineForm(navigation, route)
@@ -273,6 +285,7 @@ export default function MedicineFormScreen() {
     setAnvisaFilledLabel([scanDraft.name, scanDraft.strengthLabel].filter(Boolean).join(' '))
     setScanInfo(scanDraft)
     setCandidatesDecided(false)
+    setInjectableUse(null)
   }
 
   // Effects
@@ -374,6 +387,7 @@ export default function MedicineFormScreen() {
       )
       // Trocar pela busca descarta a caixa lida antes (o form deixa de ser "lido pelo código").
       setScanInfo(null)
+      setInjectableUse(null)
       if (draft) {
         form.setValues(keepSavedStrength(isEditing ? medicine : null, valuesFromDraft(base, draft, form.values)))
         const extras = draftExtras(draft)
@@ -416,6 +430,18 @@ export default function MedicineFormScreen() {
     [form]
   )
 
+  // Trocar a resposta de uso limpa unidade e volume (o valor de um modo não vale no outro).
+  const handleInjectableUse = useCallback(
+    (use: InjectableUse) => {
+      if (use === injectableUse) return
+      setInjectableUse(use)
+      // Unidade gravada que vale no modo escolhido fica (comprimido 25 mg → injetável em uso inteiro).
+      const keepsUnit = (INJECTABLE_USE_UNITS[use] as readonly string[]).includes(form.values.dosage_unit as string)
+      form.setValues(keepsUnit ? { concentration_volume_ml: use === 'inteiro' ? '' : form.values.concentration_volume_ml } : { dosage_unit: null, concentration_volume_ml: '' })
+    },
+    [form, injectableUse]
+  )
+
   // 125 (FR-004): a forma é escolhida, nunca derivada da unidade.
   const handleUnitChange = useCallback((value: string) => form.handleChange('dosage_unit', value), [form])
 
@@ -444,7 +470,7 @@ export default function MedicineFormScreen() {
     // Smoke 1c (PO 19/11): obrigatórios fora do Zod (forma; dosagem nas formas com força) erram no campo,
     // junto com os do Zod — um único jeito de mostrar campo obrigatório.
     const { presentationMissing, dosageMissing } = missingRequired(form.values)
-    if (presentationMissing || dosageMissing) {
+    if (presentationMissing || dosageMissing || (asksUse && !injectableUse)) {
       setSubmitAttempted(true)
       if (dosageMissing && doseCheckRequired) setDoseChoiceError(true)
       form.validate()
@@ -477,8 +503,9 @@ export default function MedicineFormScreen() {
     // FR-031 (ADR-066): normaliza amount→razão. Líquido c/ denominador ≠ 1 → dosage_per_pill =
     // amount ÷ denominador + grava concentration_volume_ml; senão passthrough (coluna null).
     const payload = { ...form.values, ...normalizeConcentration(form.values) }
+    const useOpt = asksUse && injectableUse ? { injectableUse } : null
     if (isEditing) {
-      const saved = await update(medicine.id, payload)
+      const saved = await (useOpt ? update(medicine.id, payload, useOpt) : update(medicine.id, payload))
       if (!saved) return
       await formChange.afterUpdate({ ...medicine, ...payload, ...(typeof saved === 'object' ? saved : null) })
     } else {
@@ -489,10 +516,10 @@ export default function MedicineFormScreen() {
           dose_edited: scanDoseEdited(form.values, scanInfo),
         })
       }
-      const created = await create(payload, { goBack: false, source: createSource(scanInfo, anvisaFilledLabel) })
+      const created = await create(payload, { goBack: false, source: createSource(scanInfo, anvisaFilledLabel), ...useOpt })
       if (created) leave(typeof created === 'object' ? created : null)
     }
-  }, [form, isEditing, medicine, create, update, anvisaFilledLabel, doseCheckRequired, scanInfo, candidatesDecided, searchDraft, searchCandidatesDecided, formChange, leave])
+  }, [form, isEditing, medicine, create, update, anvisaFilledLabel, doseCheckRequired, scanInfo, candidatesDecided, searchDraft, searchCandidatesDecided, formChange, leave, asksUse, injectableUse])
 
   const handleStrengthChoice = useCallback(
     (choice: CmedStrengthChoice) => {
@@ -570,9 +597,18 @@ export default function MedicineFormScreen() {
         </FormSection>
 
         <FormSection title="Dosagem" required={required.dosageRequired}>
+          {asksUse ? (
+            <InjectableUseChips
+              value={injectableUse}
+              onChange={handleInjectableUse}
+              error={submitAttempted && !injectableUse ? 'Escolha como você usa cada frasco, caneta ou seringa' : null}
+            />
+          ) : null}
+          {asksUse && !injectableUse ? null : (<>
           <FormInput
             name="dosage_per_pill"
             label="Concentração"
+            {...(activeUse === 'inteiro' ? { labelHint: INJECTABLE_WHOLE_HINT } : null)}
             keyboardType="decimal-pad"
             {...formProps(form, 'dosage_per_pill')}
             {...(required.dosageError ? { error: required.dosageError } : null)}
@@ -584,6 +620,7 @@ export default function MedicineFormScreen() {
             unit={form.values.dosage_unit as string | undefined}
             onChange={handleUnitChange}
             error={formProps(form, 'dosage_unit').error as string | undefined}
+            injectableUse={activeUse}
           />
           <StrengthChoiceCard
             askStrength={askStrength}
@@ -597,6 +634,7 @@ export default function MedicineFormScreen() {
             presentation={form.values.presentation as string | undefined}
             inputProps={{ ...formProps(form, 'concentration_volume_ml'), onChange: handleDoseChange }}
           />
+          </>)}
           {required.dosageOptional ? (
             <Text style={styles.optionalHint}>Opcional. O número fica guardado como está na caixa; o app conta por unidade.</Text>
           ) : null}
@@ -613,7 +651,7 @@ export default function MedicineFormScreen() {
           )}
         </FormSection>
 
-        <MedicineMoreDetails form={form} catalog={catalog} onIdentificationChange={handleIdentificationChange} scanInfo={scanInfo} />
+        <MedicineMoreDetails form={form} scanInfo={scanInfo} />
       </ScrollView>
 
       <FormActions

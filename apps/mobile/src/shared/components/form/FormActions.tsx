@@ -45,7 +45,7 @@ export default function FormActions({
   // silenciosamente para ele — é o farol do R-303.
   const keyboardVisible = useKeyboardVisible()
   const bottomPad = keyboardVisible
-    ? spacing[3]
+    ? 0
     : Math.max(spacing[3], insets.bottom)
 
   // Com `footer`, o inset vai para o contêiner: a ação terciária fica ACIMA da barra de gestos.

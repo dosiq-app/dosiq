@@ -8,12 +8,12 @@
 // INV-5: base carregando ou indisponível ⇒ lista vazia, sem spinner nem erro. Nada aqui bloqueia o campo.
 
 import { useEffect, useMemo, useState } from 'react'
-import { suggestByName, SUGGEST_MIN_CHARS } from '@dosiq/core'
+import { suggestByName, SUGGEST_MIN_CHARS, buildActiveIngredientIndex, suggestActiveIngredients, type ActiveIngredientIndex } from '@dosiq/core'
 import { suggestionIndexFor } from '@medications/utils/catalogMatch'
 import { useMedicineDatabase } from '@shared/hooks/useMedicineDatabase'
 
 export const SUGGESTION_DEBOUNCE_MS = 150
-export const SUGGESTION_LIMIT = 5
+export const SUGGESTION_LIMIT = 6
 
 export type CatalogSuggestionState = 'idle' | 'loading' | 'unavailable' | 'empty' | 'results'
 
@@ -56,7 +56,7 @@ export function useCatalogSuggestions(query: string | null | undefined, { enable
   }
 
   const visible = state === 'results' && debounced === trimmed
-  /** Lista completa para o sheet ("Ver todos"): o limite de 5 é do campo, não da busca. */
+  /** Lista completa para o sheet ("Ver todos"): o limite de SUGGESTION_LIMIT é do campo, não da busca. */
   const all = (limit = SHEET_LIMIT) => (index && trimmed ? (({ exact, approx }) => [...exact, ...approx])(suggestByName(index, trimmed, limit)) : [])
   return {
     all,
@@ -65,4 +65,44 @@ export function useCatalogSuggestions(query: string | null | undefined, { enable
     exact: visible && result ? result.exact : [],
     approx: visible && result ? result.approx : [],
   }
+}
+
+// ── Modo só-princípio-ativo ────────────────────────────────────────────────────────────────
+// Moléculas únicas sobre a MESMA base simples (sem índice CMED nem sidecar). O toque só preenche o
+// texto (INV-5: nenhum vínculo, nenhum dado clínico). Base carregando/indisponível ⇒ lista vazia.
+
+const ingredientIndexCache = new WeakMap<object, ActiveIngredientIndex>()
+
+function ingredientIndexFor(items: any[]): ActiveIngredientIndex {
+  let index = ingredientIndexCache.get(items)
+  if (!index) {
+    index = buildActiveIngredientIndex(items)
+    ingredientIndexCache.set(items, index)
+  }
+  return index
+}
+
+export function useActiveIngredientSuggestions(query: string | null | undefined, { enabled }: Options) {
+  // States (R-010)
+  const [debounced, setDebounced] = useState('')
+  const { items } = useMedicineDatabase()
+
+  // Memos
+  const trimmed = enabled ? String(query ?? '').trim() : ''
+  const wantsIndex = trimmed.length >= SUGGEST_MIN_CHARS
+  const index = useMemo(() => (wantsIndex && items ? ingredientIndexFor(items) : null), [wantsIndex, items])
+  const result = useMemo(
+    () => (index && debounced.length >= SUGGEST_MIN_CHARS ? suggestActiveIngredients(index, debounced, SUGGESTION_LIMIT) : null),
+    [index, debounced]
+  )
+
+  // Effects
+  useEffect(() => {
+    if (trimmed.length < SUGGEST_MIN_CHARS) return undefined
+    const timer = setTimeout(() => setDebounced(trimmed), SUGGESTION_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [trimmed])
+
+  const visible = !!result && debounced === trimmed
+  return { exact: visible ? result.exact : [], approx: visible ? result.approx : [] }
 }

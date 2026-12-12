@@ -59,15 +59,16 @@ export const medicineService = {
   ...repo,
 
   // 066 Slice C/D1: `source` (anvisa_search|scan|manual) só no form de cadastro; ausente = não medido.
-  async create(medicine, { surface = null, source = null } = {}) {
+  // `injectableUse` (inteiro|divide) só quando a pergunta de uso foi respondida; enum, sem valor clínico.
+  async create(medicine, { surface = null, source = null, injectableUse = null } = {}) {
     const row = await repo.create(medicine)
-    await logEvent(EVENTS.MEDICINE_ADDED, compact({ surface, source, medicine_id: row?.id }))
+    await logEvent(EVENTS.MEDICINE_ADDED, compact({ surface, source, medicine_id: row?.id, injectable_use: injectableUse }))
     return row
   },
 
-  async update(id, updates, { surface = null } = {}) {
+  async update(id, updates, { surface = null, injectableUse = null } = {}) {
     const row = await repo.update(id, updates)
-    await logEvent(EVENTS.MEDICINE_EDITED, compact({ surface, medicine_id: row?.id ?? id }))
+    await logEvent(EVENTS.MEDICINE_EDITED, compact({ surface, medicine_id: row?.id ?? id, injectable_use: injectableUse }))
     return row
   },
 

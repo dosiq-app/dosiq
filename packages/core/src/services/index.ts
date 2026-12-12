@@ -137,6 +137,8 @@ export {
   entriesHaveDose,
   describeBoxChange,
   formMismatch,
+  injectableUseFromUnit,
+  INJECTABLE_USE_UNITS,
 } from './treatmentSetup'
 export type {
   SetupPresentation,
@@ -162,6 +164,8 @@ export type {
   BoxChange,
   CatalogBoxDiff,
   FormMismatch,
+  InjectableUse,
+  SetupDefaultsOptions,
 } from './treatmentSetup'
 
 // Medida × etapa do tratamento (contrato 069 FR-010/FR-012; criado pela 097 DS-7)
@@ -275,6 +279,9 @@ export {
   SUGGEST_MIN_CHARS,
   buildNameSuggestionIndex,
   suggestByName,
+  activeIngredientFuzzyThreshold,
+  buildActiveIngredientIndex,
+  suggestActiveIngredients,
 } from './cmed/nameMatch'
 export type {
   ClassTokenMap,
@@ -283,6 +290,7 @@ export type {
   NameSuggestionSource,
   NameSuggestionIndex,
   NameSuggestions,
+  ActiveIngredientIndex,
 } from './cmed/nameMatch'
 export type {
   CandidateMedicineLike,

@@ -8,12 +8,12 @@ import { render as rtlRender, fireEvent, act, waitFor } from '@testing-library/r
 import { Alert } from 'react-native'
 import MedicineFormScreen from '../MedicineFormScreen'
 
-// 125 1c (AC7.3/AC7.7): campos que este teste lê moram em "Mais detalhes", fechado por padrão — o
-// bloco é aberto logo após o render. O "nasce fechado" tem teste próprio (formsOrder1c.test.tsx).
+// Campos que este teste lê moram em "Mais detalhes" — aberto logo após o render quando nasce fechado
+// (com dado preenchido ele já nasce aberto). O "nasce fechado" tem teste próprio (formsOrder1c.test.tsx).
 function render(ui) {
   const utils = rtlRender(ui)
   const more = utils.queryByTestId('more-details')
-  if (more) fireEvent.press(more)
+  if (more && !more.props.accessibilityState?.expanded) fireEvent.press(more)
   return utils
 }
 

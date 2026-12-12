@@ -12,6 +12,8 @@ export interface FormInputProps {
   disabled?: boolean
   placeholder?: string
   helperText?: string
+  /** Dica logo abaixo do label (antes do campo); o `helperText` fica abaixo do campo. */
+  labelHint?: string
   required?: boolean
   showCharacterCount?: boolean
   keyboardType?: any
@@ -47,6 +49,7 @@ export default function FormInput({
   disabled = false,
   placeholder,
   helperText,
+  labelHint,
   required = false,
   showCharacterCount = false,
   // Pass-through para TextInput
@@ -112,6 +115,7 @@ export default function FormInput({
           )}
         </View>
       ) : null}
+      {labelHint ? <Text style={styles.labelHint}>{labelHint}</Text> : null}
 
       {/* Container animado com borda colorida */}
       <Animated.View
@@ -188,6 +192,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
     color: colors.text.secondary,
+  },
+  labelHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.text.muted,
+    marginTop: -2,
+    marginBottom: 8,
   },
   asterisk: {
     fontSize: 13,

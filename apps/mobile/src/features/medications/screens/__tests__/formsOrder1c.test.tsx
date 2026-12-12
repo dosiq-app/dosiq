@@ -69,6 +69,7 @@ function editLosartana(params: Record<string, unknown> = {}) {
 
 async function switchToInjectableAndSave(utils) {
   fireEvent.press(utils.getByTestId('presentation-chip-injetavel'))
+  fireEvent.press(utils.getByTestId('injectable-use-inteiro'))
   await act(async () => fireEvent.press(utils.getByText('Salvar remédio')))
 }
 
@@ -96,6 +97,15 @@ describe('PO-125-19 — form de remédio na ordem do onboarding', () => {
     const titles = utils.getAllByText(/^(REMÉDIO|COMO É|DOSAGEM)/).map((el) => [].concat(el.props.children)[0])
     expect(titles).toEqual(['REMÉDIO', 'COMO É', 'DOSAGEM'])
     expect(utils.queryByText(/^[123] · /)).toBeNull()
+  })
+
+  it('"Mais detalhes" nasce aberto quando já tem dado (edição com princípio ativo) e fecha ao toque', () => {
+    mockRoute.params = { medicine: { ...LOSARTANA, active_ingredient: 'Losartana Potássica' } }
+    const utils = render(<MedicineFormScreen />)
+    expect(utils.getByTestId('more-details').props.accessibilityState).toMatchObject({ expanded: true })
+    expect(utils.getByDisplayValue('Losartana Potássica')).toBeTruthy()
+    fireEvent.press(utils.getByTestId('more-details'))
+    expect(utils.queryByLabelText('Princípio ativo')).toBeNull()
   })
 
   it('"Mais detalhes" nasce fechado (princípio ativo, tipo e laboratório escondidos) e abre ao toque', () => {
@@ -213,6 +223,7 @@ describe('PO-125-29 — forma proposta pelo card da Hoje', () => {
     const utils = editLosartana({ proposedPresentation: 'injetavel' })
     expect(mockUpdate).not.toHaveBeenCalled()
     expect(utils.getByTestId('presentation-chip-injetavel').props.accessibilityState).toMatchObject({ checked: true })
+    fireEvent.press(utils.getByTestId('injectable-use-inteiro'))
     await act(async () => fireEvent.press(utils.getByText('Salvar remédio')))
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
     expect(mockUpdate.mock.calls[0][1]).toMatchObject({ presentation: 'injetavel', shelf_life_days: '28' })

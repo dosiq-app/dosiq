@@ -64,7 +64,7 @@ export default function OnboardingTreatmentReviewStep() {
   )
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <OnboardingHeader {...(headerProps as any)} />
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.title} accessibilityRole="header">Está certo?</Text>

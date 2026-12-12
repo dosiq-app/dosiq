@@ -5,15 +5,16 @@
 // (PO 2026-11-17, C-1: o Zod exige unidade). Pomada não tem dosagem: o nome completa o remédio.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Text, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native'
+import { Text, ScrollView, StyleSheet } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation, useRoute } from '@react-navigation/native'
 import FormInput from '@shared/components/form/FormInput'
 import FormActions from '@shared/components/form/FormActions'
 import { CatalogFieldSuggestions } from '@medications/components/CatalogSuggestionList'
 import { useCatalogSuggestionSheet } from '@medications/hooks/useCatalogSuggestionSheet'
+import ActiveIngredientField from '@medications/components/ActiveIngredientField'
 import { ROUTES } from '@navigation/routes'
-import { useKeyboardVisible } from '@shared/hooks/useKeyboardVisible'
+import KeyboardShell from '@shared/components/form/KeyboardShell'
 import { useOnboarding } from '../OnboardingContext'
 import OnboardingHeader from '@features/onboarding/components/OnboardingHeader'
 import { buildManualMedicine, manualIntakeUnit, skipsStrength } from '@features/onboarding/utils/manualMedicine'
@@ -22,13 +23,12 @@ import { colors, spacing, typography } from '@shared/styles/tokens'
 export default function OnboardingNameStep() {
   // States (R-010)
   const navigation = useNavigation<any>()
-  // 125 smoke: KAV 'height' (R-303) não devolve a altura ao fechar o teclado no Android edge-to-edge —
-  // sobra faixa e o rodapé sobe. Ligado só com teclado aberto: fechado, vira View e a altura reseta.
-  const keyboardVisible = useKeyboardVisible()
   const route = useRoute<any>()
-  const { setMedicine, setMedicineSource, setMedicineIntakeUnit } = useOnboarding()
+  const { setMedicine, setMedicineSource, setMedicineIntakeUnit, setMedicineInjectableUse, ingredientDraft, setIngredientDraft } = useOnboarding()
   const presentation: string = route.params?.presentation
   const [name, setName] = useState<string>(route.params?.query ?? '')
+  // Princípio ativo opcional (sugestões só de molécula).
+  const [ingredient, setIngredient] = useState<string>(ingredientDraft ?? '')
 
   // Memos
   const values = useMemo(() => ({ name }), [name])
@@ -46,6 +46,10 @@ export default function OnboardingNameStep() {
   }, [activate, route.params?.query])
 
   // Handlers
+  const handleIngredientChange = useCallback((value: string) => {
+    setIngredient(value)
+    setIngredientDraft?.(value)
+  }, [setIngredientDraft])
 
   // Sugestão escolhida = "achou na busca": o "Confira" aplica a caixa e marca a forma única.
   const handleSuggestion = useCallback(
@@ -56,23 +60,25 @@ export default function OnboardingNameStep() {
   const handleContinue = useCallback(() => {
     if (!trimmed) return
     if (skipsStrength(presentation)) {
-      setMedicine(buildManualMedicine({ name: trimmed, presentation }))
+      setMedicine(buildManualMedicine({ name: trimmed, presentation, active_ingredient: ingredient }))
       setMedicineSource('manual')
+      setMedicineInjectableUse(null)
       setMedicineIntakeUnit(manualIntakeUnit(presentation, null))
       navigation.navigate(ROUTES.ONBOARDING_TREATMENT)
       return
     }
-    navigation.navigate(ROUTES.ONBOARDING_MEDICINE_STRENGTH, { presentation, name: trimmed })
-  }, [trimmed, presentation, setMedicine, setMedicineSource, setMedicineIntakeUnit, navigation])
+    navigation.navigate(ROUTES.ONBOARDING_MEDICINE_STRENGTH, { presentation, name: trimmed, ...(ingredient.trim() ? { activeIngredient: ingredient.trim() } : null) })
+  }, [trimmed, ingredient, presentation, setMedicine, setMedicineSource, setMedicineIntakeUnit, setMedicineInjectableUse, navigation])
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <OnboardingHeader {...(headerProps as any)} />
-      <KeyboardAvoidingView enabled={keyboardVisible} style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardShell>
         <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <Text style={styles.title} accessibilityRole="header">Qual é o nome?</Text>
           <FormInput name="name" label="Nome do remédio" required value={name} onChange={handleChange} />
           <CatalogFieldSuggestions catalog={catalog} field="name" onSheetSelect={handleSuggestion} />
+          <ActiveIngredientField label="Qual o princípio ativo? (opcional)" value={ingredient} onChange={handleIngredientChange} />
         </ScrollView>
         <FormActions
           primaryLabel={trimmed ? `Continuar com "${trimmed}"` : 'Continuar'}
@@ -80,7 +86,7 @@ export default function OnboardingNameStep() {
           primaryDisabled={!trimmed}
           primaryLoading={false}
         />
-      </KeyboardAvoidingView>
+      </KeyboardShell>
     </SafeAreaView>
   )
 }

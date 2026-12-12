@@ -88,6 +88,17 @@ describe('useOnboardingSetupWrites', () => {
   })
 
   // RC6 #900: falha parcial + voltar e editar ⇒ atualiza o que já existe (nem pula, nem duplica).
+  it('spec 141: resposta de uso vai ao create e ao update do remédio', async () => {
+    mockProtocolCreate.mockRejectedValueOnce(new Error('Erro de rede')).mockResolvedValueOnce({ id: 'prot-1' })
+    const { result } = renderHook(() => useOnboardingSetupWrites())
+    const input = { ...INPUT, medicineSource: 'manual', medicineInjectableUse: 'inteiro' as const }
+    await act(async () => { await expect(result.current.writeSetup(input)).rejects.toThrow('Erro de rede') })
+    expect(mockMedicineCreate).toHaveBeenCalledWith(INPUT.medicine, { surface: 'mobile', source: 'manual', injectableUse: 'inteiro' })
+    const edited = { ...input, medicine: { ...INPUT.medicine, dosage_per_pill: '3' } }
+    await act(async () => { await result.current.writeSetup(edited) })
+    expect(mockMedicineUpdate).toHaveBeenCalledWith('med-1', edited.medicine, { surface: 'mobile', injectableUse: 'inteiro' })
+  })
+
   it('editou o remédio depois de criá-lo: atualiza o registro existente', async () => {
     mockProtocolCreate.mockRejectedValueOnce(new Error('Erro de rede')).mockResolvedValueOnce({ id: 'prot-1' })
     const { result } = renderHook(() => useOnboardingSetupWrites())

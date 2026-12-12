@@ -5,7 +5,7 @@
 // Fechado, mostra o resumo do que guarda (hi-fi T-1/R-1). `defaultOpen`: abre ao carregar (edição com
 // dados preenchidos, smoke 1c).
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 // TODO(040-strict): namespace + cast — ver nota em ProtocolFormBody.tsx (resolução de tipos do lucide).
 import * as LucideIcons from 'lucide-react-native'
@@ -29,20 +29,16 @@ interface CollapsibleSectionProps {
 export default function CollapsibleSection({ title, summary, forceOpen = false, defaultOpen = false, testID, children }: CollapsibleSectionProps) {
   // States
   const [open, setOpen] = useState(defaultOpen)
-  const toggled = useRef(false)
+  const [toggled, setToggled] = useState(false)
 
-  // Effects
-  useEffect(() => {
-    if (defaultOpen && !toggled.current) setOpen(true)
-  }, [defaultOpen])
-
-  const expanded = open || forceOpen
+  // `defaultOpen` que vira true depois (dado carregado/aplicado) abre o bloco até a pessoa mexer nele.
+  const expanded = forceOpen || (toggled ? open : open || defaultOpen)
   const Icon = expanded ? ChevronUp : ChevronDown
   return (
     <View style={styles.wrap}>
       <Pressable
         onPress={() => {
-          toggled.current = true
+          setToggled(true)
           setOpen(!expanded)
         }}
         style={({ pressed }) => [styles.header, pressed && styles.pressed]}

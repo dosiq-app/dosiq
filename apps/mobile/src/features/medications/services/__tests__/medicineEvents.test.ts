@@ -62,4 +62,19 @@ describe('medicineService — eventos de medicamento', () => {
     await medicineService.update('m-2', {}, { surface: 'mobile' })
     expect(mockLogEvent).toHaveBeenCalledWith('medicine_edited', { surface: 'mobile', medicine_id: 'm-2' })
   })
+
+  it('spec 141 (PO-141-6): injectable_use ∈ {inteiro, divide} em medicine_added e medicine_edited', async () => {
+    mockRepo.create.mockResolvedValue({ id: 'm-1' })
+    mockRepo.update.mockResolvedValue({ id: 'm-1' })
+    await medicineService.create({}, { surface: 'mobile', source: 'manual', injectableUse: 'inteiro' })
+    await medicineService.update('m-1', {}, { surface: 'mobile', injectableUse: 'divide' })
+    expect(mockLogEvent).toHaveBeenNthCalledWith(1, 'medicine_added', { surface: 'mobile', source: 'manual', medicine_id: 'm-1', injectable_use: 'inteiro' })
+    expect(mockLogEvent).toHaveBeenNthCalledWith(2, 'medicine_edited', { surface: 'mobile', medicine_id: 'm-1', injectable_use: 'divide' })
+  })
+
+  it('spec 141: sem resposta de uso (não injetável, scan) a chave fica fora; nenhum campo clínico novo', async () => {
+    mockRepo.create.mockResolvedValue({ id: 'm-1' })
+    await medicineService.create({ name: 'X', dosage_per_pill: 2.5, dosage_unit: 'mg' }, { surface: 'mobile', source: 'scan', injectableUse: null })
+    expect(mockLogEvent).toHaveBeenCalledWith('medicine_added', { surface: 'mobile', source: 'scan', medicine_id: 'm-1' })
+  })
 })
