@@ -5,6 +5,8 @@ import { setupDefaults } from '@dosiq/core'
 export interface ManualMedicineInput {
   name: string
   presentation: string
+  /** Opcional, texto livre; nunca vínculo nem dado clínico (INV-5). */
+  active_ingredient?: string | null
   dosage_per_pill?: string | null
   dosage_unit?: string | null
   concentration_volume_ml?: string | null
@@ -16,6 +18,7 @@ export function buildManualMedicine(input: ManualMedicineInput): Record<string, 
   return {
     type: 'medicamento',
     name: input.name.trim(),
+    active_ingredient: input.active_ingredient?.trim() || null,
     presentation: input.presentation,
     dosage_unit: unit,
     dosage_per_pill: input.dosage_per_pill ?? null,

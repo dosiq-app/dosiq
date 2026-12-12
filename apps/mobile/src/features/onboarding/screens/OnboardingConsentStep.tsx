@@ -65,7 +65,7 @@ function consentTexts(variant: ConsentVariant, later: boolean, name: string) {
 export default function OnboardingConsentStep() {
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
-  const { medicine, medicineSource, treatment, stockTracking, writeSetup, finish, markCompleted, skip } = useOnboarding()
+  const { medicine, medicineSource, medicineInjectableUse, treatment, stockTracking, writeSetup, finish, markCompleted, skip } = useOnboarding()
   const gate = useConsentGate()
   const { refresh: refreshStockTracking } = useStockTracking()
   const { show } = useToast()
@@ -120,7 +120,7 @@ export default function OnboardingConsentStep() {
       }
 
       // Só remédio (AC1.1): `treatment` do contexto é rascunho do passo "quando" — não grava.
-      const { remind } = await writeSetup({ medicine, medicineSource, treatment: medicineOnly ? null : treatment, stockTracking })
+      const { remind } = await writeSetup({ medicine, medicineSource, medicineInjectableUse, treatment: medicineOnly ? null : treatment, stockTracking })
       if (later) {
         logEvent(EVENTS.ONBOARDING_FINISH_LATER, {
           surface: SURFACES.MOBILE,
@@ -151,7 +151,7 @@ export default function OnboardingConsentStep() {
       setSaving(false)
       setError(err?.message ?? 'Não foi possível concluir. Tente de novo.')
     }
-  }, [health, transfer, gate, show, empty, medicineOnly, later, finishStep, finish, writeSetup, medicine, medicineSource, treatment, stockTracking, refreshStockTracking, markCompleted, navigation])
+  }, [health, transfer, gate, show, empty, medicineOnly, later, finishStep, finish, writeSetup, medicine, medicineSource, medicineInjectableUse, treatment, stockTracking, refreshStockTracking, markCompleted, navigation])
 
   // "Sair sem salvar" = descarta o remédio/tratamento em memória (nada gravado). 125-1a (smoke 18/11): com o A
   // já marcado, aproveita as caixas desta tela e conclui aqui (grant + finish) — antes reabria o MESMO
@@ -189,7 +189,7 @@ export default function OnboardingConsentStep() {
   }, [navigation])
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <OnboardingHeader {...(headerProps as any)} />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -228,27 +228,31 @@ export default function OnboardingConsentStep() {
         primaryLabel={texts.cta}
         onPrimary={handleSave}
         primaryLoading={saving}
+        footer={
+          <>
+          {later ? (
+            <>
+              <Pressable style={styles.later} onPress={() => navigation.goBack()} disabled={saving} accessibilityRole="button" accessibilityLabel={COPY.laterContinue}>
+                <Text style={styles.laterLink}>{COPY.laterContinue}</Text>
+              </Pressable>
+              <Pressable style={styles.later} onPress={handleExitWithoutSaving} disabled={saving} accessibilityRole="button" accessibilityLabel={COPY.laterExit}>
+                <Text style={styles.laterText}>{COPY.laterExit}</Text>
+              </Pressable>
+            </>
+          ) : (
+          <Pressable
+            style={styles.later}
+            onPress={() => setRefuseOpen(true)}
+            disabled={saving}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.later}
+          >
+            <Text style={styles.laterText}>{COPY.later}</Text>
+          </Pressable>
+          )}
+          </>
+        }
       />
-      {later ? (
-        <>
-          <Pressable style={styles.later} onPress={() => navigation.goBack()} disabled={saving} accessibilityRole="button" accessibilityLabel={COPY.laterContinue}>
-            <Text style={styles.laterLink}>{COPY.laterContinue}</Text>
-          </Pressable>
-          <Pressable style={styles.later} onPress={handleExitWithoutSaving} disabled={saving} accessibilityRole="button" accessibilityLabel={COPY.laterExit}>
-            <Text style={styles.laterText}>{COPY.laterExit}</Text>
-          </Pressable>
-        </>
-      ) : (
-      <Pressable
-        style={styles.later}
-        onPress={() => setRefuseOpen(true)}
-        disabled={saving}
-        accessibilityRole="button"
-        accessibilityLabel={COPY.later}
-      >
-        <Text style={styles.laterText}>{COPY.later}</Text>
-      </Pressable>
-      )}
 
       <ConsentDetailsSheet variant={details} onClose={() => setDetails(null)} />
       {refuseOpen ? (

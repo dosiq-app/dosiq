@@ -52,6 +52,13 @@ export default function OnboardingNavigator({ onComplete }) {
   const [medicineSource, setMedicineSource] = useState(null)
   // 066 E (C-7): unidade da tomada do 1º remédio (gotas/ml/UI/mg; null = comprimido), usada pelo Tratamento.
   const [medicineIntakeUnit, setMedicineIntakeUnit] = useState(null)
+  // Resposta da pergunta de uso do injetável manual; vai no `medicine_added` como enum.
+  // Fora do remédio de propósito: dentro dele viraria coluna no insert (R-295).
+  const [medicineInjectableUse, setMedicineInjectableUse] = useState(null)
+  // Princípio ativo digitado na tela do nome: sobrevive ao voltar para a forma e seguir de novo.
+  const [ingredientDraft, setIngredientDraft] = useState('')
+  // Dosagem preenchida e não confirmada: voltar ao nome e seguir de novo reabre com ela (mesma forma).
+  const [strengthDraft, setStrengthDraft] = useState(null)
   // 125 1b: embalagem da caixa escolhida (recipiente, volume da unidade, concentração por mL, doses do
   // mostrador). Só vale com `medicineSource` da caixa — o cadastro manual a ignora (decisão A, PO 19/11).
   const [medicineBox, setMedicineBox] = useState(null)
@@ -130,6 +137,12 @@ export default function OnboardingNavigator({ onComplete }) {
       setMedicineSource,
       medicineIntakeUnit,
       setMedicineIntakeUnit,
+      medicineInjectableUse,
+      setMedicineInjectableUse,
+      ingredientDraft,
+      setIngredientDraft,
+      strengthDraft,
+      setStrengthDraft,
       medicineBox,
       setMedicineBox,
       treatment,
@@ -142,7 +155,7 @@ export default function OnboardingNavigator({ onComplete }) {
       finishLater,
       markCompleted,
     }),
-    [medicine, medicineSource, medicineIntakeUnit, medicineBox, treatment, stockTracking, writeSetup, finish, skip, finishLater, markCompleted],
+    [medicine, medicineSource, medicineIntakeUnit, medicineInjectableUse, ingredientDraft, strengthDraft, medicineBox, treatment, stockTracking, writeSetup, finish, skip, finishLater, markCompleted],
   )
 
   // Entrou no wizard. Reabrir o app no meio conta nova tentativa (declarado, analysis-prC G-8).

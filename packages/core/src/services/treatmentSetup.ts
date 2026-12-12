@@ -54,13 +54,36 @@ export function toSetupPresentation(value: string | null | undefined): SetupPres
   return value && PRESENTATION_SET.has(value) ? (value as SetupPresentation) : 'outro'
 }
 
-function injectableDefaults(dosageUnit: string | null | undefined): SetupDefaults {
-  const perPen = dosageUnit === 'mg' || dosageUnit === 'ui'
+/** Como a pessoa usa cada frasco, caneta ou seringa: inteiro numa aplicação, ou dividido. */
+export type InjectableUse = 'inteiro' | 'divide'
+
+/** Unidades da dosagem do injetável por uso: inteiro = conteúdo do frasco; divide = concentração (v0.35). */
+export const INJECTABLE_USE_UNITS: Record<InjectableUse, string[]> = {
+  inteiro: ['mg', 'mcg', 'ui'],
+  divide: ['mg/ml', 'ui/ml'],
+}
+
+const INJECTABLE_ALL_UNITS = ['mg/ml', 'ui/ml', 'mg', 'ui']
+
+/**
+ * Uso que a própria pessoa já respondeu, lido da unidade gravada (edição): por frasco ⇒ inteiro;
+ * concentração ⇒ divide; qualquer outra ⇒ null (pergunta sem marcação).
+ */
+export function injectableUseFromUnit(dosageUnit: string | null | undefined): InjectableUse | null {
+  if (!dosageUnit) return null
+  if (INJECTABLE_USE_UNITS.inteiro.includes(dosageUnit)) return 'inteiro'
+  if (INJECTABLE_USE_UNITS.divide.includes(dosageUnit)) return 'divide'
+  return null
+}
+
+function injectableDefaults(dosageUnit: string | null | undefined, use: InjectableUse | null | undefined): SetupDefaults {
+  // Unidade por frasco (mg/mcg/UI) ⇒ 1 aplicação, sem pergunta: o estoque conta aplicações.
+  const perPen = injectableUseFromUnit(dosageUnit) === 'inteiro'
   const byUnit: Record<string, string[]> = { 'mg/ml': ['mg'], 'ui/ml': ['UI'] }
   const intakeUnits = perPen ? [] : (byUnit[dosageUnit ?? ''] ?? ['mg', 'UI'])
   return {
     presentation: 'injetavel',
-    strengthUnits: ['mg/ml', 'ui/ml', 'mg', 'ui'],
+    strengthUnits: use ? [...INJECTABLE_USE_UNITS[use]] : [...INJECTABLE_ALL_UNITS],
     fixedDosageUnit: null,
     strengthOptional: false,
     doseQuestion: perPen ? null : 'Quanto aplica de cada vez?',
@@ -72,12 +95,21 @@ function injectableDefaults(dosageUnit: string | null | undefined): SetupDefault
   }
 }
 
+export interface SetupDefaultsOptions {
+  /** Resposta da pergunta de uso do injetável manual; ausente/null ⇒ as 4 unidades (scan/busca/legado). */
+  injectableUse?: InjectableUse | null
+}
+
 /**
  * Defaults do cadastro pela forma (tabela FR-021). `dosageUnit` (opcional) afina a tomada:
- * injetável em mg/mL ⇒ dose em mg; UI/mL ⇒ UI; mg/UI por caneta ⇒ 1 aplicação, sem pergunta
+ * injetável em mg/mL ⇒ dose em mg; UI/mL ⇒ UI; mg/mcg/UI por frasco ⇒ 1 aplicação, sem pergunta
  * (PO 2026-11-17 C-2: o estoque de caneta conta aplicações, não mg).
  */
-export function setupDefaults(presentationInput: string | null | undefined, dosageUnit?: string | null): SetupDefaults {
+export function setupDefaults(
+  presentationInput: string | null | undefined,
+  dosageUnit?: string | null,
+  opts?: SetupDefaultsOptions,
+): SetupDefaults {
   const presentation = toSetupPresentation(presentationInput)
   switch (presentation) {
     case 'comprimido':
@@ -108,7 +140,7 @@ export function setupDefaults(presentationInput: string | null | undefined, dosa
         preselectedFrequency: null,
       }
     case 'injetavel':
-      return injectableDefaults(dosageUnit)
+      return injectableDefaults(dosageUnit, opts?.injectableUse)
     case 'pomada':
       return {
         presentation,

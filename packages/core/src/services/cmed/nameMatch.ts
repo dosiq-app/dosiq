@@ -239,3 +239,99 @@ export function suggestByName<T extends NameSuggestionSource>(
   const approxIdx = rankByRarity(scores, new Set(exactIdx)).slice(0, limit - exactIdx.length)
   return { exact: exactIdx.map((i) => index.items[i]), approx: approxIdx.map((i) => index.items[i]) }
 }
+
+// ── Modo só-princípio-ativo ────────────────────────────────────────────────────────────────
+// Sugestões de MOLÉCULA para o campo opcional do cadastro manual: o toque só preenche o texto (nunca
+// vincula caixa). Fora do CON-045: o limiar próprio não toca `fuzzyThreshold` nem a paridade com o SQL.
+
+export interface ActiveIngredientIndex {
+  /** Princípios ativos distintos (texto como na base, 1ª ocorrência). */
+  items: string[]
+  normalized: string[]
+  /** palavra → índices dos ativos que a contêm. */
+  tokenItems: Map<string, number[]>
+}
+
+/** Limiar do modo só-ativo: 3 em palavra com ≥ 11 letras ("tizerpartida" → "tirzepatida"); senão o da 119. */
+export function activeIngredientFuzzyThreshold(len: number): number {
+  return len >= 11 ? 3 : fuzzyThreshold(len)
+}
+
+export function buildActiveIngredientIndex(items: ReadonlyArray<NameSuggestionSource> | null | undefined): ActiveIngredientIndex {
+  const seen = new Set<string>()
+  const out: ActiveIngredientIndex = { items: [], normalized: [], tokenItems: new Map() }
+  // Associação ("A; B; C" ou "A + B") vira uma molécula por item: o campo pede UM ativo, e a string
+  // inteira de uma associação longa domina a lista quando o prefixo casa uma palavra do meio.
+  const molecules = (items ?? []).flatMap((item) =>
+    String(item?.activeIngredient ?? '').split(/[;+]/).map((part) => part.trim())
+  )
+  for (const text of molecules) {
+    const key = normalizeText(text).trim()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    const idx = out.items.length
+    out.items.push(text)
+    out.normalized.push(key)
+    for (const token of matchTokens(text)) {
+      const bucket = out.tokenItems.get(token)
+      if (bucket) bucket.push(idx)
+      else out.tokenItems.set(token, [idx])
+    }
+  }
+  return out
+}
+
+/** Distância mínima de cada ativo às palavras digitadas sem casamento exato (≤ limiar do modo). */
+function ingredientFuzzy(index: ActiveIngredientIndex, tokens: string[]): Map<number, number> {
+  const best = new Map<number, number>()
+  for (const token of tokens) {
+    if (token.length < MATCH_FUZZY_MIN || index.tokenItems.has(token)) continue
+    const max = activeIngredientFuzzyThreshold(token.length)
+    for (const [key, idxs] of index.tokenItems) {
+      if (Math.abs(key.length - token.length) > max) continue
+      const d = levenshtein(token, key)
+      if (d > max) continue
+      for (const idx of idxs) if (d < (best.get(idx) ?? Infinity)) best.set(idx, d)
+    }
+  }
+  return best
+}
+
+/**
+ * Sugestões de princípio ativo. Mesmas camadas da 119 (prefixo → palavra exata → erro de digitação, este
+ * só sem as duas primeiras); aproximadas por distância. Nunca lança; curto/vazio/base vazia ⇒ vazio.
+ */
+export function suggestActiveIngredients(
+  index: ActiveIngredientIndex | null | undefined,
+  query: string | null | undefined,
+  limit = 5
+): NameSuggestions<string> {
+  if (!index || index.items.length === 0 || limit <= 0) return { exact: [], approx: [] }
+  const q = normalizeText(query).trim().slice(0, MATCH_KEY_MAX)
+  if (q.length < SUGGEST_MIN_CHARS) return { exact: [], approx: [] }
+
+  // Quem começa com o digitado vem antes de quem só tem uma palavra do meio com esse início.
+  const startIdx: number[] = []
+  const wordIdx: number[] = []
+  for (let i = 0; i < index.items.length && startIdx.length < limit; i += 1) {
+    if (!matchesPrefix(index.normalized[i], q)) continue
+    if (index.normalized[i].startsWith(q)) startIdx.push(i)
+    else wordIdx.push(i)
+  }
+  const exactIdx = [...startIdx, ...wordIdx].slice(0, limit)
+  const exclude = new Set(exactIdx)
+  const tokens = matchTokens(query)
+  const scores = new Map<number, number>()
+  for (const token of tokens) {
+    const idxs = index.tokenItems.get(token)
+    if (idxs) addScores(scores, idxs)
+  }
+  let approxIdx: number[]
+  if (scores.size === 0 && exactIdx.length === 0) {
+    approxIdx = [...ingredientFuzzy(index, tokens).entries()].sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i]) => i)
+  } else {
+    approxIdx = rankByRarity(scores, exclude)
+  }
+  approxIdx = approxIdx.filter((i) => !exclude.has(i)).slice(0, limit - exactIdx.length)
+  return { exact: exactIdx.map((i) => index.items[i]), approx: approxIdx.map((i) => index.items[i]) }
+}

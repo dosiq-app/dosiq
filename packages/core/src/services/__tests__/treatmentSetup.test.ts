@@ -9,7 +9,10 @@ import {
   nextDoseDate,
   derivePenDose,
   dialDosesFromText,
+  injectableUseFromUnit,
+  INJECTABLE_USE_UNITS,
 } from '../treatmentSetup'
+import { doseToMl } from '../../utils/doseUnit'
 
 // 2026-11-17 é terça-feira.
 const TODAY = '2026-11-17'
@@ -399,5 +402,53 @@ describe('describeTreatment — força no formato do rótulo (spec 135 A7, PO-13
   it('força sem unidade ou zero ⇒ sem número solto na frase', () => {
     expect(describeTreatment({ ...base, presentation: 'comprimido', dosagePerPill: 2.5, dosageUnit: null }).dose).toBe('1 comprimido')
     expect(describeTreatment({ ...base, presentation: 'comprimido', dosagePerPill: 0, dosageUnit: 'mg' }).dose).toBe('1 comprimido')
+  })
+})
+
+describe('setupDefaults — uso do injetável (spec 141, PO-141-2/3/4)', () => {
+  it('mg, mcg e UI por frasco contam 1 aplicação, sem pergunta de dose', () => {
+    for (const unit of ['mg', 'mcg', 'ui']) {
+      const d = setupDefaults('injetavel', unit)
+      expect(d.doseQuestion).toBeNull()
+      expect(d.defaultDose).toBe('1')
+      expect(d.doseRequired).toBe(false)
+      expect(d.intakeUnits).toEqual([])
+    }
+  })
+
+  it('mg/mL e UI/mL seguem perguntando a dose', () => {
+    expect(setupDefaults('injetavel', 'mg/ml').doseQuestion).toBe('Quanto aplica de cada vez?')
+    expect(setupDefaults('injetavel', 'ui/ml').doseQuestion).toBe('Quanto aplica de cada vez?')
+  })
+
+  it('unidades pelo uso: inteiro = mg/mcg/UI; divide = mg/mL e UI/mL; sem uso = as 4 de hoje', () => {
+    expect(setupDefaults('injetavel', null, { injectableUse: 'inteiro' }).strengthUnits).toEqual(['mg', 'mcg', 'ui'])
+    expect(setupDefaults('injetavel', null, { injectableUse: 'divide' }).strengthUnits).toEqual(['mg/ml', 'ui/ml'])
+    expect(setupDefaults('injetavel', null, { injectableUse: null }).strengthUnits).toEqual(['mg/ml', 'ui/ml', 'mg', 'ui'])
+    expect(setupDefaults('injetavel').strengthUnits).toEqual(['mg/ml', 'ui/ml', 'mg', 'ui'])
+    expect(INJECTABLE_USE_UNITS).toEqual({ inteiro: ['mg', 'mcg', 'ui'], divide: ['mg/ml', 'ui/ml'] })
+  })
+
+  it('uso não afeta outras formas', () => {
+    expect(setupDefaults('comprimido', null, { injectableUse: 'inteiro' }).strengthUnits).toEqual(['mg', 'mcg', 'g', 'ui'])
+  })
+
+  it('injectableUseFromUnit: unidade gravada pré-marca a edição (Q3)', () => {
+    expect(injectableUseFromUnit('mg')).toBe('inteiro')
+    expect(injectableUseFromUnit('mcg')).toBe('inteiro')
+    expect(injectableUseFromUnit('ui')).toBe('inteiro')
+    expect(injectableUseFromUnit('mg/ml')).toBe('divide')
+    expect(injectableUseFromUnit('ui/ml')).toBe('divide')
+    for (const v of [null, undefined, '', 'un', 'MG', 'g']) expect(injectableUseFromUnit(v as any)).toBeNull()
+  })
+
+  it('conferência: "2,5 mg por aplicação" e "500 mcg por aplicação" no uso inteiro', () => {
+    const base = { medicineName: 'X', presentation: 'injetavel', dose: 1, intakeUnit: null, frequency: 'semanal', today: TODAY }
+    expect(describeTreatment({ ...base, dosagePerPill: 2.5, dosageUnit: 'mg' }).dose).toBe('1 aplicação de 2,5 mg')
+    expect(describeTreatment({ ...base, dosagePerPill: 500, dosageUnit: 'mcg' }).dose).toBe('1 aplicação de 500 mcg')
+  })
+
+  it('divide: 15 mg / 0,5 mL = 30 mg/mL; dose 2,5 mg ≈ 0,083 mL', () => {
+    expect(doseToMl(2.5, 'mg', null, 15 / 0.5)).toBeCloseTo(0.0833, 3)
   })
 })

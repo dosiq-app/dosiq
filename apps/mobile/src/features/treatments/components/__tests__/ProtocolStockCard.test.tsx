@@ -122,12 +122,17 @@ describe('117 smoke Android 2026-11-13 — iniciar etapa relê o estoque', () =>
 
 describe('117 smoke iOS 2026-11-13 — mensal que zera de propósito não pede 1ª compra', () => {
   it('nunca comprou + zerar planejado → selo Planejado e data de compra, sem CTA, igual à aba', () => {
+    // Data de compra sempre futura (data local), para o teste não vencer com o calendário.
+    const due = new Date()
+    due.setDate(due.getDate() + 10)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const dueIso = `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}`
     const item = {
       ...itemOf(raw(0, 0, [protocol({ frequency: 'intervalo_dias', interval_days: 30 })])),
       runwayAlertExpected: false,
       status: 'PLANNED',
       statusLabel: 'Planejado',
-      supply: { status: 'due', date: '2026-12-08', reason: 'sparse', medicineId: 'm-1' },
+      supply: { status: 'due', date: dueIso, reason: 'sparse', medicineId: 'm-1' },
     }
     const card = setup(item)
     const tab = render(<StockItem medicine={item} />)
@@ -135,7 +140,7 @@ describe('117 smoke iOS 2026-11-13 — mensal que zera de propósito não pede 1
     expect(tab.queryByText('Nova compra')).toBeNull()
     expect(card.getByText('Planejado')).toBeTruthy()
     expect(tab.getByText('Planejado')).toBeTruthy()
-    expect(card.getByTestId('protocol-stock-supply')).toHaveTextContent('Próxima compra até 08/12')
+    expect(card.getByTestId('protocol-stock-supply')).toHaveTextContent(`Próxima compra até ${pad(due.getDate())}/${pad(due.getMonth() + 1)}`)
   })
 
   it('nunca comprou e alerta esperado (diário) → segue o CTA de 1ª compra', () => {

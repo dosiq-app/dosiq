@@ -3,17 +3,17 @@
 // caixa e o número depois da barra só pelo atalho. Injetável passa aqui; a dose por aplicação é no
 // passo do tratamento. Nada é gravado (INV-1): o remédio vai para o contexto do wizard.
 
-import { useCallback, useMemo } from 'react'
-import { Text, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Text, ScrollView, StyleSheet } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation, useRoute } from '@react-navigation/native'
-import { medicineCreateSchema } from '@dosiq/core'
+import { medicineCreateSchema, type InjectableUse } from '@dosiq/core'
 import { useFormState } from '@shared/hooks/useFormState'
 import FormActions from '@shared/components/form/FormActions'
 import { useToast } from '@shared/components/feedback/Toast'
 import { StrengthFields } from '@medications/components/FormFirstStrength'
 import { ROUTES } from '@navigation/routes'
-import { useKeyboardVisible } from '@shared/hooks/useKeyboardVisible'
+import KeyboardShell from '@shared/components/form/KeyboardShell'
 import { useOnboarding } from '../OnboardingContext'
 import OnboardingHeader from '@features/onboarding/components/OnboardingHeader'
 import FinishLaterButton from '@features/onboarding/components/FinishLaterButton'
@@ -40,39 +40,75 @@ function formProps(form, name) {
 export default function OnboardingStrengthStep() {
   // States (R-010)
   const navigation = useNavigation<any>()
-  // 125 smoke: KAV 'height' (R-303) não devolve a altura ao fechar o teclado no Android edge-to-edge —
-  // sobra faixa e o rodapé sobe. Ligado só com teclado aberto: fechado, vira View e a altura reseta.
-  const keyboardVisible = useKeyboardVisible()
   const route = useRoute<any>()
-  const { medicine, setMedicine, setMedicineSource, setMedicineIntakeUnit, finishLater } = useOnboarding()
+  const { medicine, setMedicine, setMedicineSource, setMedicineIntakeUnit, medicineInjectableUse, setMedicineInjectableUse, strengthDraft, setStrengthDraft, finishLater } = useOnboarding()
   const { show } = useToast()
   const presentation: string = route.params?.presentation
   const name: string = route.params?.name ?? ''
+  const activeIngredient: string | null = route.params?.activeIngredient ?? null
+  const isInjectable = presentation === 'injetavel'
+  const sameMedicine = !!medicine && medicine.name === name && medicine.presentation === presentation
+  // Rascunho de quem voltou ao nome sem confirmar: vale para a mesma forma (as unidades dependem dela).
+  const [draft] = useState(() => (!sameMedicine && strengthDraft?.presentation === presentation ? strengthDraft : null))
+  // Pergunta obrigatória sem marcação; voltar do tratamento (ou do nome) reabre com a resposta dada.
+  const [injectableUse, setInjectableUse] = useState<InjectableUse | null>(
+    !isInjectable ? null : sameMedicine ? medicineInjectableUse ?? null : draft?.injectableUse ?? null
+  )
+
+  // Último preenchimento, lido ao sair da tela (o listener não re-registra a cada tecla).
+  const latest = useRef<{ values: Record<string, any>; injectableUse: InjectableUse | null } | null>(null)
 
   // Memos
   // Voltar do tratamento reabre com o que já estava no contexto (mesmo remédio).
   const initialValues = useMemo(() => {
-    const same = medicine && medicine.name === name && medicine.presentation === presentation
+    const same = sameMedicine
     return {
-      ...buildManualMedicine({ name, presentation }),
-      dosage_unit: same ? medicine.dosage_unit : null,
-      dosage_per_pill: same ? medicine.dosage_per_pill : '',
-      concentration_volume_ml: same ? medicine.concentration_volume_ml : '',
+      ...buildManualMedicine({ name, presentation, active_ingredient: activeIngredient }),
+      dosage_unit: same ? medicine.dosage_unit : draft?.dosage_unit ?? null,
+      dosage_per_pill: same ? medicine.dosage_per_pill : draft?.dosage_per_pill ?? '',
+      concentration_volume_ml: same ? medicine.concentration_volume_ml : draft?.concentration_volume_ml ?? '',
     }
-  }, [medicine, name, presentation])
+  }, [medicine, sameMedicine, draft, name, presentation, activeIngredient])
   const form = useFormState(medicineCreateSchema, { initialValues })
   const headerProps = useMemo(() => ({ step: 1, totalSteps: 4, onBack: () => navigation.goBack() }), [navigation])
+
+  // Effects
+  // Sair da tela (voltar) guarda o que foi preenchido; confirmar limpa (o remédio vai para o contexto).
+  useEffect(() => {
+    latest.current = { values: form.values, injectableUse }
+  }, [form.values, injectableUse])
+  useEffect(() => navigation.addListener('beforeRemove', () => {
+    if (!latest.current) return
+    const { values, injectableUse: use } = latest.current
+    setStrengthDraft?.({
+      presentation,
+      injectableUse: use,
+      dosage_unit: values.dosage_unit ?? null,
+      dosage_per_pill: values.dosage_per_pill ?? '',
+      concentration_volume_ml: values.concentration_volume_ml ?? '',
+    })
+  }), [navigation, presentation, setStrengthDraft])
 
   // Handlers
   const handleDecimal = useCallback((field, value) => form.handleChange(field, cleanDecimal(value)), [form])
   const handleUnit = useCallback((unit: string) => form.handleChange('dosage_unit', unit), [form])
+  // Trocar a resposta limpa unidade e volume (o valor de um modo não vale no outro).
+  const handleInjectableUse = useCallback((use: InjectableUse) => {
+    if (use === injectableUse) return
+    setInjectableUse(use)
+    form.setValues({ ...form.values, dosage_unit: null, concentration_volume_ml: '' })
+  }, [form, injectableUse])
 
   // Valida e põe o remédio no contexto; `false` = faltou algo (toast já mostrado).
   const commitMedicine = useCallback((): boolean => {
+    if (isInjectable && !injectableUse) {
+      show('Escolha como você usa cada frasco, caneta ou seringa.', { variant: 'error' })
+      return false
+    }
     const unit = form.values.dosage_unit as string | null
     const dose = String(form.values.dosage_per_pill ?? '').trim()
     if (!unit || !dose) {
-      show(!dose ? 'Digite o número escrito na caixa.' : 'Escolha a unidade.', { variant: 'error' })
+      show(!dose ? 'Digite o valor da dosagem.' : 'Escolha a unidade da dosagem.', { variant: 'error' })
       return false
     }
     if (!form.validate()) {
@@ -82,8 +118,10 @@ export default function OnboardingStrengthStep() {
     setMedicine(form.values)
     setMedicineSource('manual')
     setMedicineIntakeUnit(manualIntakeUnit(presentation, unit))
+    setMedicineInjectableUse(isInjectable ? injectableUse : null)
+    setStrengthDraft?.(null)
     return true
-  }, [form, show, setMedicine, setMedicineSource, setMedicineIntakeUnit, presentation])
+  }, [form, show, setMedicine, setMedicineSource, setMedicineIntakeUnit, setMedicineInjectableUse, setStrengthDraft, presentation, isInjectable, injectableUse])
 
   const handleContinue = useCallback(() => {
     if (commitMedicine()) navigation.navigate(ROUTES.ONBOARDING_TREATMENT)
@@ -97,20 +135,21 @@ export default function OnboardingStrengthStep() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <OnboardingHeader {...(headerProps as any)} />
-      <KeyboardAvoidingView enabled={keyboardVisible} style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardShell>
         <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <Text style={styles.title} accessibilityRole="header">Qual é a dosagem?</Text>
-          <Text style={styles.subtitle}>O número escrito na sua receita médica.</Text>
+          <Text style={styles.subtitle}>O número escrito na caixa ou no frasco.</Text>
           <StrengthFields
             presentation={presentation}
             doseInputProps={{ ...formProps(form, 'dosage_per_pill'), onChange: handleDecimal }}
             unit={form.values.dosage_unit as string | null}
             onUnitChange={handleUnit}
             volumeInputProps={{ ...formProps(form, 'concentration_volume_ml'), onChange: handleDecimal }}
+            {...(isInjectable ? { injectableUse, onInjectableUseChange: handleInjectableUse } : null)}
           />
         </ScrollView>
-        <FormActions primaryLabel="Continuar" onPrimary={handleContinue} primaryLoading={false} footer={<FinishLaterButton onPress={handleFinishLater} />} />
-      </KeyboardAvoidingView>
+        <FormActions primaryLabel="Continuar" onPrimary={handleContinue} primaryDisabled={isInjectable && !injectableUse} primaryLoading={false} footer={<FinishLaterButton onPress={handleFinishLater} />} />
+      </KeyboardShell>
     </SafeAreaView>
   )
 }

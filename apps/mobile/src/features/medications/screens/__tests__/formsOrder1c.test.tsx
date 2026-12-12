@@ -98,6 +98,15 @@ describe('PO-125-19 — form de remédio na ordem do onboarding', () => {
     expect(utils.queryByText(/^[123] · /)).toBeNull()
   })
 
+  it('"Mais detalhes" nasce aberto quando já tem dado (edição com princípio ativo) e fecha ao toque', () => {
+    mockRoute.params = { medicine: { ...LOSARTANA, active_ingredient: 'Losartana Potássica' } }
+    const utils = render(<MedicineFormScreen />)
+    expect(utils.getByTestId('more-details').props.accessibilityState).toMatchObject({ expanded: true })
+    expect(utils.getByDisplayValue('Losartana Potássica')).toBeTruthy()
+    fireEvent.press(utils.getByTestId('more-details'))
+    expect(utils.queryByLabelText('Princípio ativo')).toBeNull()
+  })
+
   it('"Mais detalhes" nasce fechado (princípio ativo, tipo e laboratório escondidos) e abre ao toque', () => {
     const utils = render(<MedicineFormScreen />)
     expect(utils.queryByLabelText('Princípio ativo')).toBeNull()

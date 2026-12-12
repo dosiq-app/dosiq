@@ -29,8 +29,9 @@ export const EVENTS = {
   TITRATION_TRANSITION_POSTPONED: 'titration_transition_postponed', // step_id, surface, placement?
 
   // Medicamentos
+  // surface, medicine_id, source?, injectable_use? (inteiro|divide, só injetável manual)
   MEDICINE_ADDED: 'medicine_added',
-  MEDICINE_EDITED: 'medicine_edited',
+  MEDICINE_EDITED: 'medicine_edited', // surface, medicine_id, injectable_use?
   MEDICINE_DELETED: 'medicine_deleted',
 
   // Busca na base ANVISA + passo 2 da CMED (spec 066 Slice C · TRACKING_PLAN §5.3). Setup, sem

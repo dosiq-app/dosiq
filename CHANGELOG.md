@@ -7,6 +7,21 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Injetável digitado à mão: pergunta de uso antes da dosagem (spec 141 — mobile + core)
+
+- **Mobile** (`Added`/`Changed`, **patch interno** `0.35.2 → 0.35.3` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314: pergunta nova no fluxo de cadastro); `Store Note Readiness: sim`):
+  - Cadastro de injetável digitado à mão (primeiro acesso e "Novo remédio"/edição sem caixa da lista ANVISA): antes da dosagem, a pergunta "Como você usa cada frasco, caneta ou seringa?" com "Uso inteiro, numa aplicação só" ou "Divido em várias aplicações", sem opção marcada. Quem usa inteiro informa quanto tem em cada um (mg, mcg ou UI) e o tratamento conta 1 aplicação por frasco; quem divide segue com concentração, número depois da barra e dose por aplicação, como antes. Na edição, a resposta vem marcada pela unidade gravada. Trocar a resposta limpa a unidade e o volume.
+  - Injetável em mcg por frasco passa a contar aplicações (antes caía na dose em mg).
+  - A tela de dosagem do primeiro acesso aponta para a caixa ou o frasco, não para a receita; título fixo, dica com exemplo no "uso inteiro", asterisco na unidade e mensagens "Digite o valor da dosagem." / "Escolha a unidade da dosagem.".
+  - "Número depois da barra" vira um aviso clicável ("A dosagem tem outro número depois da barra?") em todas as telas de dosagem.
+  - Primeiro acesso, tela do nome: campo opcional "Qual o princípio ativo?" com sugestões de princípio ativo da lista ANVISA (uma molécula por sugestão, inclusive com erro de digitação); tocar só preenche o texto, sem vincular caixa nem sugerir dose. No formulário completo, o mesmo campo passa a sugerir só a molécula.
+  - "Mais detalhes" do remédio já abre quando algum campo dele está preenchido.
+  - Autocompletes de nome e princípio ativo mostram até 6 sugestões.
+  - Primeiro acesso: voltar e seguir de novo não apaga mais o princípio ativo nem a dosagem digitados.
+  - Android: rodapé das telas de nome, busca e dosagem não fica mais sob a barra do sistema ao fechar o teclado; revisão, estoque e consentimento sem espaço em dobro embaixo ("Agora não" acima da barra). Botões encostam no teclado aberto em todos os formulários.
+  - Analytics: `medicine_added`/`medicine_edited` ganham `injectable_use` (`inteiro`|`divide`) só no injetável digitado à mão.
+- **Core** (`@dosiq/core`): `setupDefaults` aceita o uso do injetável; `injectableUseFromUnit`, `INJECTABLE_USE_UNITS`; sugestão de princípio ativo (`buildActiveIngredientIndex`, `suggestActiveIngredients`) com limiar próprio, sem tocar o CON-045.
+
 ### Sugestão de horário visível pela navegação (spec 138, Fatia B3 — mobile)
 
 - **Mobile** (`Added`, **patch interno** `0.35.1 → 0.35.2` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314); `Store Note Readiness: sim`):

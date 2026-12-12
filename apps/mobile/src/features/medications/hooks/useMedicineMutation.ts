@@ -91,9 +91,9 @@ export function useMedicineMutation() {
   })
 
   const create = useCallback(
-    async (payload, { goBack = false, source = null } = {}) => {
+    async (payload, { goBack = false, source = null, injectableUse = null } = {}) => {
       const result = await mutationCreate.mutate(() =>
-        medicineService.create(payload, { surface: SURFACES.MOBILE, source })
+        medicineService.create(payload, { surface: SURFACES.MOBILE, source, injectableUse })
       )
       if (result && goBack) navigation.goBack()
       return result
@@ -102,8 +102,8 @@ export function useMedicineMutation() {
   )
 
   const update = useCallback(
-    async (id, payload, { goBack = false } = {}) => {
-      const result = await mutationUpdate.mutate(() => medicineService.update(id, payload, { surface: SURFACES.MOBILE }))
+    async (id, payload, { goBack = false, injectableUse = null } = {}) => {
+      const result = await mutationUpdate.mutate(() => medicineService.update(id, payload, { surface: SURFACES.MOBILE, injectableUse }))
       if (result && goBack) navigation.goBack()
       return result
     },

@@ -3,7 +3,7 @@
 // As regras (unidades por forma, sem pré-seleção) vêm de `setupDefaults` no core (INV-6).
 
 import { View, Text, Pressable, StyleSheet } from 'react-native'
-import { PRESENTATIONS, PRESENTATION_LABELS, formatConcentration } from '@dosiq/core'
+import { PRESENTATIONS, PRESENTATION_LABELS, formatConcentration, type InjectableUse } from '@dosiq/core'
 import { strengthUnitOptions } from '@medications/utils/strengthUnitOptions'
 import FormInput from '@shared/components/form/FormInput'
 import { ConcentrationVolumeField } from '@medications/components/ConcentrationVolumeField'
@@ -13,6 +13,19 @@ import { colors, spacing, typography } from '@shared/styles/tokens'
 import * as LucideIcons from 'lucide-react-native'
 
 const { LockKeyhole, ScanText } = LucideIcons as any
+
+/** Dica do "uso inteiro": exemplo com a massa da caixa, nunca o volume. */
+export const INJECTABLE_WHOLE_HINT = 'Ex.: na caixa está "2,5 mg" — digite 2,5.' // unit-label-gate: ok — copy estática de ajuda
+
+/** Label de campo com o mesmo desenho do `FormInput` (inclusive o asterisco de obrigatório). */
+export function FieldLabel({ text, required = false }: { text: string; required?: boolean }) {
+  return (
+    <View style={styles.fieldLabelRow}>
+      <Text style={styles.fieldLabel}>{text}</Text>
+      {required ? <Text style={styles.fieldAsterisk}> *</Text> : null}
+    </View>
+  )
+}
 
 /**
  * Smoke 18/11: espelho do que a pessoa digitou na LÍNGUA DA CAIXA ("5 mg / 0,6 mL") — reforça o que
@@ -75,12 +88,37 @@ export function PresentationChips({ value, onChange, error }: { value: string | 
   )
 }
 
-/** Unidade em chips filtrados pela forma, com o erro do campo (form completo). */
-export function UnitChipsField({ presentation, unit, onChange, error }: { presentation: string | null | undefined; unit: string | null | undefined; onChange: (u: string) => void; error?: string | null }) {
+const INJECTABLE_USE_OPTIONS: { value: InjectableUse; label: string }[] = [
+  { value: 'inteiro', label: 'Uso inteiro, numa aplicação só' },
+  { value: 'divide', label: 'Divido em várias aplicações' },
+]
+
+/**
+ * Pergunta de uso do injetável manual : obrigatória, nada marcado por omissão. A resposta
+ * escolhe as unidades; o app nunca infere do nome ou do rótulo (INV-1).
+ */
+export function InjectableUseChips({ value, onChange, error }: { value: InjectableUse | null | undefined; onChange: (v: InjectableUse) => void; error?: string | null }) {
+  return (
+    <View testID="injectable-use">
+      <FieldLabel required text="Como você usa cada frasco, caneta ou seringa?" />
+      <ChoiceChips
+        options={INJECTABLE_USE_OPTIONS}
+        value={value}
+        onChange={(v) => onChange(v as InjectableUse)}
+        accessibilityLabel="Como você usa cada frasco, caneta ou seringa"
+        testIDPrefix="injectable-use"
+      />
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+    </View>
+  )
+}
+
+/** Unidade em chips filtrados pela forma (e pelo uso do injetável), com o erro do campo (form completo). */
+export function UnitChipsField({ presentation, unit, onChange, error, injectableUse }: { presentation: string | null | undefined; unit: string | null | undefined; onChange: (u: string) => void; error?: string | null; injectableUse?: InjectableUse | null }) {
   return (
     <View>
-      <Text style={styles.label}>Unidade</Text>
-      <ChoiceChips options={strengthUnitOptions(presentation, unit)} value={unit} onChange={onChange} accessibilityLabel="Unidade da dosagem" testIDPrefix="unit-chip" />
+      <FieldLabel required text="Unidade" />
+      <ChoiceChips options={strengthUnitOptions(presentation, unit, injectableUse)} value={unit} onChange={onChange} accessibilityLabel="Unidade da dosagem" testIDPrefix="unit-chip" />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
     </View>
   )
@@ -97,11 +135,15 @@ interface StrengthFieldsProps {
   volumeInputProps: Record<string, any>
   /** Caixa ANVISA escolhida: concentração e volume vêm dela, só leitura (AC3.5). */
   lockedLabel?: string | null
+  /** Injetável manual: resposta da pergunta de uso; sem resposta, só a pergunta aparece. */
+  injectableUse?: InjectableUse | null
+  /** Liga a pergunta de uso (onboarding manual de injetável). */
+  onInjectableUseChange?: (use: InjectableUse) => void
 }
 
 /** Dosagem: número + unidade em chips filtrados pela forma (AC2.6), nenhuma marcada por omissão. */
 export function StrengthFields({
-  presentation, doseInputProps, unit, onUnitChange, unitError, volumeInputProps, lockedLabel,
+  presentation, doseInputProps, unit, onUnitChange, unitError, volumeInputProps, lockedLabel, injectableUse, onInjectableUseChange,
 }: StrengthFieldsProps) {
   if (lockedLabel) {
     return (
@@ -115,12 +157,23 @@ export function StrengthFields({
       </View>
     )
   }
-  if (strengthUnitOptions(presentation, unit).length === 0) return null
+  const asksUse = !!onInjectableUseChange && presentation === 'injetavel'
+  const use = asksUse ? injectableUse ?? null : null
+  if (strengthUnitOptions(presentation, unit, use).length === 0) return null
+  const question = asksUse ? <InjectableUseChips value={use} onChange={onInjectableUseChange} /> : null
+  if (asksUse && !use) return <View style={styles.block}>{question}</View>
   const preview = strengthPreview(doseInputProps?.value, unit, volumeInputProps?.value)
-  return (
+  const fields = (
     <View style={styles.block}>
-      <FormInput name="dosage_per_pill" label="Dosagem" required keyboardType="decimal-pad" {...doseInputProps} />
-      <UnitChipsField presentation={presentation} unit={unit} onChange={onUnitChange} error={unitError} />
+      <FormInput
+        name="dosage_per_pill"
+        label="Dosagem"
+        required
+        keyboardType="decimal-pad"
+        {...(use === 'inteiro' ? { labelHint: INJECTABLE_WHOLE_HINT } : null)}
+        {...doseInputProps}
+      />
+      <UnitChipsField presentation={presentation} unit={unit} onChange={onUnitChange} error={unitError} injectableUse={use} />
       <ConcentrationVolumeField dosageUnit={unit} presentation={presentation} inputProps={volumeInputProps} />
       {preview ? (
         <View style={styles.preview} testID="strength-preview">
@@ -133,10 +186,21 @@ export function StrengthFields({
       ) : null}
     </View>
   )
+  if (!question) return fields
+  return (
+    <View style={styles.sections}>
+      {question}
+      {fields}
+    </View>
+  )
 }
 
 const styles = StyleSheet.create({
-  block: { gap: spacing[3] },
+  block: { gap: spacing[4] },
+  sections: { gap: spacing[6] },
+  fieldLabelRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: spacing[2] },
+  fieldLabel: { fontSize: 13, fontWeight: '500', color: colors.text.secondary },
+  fieldAsterisk: { fontSize: 13, color: colors.status.error },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
   chip: {
     minHeight: 44,

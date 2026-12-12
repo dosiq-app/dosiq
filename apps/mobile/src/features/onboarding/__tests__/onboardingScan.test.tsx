@@ -109,6 +109,7 @@ function withCtx(node) {
     setMedicine: jest.fn(),
     setMedicineSource: jest.fn(),
     setMedicineIntakeUnit: jest.fn(),
+    setMedicineInjectableUse: jest.fn(),
     setMedicineBox: jest.fn(),
     skip: jest.fn(),
     treatment: null,

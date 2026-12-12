@@ -161,7 +161,7 @@ export default function OnboardingMedicineStep() {
   // sobra faixa e o rodapé sobe. Ligado só com teclado aberto: fechado, vira View e a altura reseta.
   const keyboardVisible = useKeyboardVisible()
   const route = useRoute<any>()
-  const { medicine, setMedicine, setMedicineSource, setMedicineIntakeUnit, setMedicineBox, skip, finishLater } = useOnboarding()
+  const { medicine, setMedicine, setMedicineSource, setMedicineIntakeUnit, setMedicineInjectableUse, setMedicineBox, skip, finishLater } = useOnboarding()
   const { show } = useToast()
   // 066 E: o que veio da caixa (busca 2C ou código de barras) — mesmo estado do cadastro completo.
   const [filledLabel, setFilledLabel] = useState<string | null>(null)
@@ -294,6 +294,7 @@ export default function OnboardingMedicineStep() {
     }
     setMedicine(form.values)
     setMedicineSource(source)
+    setMedicineInjectableUse(null)
     // C-7: a unidade da caixa só vale se a concentração ainda é a da caixa; senão, o padrão do form completo.
     const dosageUnit = form.values.dosage_unit as string | undefined
     setMedicineIntakeUnit(
@@ -304,7 +305,7 @@ export default function OnboardingMedicineStep() {
     // 125 1b: a embalagem só vale se a concentração ainda é a da caixa (mesma regra do C-7).
     setMedicineBox(source !== 'manual' && draftBox && draftBox.dosageUnit === dosageUnit ? draftBox : null)
     return true
-  }, [form, show, setMedicine, setMedicineSource, setMedicineIntakeUnit, setMedicineBox, doseCheckRequired, filledLabel, filledSource, appliedScanDraft, draftIntake, draftBox])
+  }, [form, show, setMedicine, setMedicineSource, setMedicineIntakeUnit, setMedicineInjectableUse, setMedicineBox, doseCheckRequired, filledLabel, filledSource, appliedScanDraft, draftIntake, draftBox])
 
   const handleContinue = useCallback(() => commitMedicine() && (navigation.navigate as any)(ROUTES.ONBOARDING_TREATMENT), [commitMedicine, navigation])
   // 125 (AC1.0/C-1): com a caixa conferida, "Terminar depois" grava só o remédio.
