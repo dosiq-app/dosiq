@@ -24,6 +24,7 @@ import {
   normalizeRegulatoryCategory,
   labelAmount,
   injectableUseFromUnit,
+  INJECTABLE_USE_UNITS,
   type CmedStrengthChoice,
   type InjectableUse,
 } from '@dosiq/core'
@@ -222,7 +223,7 @@ export default function MedicineFormScreen() {
   // 125 2a (AC8.8): "Corrigir forma" abre com a forma proposta marcada; só "Salvar remédio" grava.
   const proposedPresentation = isEditing ? route.params?.proposedPresentation ?? null : null
   // Pergunta de uso do injetável sem caixa; a edição vem marcada pela unidade gravada.
-  const [injectableUse, setInjectableUse] = useState<InjectableUse | null>(() => (medicine ? injectableUseFromUnit(medicine.dosage_unit) : null))
+  const [injectableUse, setInjectableUse] = useState<InjectableUse | null>(() => (medicine?.presentation === 'injetavel' ? injectableUseFromUnit(medicine.dosage_unit) : null))
 
   // Memos
   // FormInput espera string. Converter dosage_per_pill (number no DB) para string
@@ -434,7 +435,9 @@ export default function MedicineFormScreen() {
     (use: InjectableUse) => {
       if (use === injectableUse) return
       setInjectableUse(use)
-      form.setValues({ dosage_unit: null, concentration_volume_ml: '' })
+      // Unidade gravada que vale no modo escolhido fica (comprimido 25 mg → injetável em uso inteiro).
+      const keepsUnit = (INJECTABLE_USE_UNITS[use] as readonly string[]).includes(form.values.dosage_unit as string)
+      form.setValues(keepsUnit ? { concentration_volume_ml: use === 'inteiro' ? '' : form.values.concentration_volume_ml } : { dosage_unit: null, concentration_volume_ml: '' })
     },
     [form, injectableUse]
   )

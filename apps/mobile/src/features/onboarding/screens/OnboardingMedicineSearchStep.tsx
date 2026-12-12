@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { View, Text, TextInput, FlatList, Pressable, StyleSheet } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
@@ -19,6 +19,7 @@ import { ROUTES } from '@navigation/routes'
 import { logEvent } from '@platform/analytics/productAnalytics'
 import { EVENTS, SURFACES, ENTRY_POINTS } from '@platform/analytics/analyticsEvents'
 import KeyboardShell from '@shared/components/form/KeyboardShell'
+import { useKeyboardVisible } from '@shared/hooks/useKeyboardVisible'
 import { useOnboarding } from '../OnboardingContext'
 import OnboardingHeader from '@features/onboarding/components/OnboardingHeader'
 import OnboardingAnvisaSeal from '@features/onboarding/components/OnboardingAnvisaSeal'
@@ -29,6 +30,9 @@ const { Search, X, Pencil } = LucideIcons as any
 export default function OnboardingMedicineSearchStep() {
   // States (R-010)
   const navigation = useNavigation<any>()
+  // Selo no rodapé dentro do KeyboardShell: inset de baixo só com o teclado fechado (o teclado cobre a barra).
+  const insets = useSafeAreaInsets()
+  const keyboardVisible = useKeyboardVisible()
   const { skip } = useOnboarding()
   // Saída por escolha/"Não achei" não conta como desistência da busca.
   const leavingWithResult = useRef(false)
@@ -115,7 +119,7 @@ export default function OnboardingMedicineSearchStep() {
   )
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <OnboardingHeader {...(headerProps as any)} />
 
       <KeyboardShell>
@@ -163,9 +167,10 @@ export default function OnboardingMedicineSearchStep() {
             />
           </View>
         )}
+        <View style={{ paddingBottom: keyboardVisible ? 0 : insets.bottom }}>
+          <OnboardingAnvisaSeal compact />
+        </View>
       </KeyboardShell>
-
-      <OnboardingAnvisaSeal compact />
     </SafeAreaView>
   )
 }

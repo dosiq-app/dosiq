@@ -65,6 +65,13 @@ function edit(medicine: Record<string, unknown>) {
 const checked = (utils, id: string) => utils.getByTestId(id).props.accessibilityState.checked
 
 describe('PO-141-9 — pergunta de uso no form completo', () => {
+  it('edição de não injetável trocada para injetável: pergunta sem marcação (a unidade antiga não responde)', () => {
+    const utils = edit({ ...TG, id: 'm3', presentation: 'comprimido', dosage_per_pill: 25, dosage_unit: 'mg', concentration_volume_ml: null })
+    fireEvent.press(utils.getByTestId('presentation-chip-injetavel'))
+    expect(checked(utils, 'injectable-use-inteiro')).toBe(false)
+    expect(checked(utils, 'injectable-use-divide')).toBe(false)
+  })
+
   it('novo manual injetável: pergunta sem marcação, sem campos de dosagem; salvar pede a resposta', async () => {
     const utils = render(<MedicineFormScreen />)
     fireEvent.changeText(utils.getByLabelText('Nome'), 'TG')
