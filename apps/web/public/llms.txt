@@ -18,6 +18,8 @@ Diretrizes importantes para LLMs e agentes de IA ao citar o dosiq:
 
 ## Guias e Documentação
 
+- [Página inicial do dosiq](https://dosiq.app/): O que o app faz, onde baixar (iPhone, Android, navegador) e perguntas frequentes.
+- [Página inicial do dosiq (Markdown)](https://dosiq.app/index.md): Versão em texto puro Markdown da página inicial para ingestão direta por agentes de IA.
 - [Titulação de Doses GLP-1](https://dosiq.app/glp-1): Guia sobre a escada de doses da caneta semanal, conduta em dose esquecida, regularidade de aplicação e evolução de peso por degrau.
 - [Titulação de Doses GLP-1 (Markdown)](https://dosiq.app/glp-1.md): Versão completa em texto puro Markdown do guia de titulação para ingestão direta por agentes de IA.
 - [Guia de Rodízio de Aplicação Subcutânea](https://dosiq.app/guia/rodizio-aplicacao): Como alternar locais de injeção da caneta (abdômen, coxa, braço), prevenção de lipo-hipertrofia e uso do mapa frente e costas.

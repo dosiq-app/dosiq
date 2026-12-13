@@ -7,6 +7,16 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Home estática na raiz e app web em `/app` (spec 143 — web)
+
+- **Web** (`Added`/`Changed`, **minor** `4.44.0 → 4.45.0` — página pública nova e endereço novo do app; `Store Note Readiness: N/A`):
+  - `dosiq.app/` passa a ser uma página estática: o conteúdo (proposta, lojas, recursos, perguntas frequentes, guias, razão social e CNPJ) chega pronto no HTML, sem React e sem o cliente de login. Quem tem sessão no navegador vê "Abrir meu painel".
+  - O app web passa a morar em `dosiq.app/app`. Sem sessão, abre direto a tela de entrar ou criar conta; "Fechar" volta para a home. Links antigos com `?login=1`/`?signup=1` e retornos de e-mail que ainda cheguem na raiz são levados para `/app`.
+  - E-mails de confirmação e de nova senha voltam para `/app`; notificação push sem destino abre `/app`; o app instalado (PWA) abre em `/app`.
+  - Endereço inexistente responde com página 404 de verdade (antes, abria a home), com atalhos para a home, as lojas e os guias.
+  - Página inicial com dados estruturados da organização, dos apps nas lojas e das perguntas frequentes, versão em Markdown (`/index.md`) e entrada no `llms.txt`.
+  - Cabeçalhos de segurança contra exibição em moldura (`frame-ancestors 'none'`) no app.
+
 ### Lembretes, alertas e comandos do bot no fuso da usuária (spec 139, Fatia B — servidor)
 
 - **Backend + Core** (`Fixed`, **sem version source** — só servidor e função pura do core; web e mobile sem mudança de comportamento, nenhum OTA nem build; `Store Note Readiness: N/A`):

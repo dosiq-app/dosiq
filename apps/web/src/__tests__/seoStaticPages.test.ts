@@ -316,3 +316,67 @@ describe('indexação: uma URL por página', () => {
     expect(read('.vercelignore').split('\n').map((l) => l.trim())).not.toContain('*.md')
   })
 })
+
+describe('raiz / (home estática): entidade e SEO', () => {
+  const WEB = path.resolve(__dirname, '../..')
+  const home = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8')
+  const graph = () => {
+    const raw = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(home)
+    expect(raw, 'JSON-LD ausente na home').not.toBeNull()
+    return JSON.parse(raw![1].replace(/<\\\//g, '</'))['@graph'] as Array<Record<string, any>>
+  }
+  const byType = (t: string) => graph().filter((n) => n['@type'] === t)
+
+  it('Organization com razão social, CNPJ e sameAs das lojas e canais', () => {
+    const [org] = byType('Organization')
+    expect(org['@id']).toBe('https://dosiq.app/#org')
+    expect(org.legalName).toBe('DOSIQ DIGITAL HEALTH WEB DESIGN LTDA')
+    expect(org.taxID).toBe('68.335.606/0001-11')
+    expect(org.sameAs).toEqual(
+      expect.arrayContaining([
+        'https://apps.apple.com/br/app/id6762740948',
+        'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq',
+        'https://www.linkedin.com/company/dosiq/',
+        'https://github.com/dosiq-app/dosiq',
+      ]),
+    )
+  })
+
+  it('WebSite e um SoftwareApplication por loja, preço 0 BRL, publicados pela organização', () => {
+    expect(byType('WebSite')).toHaveLength(1)
+    const apps = byType('SoftwareApplication')
+    expect(apps.map((a) => a.operatingSystem).sort()).toEqual(['Android', 'iOS'])
+    for (const app of apps) {
+      expect(app.offers).toEqual({ '@type': 'Offer', price: '0', priceCurrency: 'BRL' })
+      expect(app.publisher).toEqual({ '@id': 'https://dosiq.app/#org' })
+    }
+  })
+
+  it('FAQPage espelha as perguntas visíveis da página, na mesma ordem', () => {
+    const [faq] = byType('FAQPage')
+    const doc = new DOMParser().parseFromString(home, 'text/html')
+    const visible = [...doc.querySelectorAll('#perguntas details summary')].map((s) => s.textContent!.trim())
+    expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(visible)
+  })
+
+  it('alternate aponta para /index.md, que existe e cita a entidade', () => {
+    expect(home).toContain('<link rel="alternate" type="text/markdown" href="https://dosiq.app/index.md"')
+    const md = fs.readFileSync(path.join(PUBLIC, 'index.md'), 'utf8')
+    expect(md).toContain('68.335.606/0001-11')
+    expect(md).not.toContain('—')
+  })
+
+  it('sitemap tem a raiz e não lista /app; robots não bloqueia nada', () => {
+    const sitemap = fs.readFileSync(path.join(PUBLIC, 'sitemap.xml'), 'utf8')
+    expect(sitemap).toContain('<loc>https://dosiq.app/</loc>')
+    expect(sitemap).not.toMatch(/<loc>https:\/\/dosiq\.app\/app/)
+    const robots = fs.readFileSync(path.join(PUBLIC, 'robots.txt'), 'utf8')
+    expect(robots).not.toMatch(/^Disallow:\s*\S/m)
+  })
+
+  it('llms.txt lista a página inicial e a versão em Markdown', () => {
+    const llms = fs.readFileSync(path.join(PUBLIC, 'llms.txt'), 'utf8')
+    expect(llms).toContain('(https://dosiq.app/)')
+    expect(llms).toContain('(https://dosiq.app/index.md)')
+  })
+})
