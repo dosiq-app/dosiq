@@ -38,8 +38,10 @@ BEGIN
   IF NEW.timezone IS NULL THEN
     RETURN NEW;
   END IF;
-  IF TG_OP = 'UPDATE' AND NEW.timezone IS NOT DISTINCT FROM OLD.timezone THEN
-    RETURN NEW;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.timezone IS NOT DISTINCT FROM OLD.timezone THEN
+      RETURN NEW;
+    END IF;
   END IF;
   IF length(NEW.timezone) > 64
      OR NEW.timezone LIKE 'posix/%'

@@ -7,7 +7,9 @@
 --
 --   1. válidos passam: IANA comum, UTC+14, meia hora; NULL passa
 --   2. inválidos barram com 22023: 'Foo/Bar', '', 65 chars, 'posix/America/Sao_Paulo'
---   3. update de outra coluna com timezone inalterado não revalida
+--   3. valor legado inválido (gravado antes do trigger) não trava update que mantém o fuso;
+--      trocar para outro inválido barra
+--   4. INSERT: válido e NULL passam, inválido barra
 
 CREATE TEMP TABLE t139b_user ON COMMIT DROP AS
   SELECT user_id FROM public.user_settings ORDER BY created_at LIMIT 1;
@@ -48,16 +50,37 @@ BEGIN
   END LOOP;
 END $$;
 
--- ═══ Bloco 3 — timezone inalterado não revalida ══════════════════════════════
+-- ═══ Bloco 3 — valor legado inalterado não revalida ═════════════════════════
 DO $$
 DECLARE uid uuid := (SELECT user_id FROM t139b_user);
 BEGIN
-  -- grava um valor que o catálogo aceita e depois esconde-o da checagem: só um update que NÃO
-  -- toca timezone pode passar sem revalidar. `UPDATE OF timezone` já não dispara; o ramo
-  -- IS NOT DISTINCT cobre o update que reescreve o mesmo valor.
-  PERFORM pg_temp.try_tz('America/Sao_Paulo');
-  UPDATE public.user_settings SET timezone = 'America/Sao_Paulo' WHERE user_id = uid;
+  ALTER TABLE public.user_settings DISABLE TRIGGER trg_user_settings_timezone_guard;
+  UPDATE public.user_settings SET timezone = 'Legacy/Invalid' WHERE user_id = uid;
+  ALTER TABLE public.user_settings ENABLE TRIGGER trg_user_settings_timezone_guard;
+  IF pg_temp.try_tz('Legacy/Invalid') <> 'ok' THEN RAISE EXCEPTION 'FALHA 3: mesmo valor revalidado'; END IF;
   UPDATE public.user_settings SET updated_at = now() WHERE user_id = uid;
+  IF pg_temp.try_tz('Other/Invalid') <> 'blocked' THEN RAISE EXCEPTION 'FALHA 3: troca para inválido aceita'; END IF;
+END $$;
+
+-- ═══ Bloco 4 — INSERT ════════════════════════════════════════════════════════
+DO $$
+DECLARE
+  uid uuid := (SELECT user_id FROM t139b_user);
+  tz text;
+  res text;
+BEGIN
+  FOREACH tz IN ARRAY ARRAY['Pacific/Kiritimati', NULL, 'Foo/Bar'] LOOP
+    DELETE FROM public.user_settings WHERE user_id = uid;
+    BEGIN
+      INSERT INTO public.user_settings (user_id, timezone) VALUES (uid, tz);
+      res := 'ok';
+    EXCEPTION WHEN SQLSTATE '22023' THEN
+      res := 'blocked';
+    END;
+    IF res <> CASE WHEN tz = 'Foo/Bar' THEN 'blocked' ELSE 'ok' END THEN
+      RAISE EXCEPTION 'FALHA 4: INSERT % → %', coalesce(tz, 'NULL'), res;
+    END IF;
+  END LOOP;
 END $$;
 
 DO $$ BEGIN RAISE EXCEPTION 'TESTE 139 B OK'; END $$;
