@@ -30,7 +30,9 @@ export function mapDeeplinkToWebPath(deeplink: string | null | undefined): strin
     path = path.replace('/admin/dlq', '/admin-dlq')
   }
   if (path === '/' || path === '') return '/app'
-  return `/app${path}`
+  if (path === '/app' || path.startsWith('/app/') || path.startsWith('/app?')) return path
+  const normalized = path.startsWith('/') || path.startsWith('?') ? path : `/${path}`
+  return `/app${normalized}`
 }
 
 // Inicializa a configuração VAPID para o envio de push.

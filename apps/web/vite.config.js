@@ -20,7 +20,8 @@ function staticHtmlRewritesPlugin() {
     const rawUrl = req.url || ''
     const pathname = rawUrl.split('?')[0]
     if (APP_SHELL_PATH_RE.test(pathname)) {
-      const query = rawUrl.includes('?') ? '?' + rawUrl.split('?')[1] : ''
+      const queryIdx = rawUrl.indexOf('?')
+      const query = queryIdx >= 0 ? rawUrl.slice(queryIdx) : ''
       req.url = '/app.html' + query
       return next()
     }
@@ -28,7 +29,8 @@ function staticHtmlRewritesPlugin() {
       const relPath = pathname.replace(/^\//, '')
       const candidate = path.join(publicDir, relPath + '.html')
       if (fs.existsSync(candidate)) {
-        const query = rawUrl.includes('?') ? '?' + rawUrl.split('?')[1] : ''
+        const queryIdx = rawUrl.indexOf('?')
+      const query = queryIdx >= 0 ? rawUrl.slice(queryIdx) : ''
         req.url = '/' + relPath + '.html' + query
       }
     }
