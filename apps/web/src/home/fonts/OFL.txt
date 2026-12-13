@@ -2,7 +2,6 @@ Fontes servidas pela home e pela 404 (subset latin, woff2), sob a SIL Open Font 
 
 - lexend-var-latin.woff2: Copyright 2018 The Lexend Project Authors (https://github.com/googlefonts/lexend)
 - public-sans-var-latin.woff2: Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans)
-- comfortaa-700-latin.woff2: Copyright 2011 The Comfortaa Project Authors (https://github.com/alexeiva/comfortaa), with Reserved Font Name "Comfortaa".
 
 ---
 

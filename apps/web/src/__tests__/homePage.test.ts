@@ -228,6 +228,16 @@ describe('home e 404 sem cliente do Supabase (PO-SEC-143-4, fonte)', () => {
 
 describe('carregamento rápido da raiz e da 404', () => {
   it.each([
+    ['home', () => home],
+    ['404', () => notFound],
+  ])('%s: logo completo em SVG no cabeçalho e no rodapé, sem texto em fonte de marca', (_n, doc) => {
+    const logos = [...doc().querySelectorAll('img.lp-brand__logo')]
+    expect(logos.map((l) => l.getAttribute('src'))).toEqual(['/dosiq-full-logo.svg', '/dosiq-full-logo.svg'])
+    expect(doc().querySelector('.lp-brand__text')).toBeNull()
+    expect(fs.existsSync(path.join(WEB, 'public/dosiq-full-logo.svg'))).toBe(true)
+  })
+
+  it.each([
     ['home', () => HOME_SRC],
     ['404', () => NOT_FOUND_SRC],
   ])('%s: fontes servidas pelo próprio domínio, com preload das variáveis', (_n, src) => {
@@ -240,8 +250,9 @@ describe('carregamento rápido da raiz e da 404', () => {
       expect(fs.existsSync(path.join(WEB, 'src/home/fonts', font))).toBe(true)
     }
     const css = fs.readFileSync(path.join(WEB, 'src/home/home.css'), 'utf8')
-    expect(css.match(/@font-face/g)).toHaveLength(3)
-    expect(css.match(/font-display: swap/g)).toHaveLength(3)
+    expect(css.match(/@font-face/g)).toHaveLength(2)
+    expect(css.match(/font-display: swap/g)).toHaveLength(2)
+    expect(css).not.toContain('Comfortaa')
     expect(fs.existsSync(path.join(WEB, 'src/home/fonts/OFL.txt'))).toBe(true)
   })
 
