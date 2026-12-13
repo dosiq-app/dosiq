@@ -77,7 +77,7 @@ BEGIN
     EXCEPTION WHEN SQLSTATE '22023' THEN
       res := 'blocked';
     END;
-    IF res <> CASE WHEN tz = 'Foo/Bar' THEN 'blocked' ELSE 'ok' END THEN
+    IF res <> (CASE WHEN tz = 'Foo/Bar' THEN 'blocked' ELSE 'ok' END) THEN
       RAISE EXCEPTION 'FALHA 4: INSERT % → %', coalesce(tz, 'NULL'), res;
     END IF;
   END LOOP;
