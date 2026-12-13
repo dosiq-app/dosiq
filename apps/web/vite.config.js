@@ -5,9 +5,13 @@ import path from 'path'
 
 import fs from 'fs'
 
+/** Caminhos que a Vercel reescreve para o SPA (`app.html`) — espelho dos rewrites do vercel.json. */
+const APP_SHELL_PATH_RE = /^\/(app|auth)(\/.*)?$/
+
 /**
  * Plugin de desenvolvimento local: espelha o comportamento cleanUrls do vercel.json
- * resolvendo rotas limpas (/x) para seus arquivos HTML (/x.html) em public/.
+ * resolvendo rotas limpas (/x) para seus arquivos HTML (/x.html) em public/, e os caminhos do
+ * SPA (/app, /app/*, /auth/*) para app.html.
  */
 function staticHtmlRewritesPlugin() {
   const publicDir = path.resolve(__dirname, 'public')
@@ -15,6 +19,11 @@ function staticHtmlRewritesPlugin() {
   const handler = (req, res, next) => {
     const rawUrl = req.url || ''
     const pathname = rawUrl.split('?')[0]
+    if (APP_SHELL_PATH_RE.test(pathname)) {
+      const query = rawUrl.includes('?') ? '?' + rawUrl.split('?')[1] : ''
+      req.url = '/app.html' + query
+      return next()
+    }
     if (pathname && pathname !== '/' && !path.extname(pathname)) {
       const relPath = pathname.replace(/^\//, '')
       const candidate = path.join(publicDir, relPath + '.html')
@@ -100,6 +109,10 @@ export default defineConfig(({ mode }) => {
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,
     rollupOptions: {
+      input: {
+        home: path.resolve(__dirname, 'index.html'),
+        app: path.resolve(__dirname, 'app.html'),
+      },
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
@@ -139,6 +152,10 @@ export default defineConfig(({ mode }) => {
           '**/injecao-mensal.html',
           '**/politica-de-privacidade.html',
           '**/termos-de-uso.html',
+          // A home e a 404 são públicas e sem sessão; o SW só serve o SPA (app.html).
+          'index.html',
+          '404.html',
+          'home.css',
         ],
       },
       devOptions: {

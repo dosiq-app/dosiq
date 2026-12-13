@@ -113,6 +113,8 @@ export const signUp = async (email, password, options: { healthConsent?: boolean
     email,
     password,
     options: {
+      // Destino explícito do link de confirmação: o SPA mora em /app (a raiz é a home estática).
+      emailRedirectTo: `${window.location.origin}/app`,
       data: {
         health_consent: true,
         // Spec 096: caixa B (opcional). Mesma carona da intenção — quem grava é a RPC no bootstrap.
@@ -127,7 +129,7 @@ export const signUp = async (email, password, options: { healthConsent?: boolean
 
 export const sendPasswordReset = async (email) => {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: window.location.origin,
+    redirectTo: `${window.location.origin}/app`,
   })
   if (error) throw error
 }

@@ -5,7 +5,7 @@
   "theme_color": "#006a5e",
   "background_color": "#F0FDFB",
   "display": "standalone",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "icons": [
     {

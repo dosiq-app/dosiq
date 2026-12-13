@@ -23,7 +23,7 @@ self.addEventListener('push', (event) => {
       badge: '/app-icons/web/icon-192-maskable.png',
       vibrate: [200, 100, 200],
       data: {
-        url: data.url || '/'
+        url: data.url || '/app'
       }
     }
 
@@ -40,7 +40,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
 
   // Resolve a URL alvo (garante que seja absoluta)
-  const targetUrl = new URL(event.notification.data?.url || '/', self.location.origin).href
+  const targetUrl = new URL(event.notification.data?.url || '/app', self.location.origin).href
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
