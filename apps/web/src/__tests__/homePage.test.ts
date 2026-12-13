@@ -230,16 +230,19 @@ describe('carregamento rápido da raiz e da 404', () => {
   it.each([
     ['home', () => HOME_SRC],
     ['404', () => NOT_FOUND_SRC],
-  ])('%s: fonte do Google não bloqueia a renderização (preload + noscript)', (_n, src) => {
-    const doc = parse(src())
-    const blocking = [...doc.querySelectorAll('link[rel="stylesheet"]')]
-      .filter((l) => !l.closest('noscript'))
-      .filter((l) => (l.getAttribute('href') || '').includes('fonts.googleapis.com'))
-    expect(blocking).toHaveLength(0)
-    expect(src()).toMatch(
-      /<link rel="preload" as="style" href="https:\/\/fonts\.googleapis\.com[^>]+onload=/
-    )
-    expect(src()).toMatch(/<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/)
+  ])('%s: fontes servidas pelo próprio domínio, com preload das variáveis', (_n, src) => {
+    expect(src()).not.toContain('fonts.googleapis.com')
+    expect(src()).not.toContain('fonts.gstatic.com')
+    for (const font of ['lexend-var-latin.woff2', 'public-sans-var-latin.woff2']) {
+      expect(src()).toContain(
+        `<link rel="preload" href="/src/home/fonts/${font}" as="font" type="font/woff2" crossorigin />`,
+      )
+      expect(fs.existsSync(path.join(WEB, 'src/home/fonts', font))).toBe(true)
+    }
+    const css = fs.readFileSync(path.join(WEB, 'src/home/home.css'), 'utf8')
+    expect(css.match(/@font-face/g)).toHaveLength(3)
+    expect(css.match(/font-display: swap/g)).toHaveLength(3)
+    expect(fs.existsSync(path.join(WEB, 'src/home/fonts/OFL.txt'))).toBe(true)
   })
 
   it.each([
