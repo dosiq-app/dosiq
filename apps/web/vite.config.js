@@ -112,6 +112,7 @@ export default defineConfig(({ mode }) => {
       input: {
         home: path.resolve(__dirname, 'index.html'),
         app: path.resolve(__dirname, 'app.html'),
+        notFound: path.resolve(__dirname, '404.html'),
       },
       output: {
         manualChunks(id) {

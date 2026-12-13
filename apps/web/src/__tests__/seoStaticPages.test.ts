@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const ANALYTICS_SCRIPT_ATTRS = ' defer src="/_vercel/insights/script.js"'
 
 const PUBLIC = path.resolve(__dirname, '../../public')
-const LANDING_TSX = path.resolve(__dirname, '../views/landing/Landing.tsx')
+const HOME_HTML = path.resolve(__dirname, '../../index.html')
 const BASE = 'https://dosiq.app'
 
 // 14 páginas de conteúdo (rota limpa → arquivo em public/)
@@ -275,9 +275,9 @@ describe('sitemap.xml', () => {
   })
 })
 
-describe('paridade de rodapé Landing SPA × estático (FR-015)', () => {
+describe('paridade de rodapé home estática × guias (FR-015)', () => {
   it('lp-footer__nav tem o mesmo conjunto de links internos do rodapé estático', () => {
-    const spa = footerHrefs(fs.readFileSync(LANDING_TSX, 'utf8'), 'lp-footer__nav')
+    const spa = footerHrefs(fs.readFileSync(HOME_HTML, 'utf8'), 'lp-footer__nav')
     const stat = footerHrefs(html('glp-1'), '<footer class="ft">')
     expect([...spa].sort()).toEqual([...stat].sort())
   })

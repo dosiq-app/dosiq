@@ -162,7 +162,6 @@ function AuthenticatedShellContent({
                 <AppViewRouter
                   session={session}
                   currentView={currentView}
-                  showAuth={false}
                   isPasswordRecovery={isPasswordRecovery}
                   onResetComplete={handleResetComplete}
                   initialStockParams={initialStockParams}

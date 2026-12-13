@@ -3,7 +3,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const PUBLIC = path.resolve(__dirname, '../../public')
-const LANDING_DIR = path.resolve(__dirname, '../views/landing')
+const WEB_ROOT = path.resolve(__dirname, '../..')
 
 // Mesmas 14 páginas de conteúdo de seoStaticPages.test.ts (spec 114)
 const PAGES = [
@@ -35,14 +35,12 @@ afterEach(() => {
  * No português do Brasil o travessão em prosa é raro e passou a soar como texto gerado por IA.
  * Use ponto, vírgula, dois-pontos, ponto e vírgula ou parênteses conforme o sentido da frase.
  * Vale para HTML (inclusive o JSON-LD, que é lido por buscadores), .md, llms.txt e o texto visível
- * da Landing SPA (comentários de código ficam de fora).
+ * da home estática e da 404 (`apps/web/index.html`, `apps/web/404.html`).
  */
 describe('INV-6: sem travessão (—) no texto das landings', () => {
   const EM_DASH = '—'
   const staticFiles = [...PAGES.flatMap((p) => [`${p}.html`, `${p}.md`]), 'llms.txt']
-  const spaFiles = fs.readdirSync(LANDING_DIR).filter((f) => f.endsWith('.tsx'))
-  const stripComments = (src: string) =>
-    src.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const rootPages = ['index.html', '404.html']
 
   const offenders = (src: string) =>
     src
@@ -55,8 +53,8 @@ describe('INV-6: sem travessão (—) no texto das landings', () => {
     expect(offenders(read(f)), `TRAVESSÃO (—) em public/${f}: reescreva com pontuação brasileira`).toEqual([])
   })
 
-  it.each(spaFiles)('🚨 Landing SPA %s não tem travessão no texto visível', (f) => {
-    const src = stripComments(fs.readFileSync(path.join(LANDING_DIR, f), 'utf8'))
-    expect(offenders(src), `TRAVESSÃO (—) em views/landing/${f}: reescreva com pontuação brasileira`).toEqual([])
+  it.each(rootPages)('🚨 %s (raiz da web) não tem travessão', (f) => {
+    const src = fs.readFileSync(path.join(WEB_ROOT, f), 'utf8')
+    expect(offenders(src), `TRAVESSÃO (—) em apps/web/${f}: reescreva com pontuação brasileira`).toEqual([])
   })
 })

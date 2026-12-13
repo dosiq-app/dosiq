@@ -103,7 +103,7 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
     mockUser = null
     authStateCallback = null
     window.localStorage.clear()
-    window.history.replaceState({}, '', '/')
+    window.history.replaceState({}, '', '/app')
 
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -128,14 +128,14 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
     vi.clearAllTimers()
   })
 
-  it('quando anônimo (session === null) na Landing, não monta DashboardProvider nem OnboardingProvider', async () => {
+  it('quando anônimo (session === null) em /app, não monta DashboardProvider nem OnboardingProvider', async () => {
     mockUser = null
     render(<App />)
 
-    // Aguarda loading inicial terminar e a Landing aparecer
+    // Aguarda o loading inicial terminar e a tela de entrar/cadastrar aparecer
     await waitFor(() => {
-      expect(screen.getByText(/Nunca mais erre uma/i)).toBeInTheDocument()
-    })
+      expect(screen.getAllByText(/Criar conta|Entrar/i).length).toBeGreaterThan(0)
+    }, { timeout: 5000 })
 
     // Providers de domínio NÃO devem ter sido montados para anônimo
     expect(dashboardProviderSpy).not.toHaveBeenCalled()
@@ -144,7 +144,7 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
 
   it('quando anônimo (session === null) na Auth (?login), não monta DashboardProvider nem OnboardingProvider', async () => {
     mockUser = null
-    window.history.replaceState({}, '', '/?login')
+    window.history.replaceState({}, '', '/app?login')
     render(<App />)
 
     await waitFor(() => {
@@ -191,8 +191,8 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
     render(<App />)
 
     await waitFor(() => {
-      expect(screen.getByText(/Nunca mais erre uma/i)).toBeInTheDocument()
-    })
+      expect(screen.getAllByText(/Criar conta|Entrar/i).length).toBeGreaterThan(0)
+    }, { timeout: 5000 })
 
     expect(installPromptSpy).not.toHaveBeenCalled()
     expect(registerPwaSpy).not.toHaveBeenCalled()
@@ -211,24 +211,23 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
     expect(registerPwaSpy).toHaveBeenCalledTimes(1)
   })
 
-  // A ausência do chunk no bundle é provada no build (PO-112-2a); aqui, o comportamento.
-  it('anônimo sem sinal: Landing sem spinner e sem getCurrentUser/onAuthStateChange [PO-112-2]', async () => {
+  // Spec 143: a página pública sem Supabase é a home estática (`/`). Em /app, sem sessão, o
+  // runtime de auth carrega e a tela de entrar/cadastrar abre direto.
+  it('/app anônimo sem sinal: carrega o auth e abre a tela de entrar/cadastrar', async () => {
     mockUser = null
     const sb = await import('@shared/utils/supabase')
-    vi.mocked(sb.onAuthStateChange).mockClear()
     render(<App />)
 
-    expect(screen.queryByText('Carregando...')).not.toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.getByText(/Nunca mais erre uma/i)).toBeInTheDocument()
-    })
-    expect(sb.getCurrentUser).not.toHaveBeenCalled()
-    expect(sb.onAuthStateChange).not.toHaveBeenCalled()
+      expect(screen.getAllByText(/Criar conta|Entrar/i).length).toBeGreaterThan(0)
+    }, { timeout: 5000 })
+    expect(sb.getCurrentUser).toHaveBeenCalled()
+    expect(dashboardProviderSpy).not.toHaveBeenCalled()
   })
 
   it('retorno de magic link (#access_token) com storage vazio restaura a sessão [PO-112-2]', async () => {
     mockUser = { id: 'test-user-uuid', email: 'test@dosiq.app' }
-    window.history.replaceState({}, '', '/#access_token=abc&type=magiclink')
+    window.history.replaceState({}, '', '/app#access_token=abc&type=magiclink')
     render(<App />)
 
     await waitFor(() => {

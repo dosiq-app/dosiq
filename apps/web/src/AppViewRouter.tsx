@@ -9,7 +9,6 @@ import { useConsentGate, isConsentAllowedView } from '@shared/hooks/useConsentGa
 import ConsentPrompt from '@features/consent/components/ConsentPrompt'
 import ConsentRegularizationModal from '@features/consent/components/ConsentRegularizationModal'
 
-const Landing = lazy(() => import('./views/landing/Landing'))
 const Medicines = lazy(() => import('./views/Medicines'))
 const Stock = lazy(() => import('./views/Stock'))
 const HealthHistory = lazy(() => import('./views/HealthHistory'))
@@ -101,7 +100,6 @@ function _renderViewContent(currentView, props) {
 export default function AppViewRouter({
   session,
   currentView,
-  showAuth,
   initialStockParams,
   initialTreatmentMedicineId,
   setShowAuth,
@@ -120,7 +118,7 @@ export default function AppViewRouter({
   // Hook sempre no topo (ordem R-010) — mesmo nos early-returns abaixo.
   const { enabled: stockTrackingEnabled, ready: stockTrackingReady } = useStockTracking()
   const consent = useConsentGate()
-  const [authDefaultLogin, setAuthDefaultLogin] = useState(() => {
+  const [authDefaultLogin] = useState(() => {
     if (typeof window === 'undefined') return false
     try {
       const params = new URLSearchParams(window.location.search)
@@ -158,26 +156,18 @@ export default function AppViewRouter({
     }
   }, [])
 
-  const handleOpenAuth = (mode?: 'login' | 'signup' | boolean) => {
-    setAuthDefaultLogin(mode === 'login' || mode === true)
-    setShowAuth(true)
-    if (typeof window !== 'undefined') {
-      window.scrollTo(0, 0)
-    }
-  }
-
   if (isPasswordRecovery) {
     return W(<ResetPassword onComplete={onResetComplete} />)
   }
 
   if (!session) {
-    return showAuth ? (
+    return (
       <Auth
         defaultLogin={authDefaultLogin}
         onAuthSuccess={() => { setShowAuth(false); setCurrentView('dashboard') }}
-        onClose={() => setShowAuth(false)}
+        onClose={() => window.location.assign('/')}
       />
-    ) : W(<Landing isAuthenticated={false} onOpenAuth={handleOpenAuth} />)
+    )
   }
 
   // ── Gate de consentimento (046, T009) ────────────────────────────────────────────────────────

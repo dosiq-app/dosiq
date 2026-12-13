@@ -32,7 +32,7 @@ export default function Settings({ onNavigate, mode }) {
     Object.keys(localStorage)
       .filter((k) => k.startsWith('sb-') || k.startsWith(STORAGE_KEY_PREFIX))
       .forEach((k) => localStorage.removeItem(k))
-    // Navegação nova (não reload): o reload restaurava o scroll do perfil e a Landing abria no rodapé
+    // Navegação nova (não reload) para a home pública: o reload restaurava o scroll do perfil
     window.location.replace('/')
   }
 

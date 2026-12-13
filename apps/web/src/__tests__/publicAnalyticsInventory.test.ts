@@ -41,3 +41,18 @@ describe('inventário do analytics nas páginas públicas', () => {
     expect(src).not.toMatch(/_vercel\/insights|@vercel\/analytics|\bva\(/)
   })
 })
+
+describe('inventário do analytics na home e na 404 (spec 143, ADR-142)', () => {
+  const WEB = path.resolve(__dirname, '../..')
+
+  it.each([
+    ['index.html', 'src/home/main.ts'],
+    ['404.html', 'src/home/notFound.ts'],
+  ])('%s liga o analytics pela entrada própria (%s), não pela tag do script', (page, entry) => {
+    const html = fs.readFileSync(path.join(WEB, page), 'utf8')
+    expect(html).toContain(`<script type="module" src="/${entry}"></script>`)
+    expect(html).not.toContain(SCRIPT_TAG)
+    const src = fs.readFileSync(path.join(WEB, entry), 'utf8')
+    expect(src.split('startPublicAnalytics(').length - 1).toBe(1)
+  })
+})

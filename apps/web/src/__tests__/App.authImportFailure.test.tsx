@@ -11,6 +11,8 @@ vi.mock('@shared/utils/chunkReload', () => ({
   handleChunkError: () => handleChunkErrorMock(),
 }))
 
+vi.mock('../views/Auth', () => ({ default: () => <div>auth-mock</div> }))
+
 vi.mock('@vercel/speed-insights/react', () => ({
   SpeedInsights: () => null,
 }))
@@ -21,7 +23,7 @@ describe('App — falha ao importar o módulo de auth (spec 112 E3)', () => {
   beforeEach(() => {
     window.localStorage.clear()
     window.localStorage.setItem('sb-testref-auth-token', '{}')
-    window.history.replaceState({}, '', '/')
+    window.history.replaceState({}, '', '/app')
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn().mockImplementation((query: string) => ({
@@ -45,12 +47,12 @@ describe('App — falha ao importar o módulo de auth (spec 112 E3)', () => {
     window.localStorage.clear()
   })
 
-  it('reload já usado na janela → cai na Landing em vez de spinner eterno', async () => {
+  it('reload já usado na janela → cai na tela de entrar em vez de spinner eterno', async () => {
     handleChunkErrorMock.mockReturnValue(false)
     render(<App />)
 
     await waitFor(() => {
-      expect(screen.getByText(/Nunca mais erre uma/i)).toBeInTheDocument()
+      expect(screen.getByText('auth-mock')).toBeInTheDocument()
     })
     expect(handleChunkErrorMock).toHaveBeenCalled()
   })
