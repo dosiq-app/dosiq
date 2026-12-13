@@ -156,7 +156,9 @@ export default defineConfig(({ mode }) => {
           // A home e a 404 são públicas e sem sessão; o SW só serve o SPA (app.html).
           'index.html',
           '404.html',
-          'home.css',
+          'assets/home-*',
+          'assets/notFound-*',
+          'assets/storeClicks-*',
         ],
       },
       devOptions: {

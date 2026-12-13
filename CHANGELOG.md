@@ -16,6 +16,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   - Endereço inexistente responde com página 404 de verdade (antes, abria a home), com atalhos para a home, as lojas e os guias.
   - Página inicial com dados estruturados da organização, dos apps nas lojas e das perguntas frequentes, versão em Markdown (`/index.md`) e entrada no `llms.txt`.
   - Cabeçalhos de segurança contra exibição em moldura (`frame-ancestors 'none'`) no app.
+  - Página inicial e 404 carregam mais rápido: a fonte não segura mais a primeira pintura, o CSS sai minificado com cache longo, imagens abaixo da dobra carregam sob demanda e o app em `/app` é pré-carregado quando o ponteiro chega no botão de entrar.
 
 ### Lembretes, alertas e comandos do bot no fuso da usuária (spec 139, Fatia B — servidor)
 

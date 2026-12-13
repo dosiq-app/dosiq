@@ -12,7 +12,8 @@ const HOME_SRC = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8')
 const NOT_FOUND_SRC = fs.readFileSync(path.join(WEB, '404.html'), 'utf8')
 
 const APP_STORE = 'https://apps.apple.com/br/app/id6762740948?pt=128807500&ct=landing_home_'
-const PLAY = 'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&referrer=utm_source%3Dlanding_home%26utm_campaign%3D'
+const PLAY =
+  'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&referrer=utm_source%3Dlanding_home%26utm_campaign%3D'
 
 function parse(src: string): Document {
   return new DOMParser().parseFromString(src, 'text/html')
@@ -31,14 +32,19 @@ afterEach(() => {
   vi.clearAllTimers()
 })
 
-const hrefs = (doc: Document) => [...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') || '')
+const hrefs = (doc: Document) =>
+  [...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') || '')
 
 describe('home estática: conteúdo sem JS (PO-143-1)', () => {
   it('lang pt-BR, canonical da raiz, og:locale e imagem própria', () => {
     expect(home.documentElement.getAttribute('lang')).toBe('pt-BR')
-    expect(home.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://dosiq.app/')
+    expect(home.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      'https://dosiq.app/'
+    )
     expect(home.querySelector('meta[property="og:locale"]')?.getAttribute('content')).toBe('pt_BR')
-    expect(home.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe('https://dosiq.app/og-home.png')
+    expect(home.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(
+      'https://dosiq.app/og-home.png'
+    )
     expect(fs.existsSync(path.join(WEB, 'public/og-home.png'))).toBe(true)
   })
 
@@ -63,7 +69,12 @@ describe('home estática: conteúdo sem JS (PO-143-1)', () => {
 
   it('links dos guias no rodapé', () => {
     const links = hrefs(home)
-    for (const guide of ['/glp-1', '/guia/horario-8-em-8-horas', '/insulina-e-glicemia', '/guia/validade-caneta-aberta']) {
+    for (const guide of [
+      '/glp-1',
+      '/guia/horario-8-em-8-horas',
+      '/insulina-e-glicemia',
+      '/guia/validade-caneta-aberta',
+    ]) {
       expect(links).toContain(guide)
     }
   })
@@ -90,7 +101,7 @@ describe('home estática: conteúdo sem JS (PO-143-1)', () => {
 
   it('Smart App Banner do iOS', () => {
     expect(home.querySelector('meta[name="apple-itunes-app"]')?.getAttribute('content')).toBe(
-      'app-id=6762740948, app-argument=https://dosiq.app/',
+      'app-id=6762740948, app-argument=https://dosiq.app/'
     )
   })
 
@@ -108,12 +119,16 @@ describe('home estática: conteúdo sem JS (PO-143-1)', () => {
 
 describe('home estática: entrar e sessão (US2)', () => {
   it('"Entrar" no cabeçalho leva a /app?login=1', () => {
-    const entrar = [...home.querySelectorAll('header a')].find((a) => a.textContent?.trim() === 'Entrar')
+    const entrar = [...home.querySelectorAll('header a')].find(
+      (a) => a.textContent?.trim() === 'Entrar'
+    )
     expect(entrar?.getAttribute('href')).toBe('/app?login=1')
   })
 
   it('variante com sessão leva ao app em cabeçalho, hero e fim', () => {
-    const session = [...home.querySelectorAll('[data-cta="session"] a')].map((a) => a.getAttribute('href'))
+    const session = [...home.querySelectorAll('[data-cta="session"] a')].map((a) =>
+      a.getAttribute('href')
+    )
     expect(session).toEqual(['/app', '/app', '/app'])
   })
 
@@ -156,8 +171,10 @@ describe('acessibilidade estrutural (PO-143-8)', () => {
   })
 
   it('home.css desliga animações com prefers-reduced-motion e declara foco visível', () => {
-    const css = fs.readFileSync(path.join(WEB, 'public/home.css'), 'utf8')
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none !important/)
+    const css = fs.readFileSync(path.join(WEB, 'src/home/home.css'), 'utf8')
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none !important/
+    )
     expect(css).toContain(':focus-visible')
   })
 })
@@ -171,13 +188,20 @@ describe('404 estática (AC-3.1, PO-SEC-143-4)', () => {
     expect(links).toContain('/app?login=1')
     expect(links).toContain(`${APP_STORE}404&mt=8`)
     expect(links).toContain(`${PLAY}404`)
-    for (const guide of ['/glp-1', '/guia/horario-8-em-8-horas', '/guia/validade-caneta-aberta', '/insulina-e-glicemia']) {
+    for (const guide of [
+      '/glp-1',
+      '/guia/horario-8-em-8-horas',
+      '/guia/validade-caneta-aberta',
+      '/insulina-e-glicemia',
+    ]) {
       expect(links).toContain(guide)
     }
   })
 
   it('não tem script que leia a URL para escrever na página', () => {
-    const inline = [...notFound.querySelectorAll('script:not([src])')]
+    const inline = [...notFound.querySelectorAll('script:not([src])')].filter(
+      (s) => s.getAttribute('type') !== 'speculationrules'
+    )
     expect(inline).toHaveLength(0)
     const scripts = [...notFound.querySelectorAll('script[src]')].map((s) => s.getAttribute('src'))
     expect(scripts).toEqual(['/src/home/notFound.ts'])
@@ -187,13 +211,65 @@ describe('404 estática (AC-3.1, PO-SEC-143-4)', () => {
 })
 
 describe('home e 404 sem cliente do Supabase (PO-SEC-143-4, fonte)', () => {
-  it.each(['main.ts', 'notFound.ts', 'redirect.ts', 'analytics.ts', 'storeClicks.ts', 'session.ts'])(
-    'src/home/%s não importa supabase nem React',
-    (file) => {
-      const src = fs.readFileSync(path.join(WEB, 'src/home', file), 'utf8')
-      expect(src).not.toMatch(/from ['"][^'"]*supabase/)
-      expect(src).not.toMatch(/from ['"]react/)
-      expect(src).not.toContain('@vercel/analytics/react')
-    },
-  )
+  it.each([
+    'main.ts',
+    'notFound.ts',
+    'redirect.ts',
+    'analytics.ts',
+    'storeClicks.ts',
+    'session.ts',
+  ])('src/home/%s não importa supabase nem React', (file) => {
+    const src = fs.readFileSync(path.join(WEB, 'src/home', file), 'utf8')
+    expect(src).not.toMatch(/from ['"][^'"]*supabase/)
+    expect(src).not.toMatch(/from ['"]react/)
+    expect(src).not.toContain('@vercel/analytics/react')
+  })
+})
+
+describe('carregamento rápido da raiz e da 404', () => {
+  it.each([
+    ['home', () => HOME_SRC],
+    ['404', () => NOT_FOUND_SRC],
+  ])('%s: fonte do Google não bloqueia a renderização (preload + noscript)', (_n, src) => {
+    const doc = parse(src())
+    const blocking = [...doc.querySelectorAll('link[rel="stylesheet"]')]
+      .filter((l) => !l.closest('noscript'))
+      .filter((l) => (l.getAttribute('href') || '').includes('fonts.googleapis.com'))
+    expect(blocking).toHaveLength(0)
+    expect(src()).toMatch(
+      /<link rel="preload" as="style" href="https:\/\/fonts\.googleapis\.com[^>]+onload=/
+    )
+    expect(src()).toMatch(/<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/)
+  })
+
+  it.each([
+    ['home', () => home],
+    ['404', () => notFound],
+  ])('%s: CSS passa pelo build (nome com hash, cache immutable)', (_n, doc) => {
+    const css = [...doc().querySelectorAll('link[rel="stylesheet"]')]
+      .filter((l) => !l.closest('noscript'))
+      .map((l) => l.getAttribute('href'))
+    expect(css).toEqual(['/src/home/home.css'])
+    expect(fs.existsSync(path.join(WEB, 'public/home.css'))).toBe(false)
+  })
+
+  it('pré-carrega /app ao apontar para o link (speculation rules)', () => {
+    const rules = home.querySelector('script[type="speculationrules"]')
+    expect(JSON.parse(rules!.textContent!).prefetch[0].where.href_matches).toBe('/app*')
+  })
+
+  it('imagens abaixo do hero carregam sob demanda; as do hero não', () => {
+    const hero = home.querySelector('.lp-hero')!
+    for (const img of hero.querySelectorAll('img')) {
+      if (img.closest('.lp-qr-bridge, [class*="qr"]')) continue
+      expect(img.getAttribute('loading'), img.getAttribute('src')!).not.toBe('lazy')
+    }
+    const after = [...home.querySelectorAll('img')].filter(
+      (img) =>
+        hero.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING && !hero.contains(img)
+    )
+    expect(after.length).toBeGreaterThan(0)
+    for (const img of after)
+      expect(img.getAttribute('loading'), img.getAttribute('src')!).toBe('lazy')
+  })
 })
