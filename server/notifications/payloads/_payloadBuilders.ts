@@ -97,7 +97,7 @@ export function buildDoseReminderByPlanPayload(data: z.input<typeof doseReminder
   const n = data.doses?.length ?? 0;
   const planName = data.planName ?? 'Plano de tratamento';
   const scheduledTime = data.scheduledTime ?? 'agora';
-  const hour = data.hour ?? getSaoPauloTime().getHours();
+  const hour = data.hour;
 
   const greeting = getTimeOfDayGreeting(hour);
   const title = `${greeting} — ${planName}`;
@@ -110,7 +110,7 @@ export function buildDoseReminderByPlanPayload(data: z.input<typeof doseReminder
 export function buildDoseReminderMiscPayload(data: z.input<typeof doseReminderMiscDataSchema>): NotificationPayload {
   const n = data.doses?.length ?? 0;
   const scheduledTime = data.scheduledTime ?? 'agora';
-  const hour = data.hour ?? getSaoPauloTime().getHours();
+  const hour = data.hour;
 
   const title = getTimeOfDayGreeting(hour);
   const body = `Você tem ${n} medicamento${n !== 1 ? 's' : ''} pendente${n !== 1 ? 's' : ''} para ${escapeMarkdownV2(scheduledTime)}\\. Clique para registrar\\.`;
@@ -278,7 +278,9 @@ export function buildTitrationAlertPayload(data: z.input<typeof titrationAlertDa
 
 export function buildPrescriptionAlertPayload(data: z.input<typeof prescriptionAlertDataSchema>): NotificationPayload {
   const { medicineName, endDate, daysRemaining } = prescriptionAlertDataSchema.parse(data);
-  const date = getSaoPauloTime(endDate).toLocaleDateString('pt-BR');
+  // `endDate` é coluna `date` (YYYY-MM-DD): só reordenar — ler como instante desloca o dia (R-020).
+  const [y, m, d] = String(endDate).slice(0, 10).split('-');
+  const date = `${d}/${m}/${y}`;
   const title = '📋 Alerta de Prescrição';
 
   let richMsg = '';

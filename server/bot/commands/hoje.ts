@@ -1,4 +1,5 @@
 import { supabase } from '../../services/supabase.js';
+import { fetchUserTimezone } from '../../services/userTimezone.js';
 import { getUserIdByChatId } from '../../services/userService.js';
 import { escapeMarkdownV2 } from '../../utils/formatters.js';
 import {
@@ -14,18 +15,8 @@ import {
   formatLocalDate
 } from '@dosiq/core';
 
-const DEFAULT_TZ = 'America/Sao_Paulo';
 
 // 088 (Q-3): fuso da usuária, fallback SP. Erro de leitura degrada para SP — o /hoje responde mesmo assim.
-async function _fetchUserTimezone(userId) {
-  const { data } = await supabase
-    .from('user_settings')
-    .select('timezone')
-    .eq('user_id', userId)
-    .maybeSingle();
-  return data?.timezone || DEFAULT_TZ;
-}
-
 export async function handleHoje(bot, msg) {
   const chatId = msg.chat.id;
   
@@ -50,7 +41,7 @@ export async function handleHoje(bot, msg) {
     }
 
     // 088 (FR-008, E-1): UM "hoje" no fuso da usuária — decide o schedule E filtra os logs tomados.
-    const timezone = await _fetchUserTimezone(userId);
+    const timezone = await fetchUserTimezone(userId);
     const todayStr = getTodayLocalInTz(timezone);
     const startOfDay = parseLocalDate(todayStr);
 

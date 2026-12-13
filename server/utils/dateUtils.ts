@@ -2,8 +2,10 @@
 import { formatLocalDate } from '@dosiq/core';
 
 /**
- * Date Utilities - Funções utilitárias para manipulação de datas no Servidor
- * Ancorado no fuso horário de Brasília (GMT-3).
+ * Date Utilities - Funções utilitárias para manipulação de datas no Servidor.
+ * Dia/hora da usuária saem SEMPRE do fuso dela (`resolveUserTimezone` + funções *InTimezone ou
+ * `getTodayLocal(tz)` do core). O que resta ancorado em SP aqui é agenda global do cron e
+ * pré-filtro de lote — nunca o "hoje" de uma usuária.
  */
 
 /**
@@ -114,10 +116,10 @@ export function addDays(date: Date | string | number, days: number = 0) {
 /**
  * Adiciona horas a uma data (ou a partir de agora)
  * @param {number} hours - Horas a adicionar
- * @param {Date} [date] - Data base (opcional, default: agora)
+ * @param {Date} [date] - Data base (opcional, default: instante atual real)
  * @returns {Date} Nova data
  */
-export function addHours(hours, date = getNow()) {
+export function addHours(hours, date = getRawNow()) {
   return new Date(date.getTime() + hours * 60 * 60 * 1000);
 }
 
@@ -127,7 +129,7 @@ export function addHours(hours, date = getNow()) {
  * @param {Date} [date] 
  * @returns {Date}
  */
-export function addMinutes(minutes, date = getNow()) {
+export function addMinutes(minutes, date = getRawNow()) {
   return new Date(date.getTime() + minutes * 60 * 1000);
 }
 
@@ -141,28 +143,11 @@ export function parseISO(isoString) {
 }
 
 /**
- * Retorna o horário atual formatado para HH:mm (fuso SP).
- * @returns {string}
- */
-export function getCurrentTime() {
-  const now = getNow();
-  
-  // Defesa extra: se mesmo com o endurecimento de getNow() tivermos Invalid Date
-  if (isNaN(now.getTime())) {
-    const d = new Date();
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  }
-  
-  // now carrega a hora de parede de SP: getters locais, nunca UTC (AP-342, spec 077)
-  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-}
-
-/**
  * Retorna o horário atual formatado para HH:mm em um fuso específico.
  * @param {string} timezone - IANA timezone string (ex: 'America/Sao_Paulo')
  * @returns {string}
  */
-export function getCurrentTimeInTimezone(timezone = 'America/Sao_Paulo') {
+export function getCurrentTimeInTimezone(timezone: string) {
   return new Date().toLocaleTimeString('pt-BR', {
     timeZone: timezone,
     hour: '2-digit',
@@ -175,7 +160,7 @@ export function getCurrentTimeInTimezone(timezone = 'America/Sao_Paulo') {
  * Retorna { hhmm, weekday (0=dom..6=sab), dayOfMonth } na timezone do usuário.
  * @param {string} timezone
  */
-export function getCurrentDatePartsInTimezone(timezone = 'America/Sao_Paulo') {
+export function getCurrentDatePartsInTimezone(timezone: string) {
   const now = new Date();
   const hhmm = now.toLocaleTimeString('pt-BR', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false });
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'short', day: 'numeric' }).formatToParts(now);
@@ -183,28 +168,6 @@ export function getCurrentDatePartsInTimezone(timezone = 'America/Sao_Paulo') {
   const weekday = weekdayMap[parts.find(p => p.type === 'weekday')?.value] ?? -1;
   const dayOfMonth = parseInt(parts.find(p => p.type === 'day')?.value ?? '0', 10);
   return { hhmm, weekday, dayOfMonth };
-}
-
-/**
- * Retorna o ISO UTC correspondente ao início do dia (00:00:00) em São Paulo.
- * @param {string} dateStr - Data no formato YYYY-MM-DD
- * @returns {string} ISO 8601 string (UTC)
- */
-export function getStartOfDayISO(dateStr) {
-  const d = new Date(dateStr + 'T00:00:00Z');
-  const spHour = parseInt(d.toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Sao_Paulo' }), 10);
-  const offset = spHour >= 12 ? spHour - 24 : spHour;
-  return new Date(d.getTime() - offset * 60 * 60 * 1000).toISOString();
-}
-
-/**
- * Retorna o ISO UTC correspondente ao fim do dia (23:59:59.999) em São Paulo.
- * @param {string} dateStr - Data no formato YYYY-MM-DD
- * @returns {string} ISO 8601 string (UTC)
- */
-export function getEndOfDayISO(dateStr) {
-  const start = new Date(getStartOfDayISO(dateStr));
-  return new Date(start.getTime() + 24 * 60 * 60 * 1000 - 1).toISOString();
 }
 
 /**

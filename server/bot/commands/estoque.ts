@@ -2,6 +2,7 @@ import { supabase } from '../../services/supabase.js';
 import { getUserIdByChatId } from '../../services/userService.js';
 import { formatStockStatus } from '../../utils/formatters.js';
 import { deriveStockForecast, isProtocolVigentOn, getTodayLocal } from '@dosiq/core';
+import { fetchUserTimezone } from '../../services/userTimezone.js';
 import { replyIfStockDisabled } from '../services/stockTrackingGuard.js';
 
 export async function handleEstoque(bot, msg) {
@@ -33,7 +34,7 @@ export async function handleEstoque(bot, msg) {
 
     // Uma única data de referência para o comando inteiro (evita duas datas se o
     // comando cruzar a meia-noite no meio do laço).
-    const today = getTodayLocal();
+    const today = getTodayLocal(await fetchUserTimezone(userId));
 
     let message = '📦 *Estoque de Medicamentos:*\n\n';
     let hasLowStock = false;

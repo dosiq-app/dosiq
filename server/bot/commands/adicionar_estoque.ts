@@ -2,7 +2,8 @@ import { supabase } from '../../services/supabase.js';
 import { getUserIdByChatId } from '../../services/userService.js';
 import { setSession } from '../state.js';
 import { escapeMarkdownV2 } from '../../utils/formatters.js';
-import { getTodayLocal } from '../../utils/dateUtils.js';
+import { getTodayLocal } from '@dosiq/core';
+import { fetchUserTimezone } from '../../services/userTimezone.js';
 import { replyIfStockDisabled } from '../services/stockTrackingGuard.js';
 
 // Helper function to fetch medicines
@@ -140,7 +141,7 @@ export async function processAddStock(bot, chatId, userId, medicineId, quantity,
       p_medicine_id: medicineId,
       p_quantity: quantity,
       p_unit_price: 0,
-      p_purchase_date: getTodayLocal(),
+      p_purchase_date: getTodayLocal(await fetchUserTimezone(userId)),
       p_expiration_date: null,
       p_pharmacy: null,
       p_laboratory: null,

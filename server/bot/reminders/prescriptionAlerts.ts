@@ -1,6 +1,8 @@
 import { createLogger } from '../logger.js';
-import { parseLocalDate, getTodayLocal, getNow, addDays, parseISO } from '../../utils/dateUtils.js';
-import { _fetchAllPages } from './_pagination.js';
+import { getTodayLocal, formatLocalDate } from '@dosiq/core';
+import { parseLocalDate, addDays, parseISO } from '../../utils/dateUtils.js';
+import { resolveUserTimezone } from '../../utils/timezone.js';
+import { _fetchAllPages, _fetchAllPagesByUsers } from './_pagination.js';
 import { logSuccessfulNotification } from '../../services/notificationDeduplicator.js';
 import { REPORTS_MIN_APP_VERSION } from '../_appGates.js';
 
@@ -31,6 +33,20 @@ function _bandFor(daysRemaining: number): number | null {
     if (daysRemaining <= band) return band;
   }
   return null;
+}
+
+/** "Hoje" (YYYY-MM-DD) no fuso de agenda de cada usuária do lote. */
+async function _fetchTodayByUser(userIds: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(userIds)];
+  const rows: any[] = [];
+  for (let i = 0; i < unique.length; i += DEDUP_CHUNK_SIZE) {
+    rows.push(...await _fetchAllPagesByUsers('user_settings', 'id, user_id, timezone', unique.slice(i, i + DEDUP_CHUNK_SIZE)));
+  }
+  const out = new Map<string, string>();
+  for (const row of rows) {
+    out.set(row.user_id, getTodayLocal(resolveUserTimezone(row.timezone, { userId: row.user_id })));
+  }
+  return out;
 }
 
 interface Candidate {
@@ -154,31 +170,32 @@ async function _dispatchPrescriptionAlert(
 
 export async function checkPrescriptionAlertsViaDispatcher(dispatcher: any, correlationId: string) {
   try {
-    const todayLocal = getTodayLocal();
-    const todayDate = parseLocalDate(todayLocal);
-    // Janela de interesse: só protocolo que vence de hoje até hoje+30. Receita já vencida não
-    // recebe aviso retroativo e vencimento distante não tem o que disparar — filtrar no banco
-    // evita arrastar o histórico inteiro de `protocols` para dentro do runtime a cada run.
-    // O horizonte sai de `getNow()` (já deslocado para SP), não de `todayDate` (meia-noite no TZ
-    // do runtime): `getTodayLocal` faz `toISOString()` e num runtime de offset POSITIVO a
-    // meia-noite local cai no dia anterior em UTC — o horizonte encolheria um dia e o protocolo
-    // exatamente a 30 dias ficaria de fora.
-    const horizonLocal = getTodayLocal(addDays(getNow(), MAX_BAND));
+    // Janela de interesse: só protocolo que vence de hoje até hoje+30 no dia de CADA usuária.
+    // Receita já vencida não recebe aviso retroativo e vencimento distante não tem o que disparar —
+    // filtrar no banco evita arrastar o histórico inteiro de `protocols` a cada run. O lote mistura
+    // fusos, então o filtro do banco alarga ±1 dia em torno de UTC (todo fuso está a menos de um
+    // dia de UTC) e o dia exato de cada usuária decide depois.
+    const utcToday = getTodayLocal('UTC');
+    const prefilterFrom = formatLocalDate(addDays(parseLocalDate(utcToday), -1));
+    const prefilterTo = formatLocalDate(addDays(parseLocalDate(utcToday), MAX_BAND + 1));
 
     // 076/FR-001+FR-004: varredura dirigida por `protocols`, UMA query paginada (AP-186).
     // O legado filtrava `user_settings.notifications_enabled` — coluna INEXISTENTE ⇒ 42703 ⇒ o
     // job morria antes do primeiro usuário, em todo run, desde sempre (AP-340). A preferência de
     // canal/quiet-hours/consentimento é resolvida pelo dispatcher (`resolveChannelsForUser`),
-    // não replicada aqui. `getTodayLocal()` é SP-only e basta: aviso 30/7/1 tolera ±1 dia.
+    // não replicada aqui.
     const protocols = await _fetchAllPages(
       'protocols',
       'id, user_id, end_date, medicine:medicines(name, dosage_unit)',
-      (q) => q.eq('active', true).gte('end_date', todayLocal).lte('end_date', horizonLocal),
+      (q) => q.eq('active', true).gte('end_date', prefilterFrom).lte('end_date', prefilterTo),
       'id',
     );
 
+    const todayByUser = await _fetchTodayByUser(protocols.map((p: any) => p.user_id));
+
     const candidates: Candidate[] = [];
     for (const protocol of protocols) {
+      const todayDate = parseLocalDate(todayByUser.get(protocol.user_id) ?? getTodayLocal(resolveUserTimezone(null)));
       const endDate = parseLocalDate(protocol.end_date);
       const daysRemaining = Math.ceil((endDate.getTime() - todayDate.getTime()) / MS_PER_DAY);
       const band = _bandFor(daysRemaining);

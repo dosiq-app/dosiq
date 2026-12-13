@@ -2,6 +2,7 @@ import { supabase } from '../../services/supabase.js';
 import { getUserIdByChatId } from '../../services/userService.js';
 import { escapeMarkdownV2 } from '../../utils/formatters.js';
 import { parseISO } from '../../utils/dateUtils.js';
+import { fetchUserTimezone } from '../../services/userTimezone.js';
 
 export async function handleHistorico(bot, msg) {
   const chatId = msg.chat.id;
@@ -26,6 +27,7 @@ export async function handleHistorico(bot, msg) {
       return await bot.sendMessage(chatId, 'Nenhuma dose registrada ainda\\.');
     }
 
+    const timeZone = await fetchUserTimezone(userId);
     let message = '📜 *Histórico Recente:*\n\n';
 
     logs.forEach(log => {
@@ -33,12 +35,12 @@ export async function handleHistorico(bot, msg) {
       const dateStr = date.toLocaleDateString('pt-BR', {
         day: '2-digit',
         month: '2-digit',
-        timeZone: 'America/Sao_Paulo'
+        timeZone
       });
       const timeStr = date.toLocaleTimeString('pt-BR', {
         hour: '2-digit',
         minute: '2-digit',
-        timeZone: 'America/Sao_Paulo'
+        timeZone
       });
       const medicineName = escapeMarkdownV2(log.medicine?.name || 'Medicamento');
       const quantity = escapeMarkdownV2(String(log.quantity_taken ?? 0));

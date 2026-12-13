@@ -2,6 +2,7 @@ import { supabase } from '../services/supabase.js';
 import { createLogger } from '../bot/logger.js';
 import { shouldSendNotification } from '../services/notificationDeduplicator.js';
 import { getCurrentDatePartsInTimezone } from '../utils/dateUtils.js';
+import { resolveUserTimezone } from '../utils/timezone.js';
 import {
   buildReportCopy,
   instantToIso,
@@ -300,10 +301,11 @@ export async function runDailyAdherenceReportViaDispatcher(dispatcher, correlati
   try {
     for (const user of await _loadSettings()) {
       try {
-        const { hhmm, weekday, dayOfMonth } = getCurrentDatePartsInTimezone(user.timezone || DEFAULT_TIMEZONE);
+        const tz = resolveUserTimezone(user.timezone, { userId: user.user_id });
+        const { hhmm, weekday, dayOfMonth } = getCurrentDatePartsInTimezone(tz);
         if (hhmm !== ADHERENCE_REPORT_TIME || dayOfMonth === 1 || weekday === 0) continue;
         if (!(await shouldSendNotification(user.user_id, null, 'adherence_report'))) continue;
-        const data = await buildDailyAdherenceData(user.user_id, user.display_name, user.timezone);
+        const data = await buildDailyAdherenceData(user.user_id, user.display_name, tz);
         if (!data) continue;
         await dispatcher.dispatch({
           userId: user.user_id,
@@ -325,10 +327,11 @@ export async function checkAdherenceReportsViaDispatcher(dispatcher, correlation
   try {
     for (const user of await _loadSettings()) {
       try {
-        const { hhmm, weekday, dayOfMonth } = getCurrentDatePartsInTimezone(user.timezone || DEFAULT_TIMEZONE);
+        const tz = resolveUserTimezone(user.timezone, { userId: user.user_id });
+        const { hhmm, weekday, dayOfMonth } = getCurrentDatePartsInTimezone(tz);
         if (weekday !== 0 || hhmm !== ADHERENCE_REPORT_TIME || dayOfMonth === 1) continue;
         if (!(await shouldSendNotification(user.user_id, null, 'weekly_adherence'))) continue;
-        const data = await buildWeeklyAdherenceData(user.user_id, user.display_name, user.timezone);
+        const data = await buildWeeklyAdherenceData(user.user_id, user.display_name, tz);
         if (!data) continue;
         await dispatcher.dispatch({
           userId: user.user_id,
@@ -350,10 +353,11 @@ export async function checkMonthlyReportViaDispatcher(dispatcher, correlationId)
   try {
     for (const user of await _loadSettings()) {
       try {
-        const { hhmm, dayOfMonth } = getCurrentDatePartsInTimezone(user.timezone || DEFAULT_TIMEZONE);
+        const tz = resolveUserTimezone(user.timezone, { userId: user.user_id });
+        const { hhmm, dayOfMonth } = getCurrentDatePartsInTimezone(tz);
         if (dayOfMonth !== 1 || hhmm !== ADHERENCE_REPORT_TIME) continue;
         if (!(await shouldSendNotification(user.user_id, null, 'monthly_report'))) continue;
-        const data = await buildMonthlyReportData(user.user_id, user.display_name, user.timezone);
+        const data = await buildMonthlyReportData(user.user_id, user.display_name, tz);
         if (!data) continue;
         await dispatcher.dispatch({
           userId: user.user_id,

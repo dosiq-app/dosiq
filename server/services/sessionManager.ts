@@ -14,7 +14,7 @@
 import { supabase } from './supabase.js';
 import { getUserIdByChatId } from './userService.js';
 import { 
-  getNow, 
+  getRawNow, 
   getServerTimestamp, 
   addMinutes,
   parseISO
@@ -47,7 +47,7 @@ function calculateExpiration() {
 function isCacheValid(chatId) {
   const timestamp = cacheTimestamps.get(chatId);
   if (!timestamp) return false;
-  return (getNow().getTime() - timestamp) < CACHE_TTL_MS;
+  return (getRawNow().getTime() - timestamp) < CACHE_TTL_MS;
 }
 
 /**
@@ -57,7 +57,7 @@ function isCacheValid(chatId) {
  */
 function updateCache(chatId, context) {
   localCache.set(chatId, context);
-  cacheTimestamps.set(chatId, getNow().getTime());
+  cacheTimestamps.set(chatId, getRawNow().getTime());
 }
 
 /**
@@ -78,7 +78,7 @@ function clearCache(chatId) {
  * @returns {Promise<void>}
  */
 export async function setSession(chatId, context) {
-  const startTime = getNow().getTime();
+  const startTime = getRawNow().getTime();
   const chatIdStr = String(chatId);
   const expiresAt = calculateExpiration();
 
@@ -112,7 +112,7 @@ export async function setSession(chatId, context) {
       logger.error(`Error setting session for chat ${chatId}:`, error);
       // Cache is already updated, session survives in memory even if DB fails
     } else {
-      const duration = getNow().getTime() - startTime;
+      const duration = getRawNow().getTime() - startTime;
       if (duration > 300) {
         console.warn(`[SessionManager] Slow write detected: ${duration}ms for chat ${chatId}`);
       }
@@ -130,14 +130,14 @@ export async function setSession(chatId, context) {
  * @returns {Promise<object|null>} Session context or null if expired/not found
  */
 export async function getSession(chatId) {
-  const startTime = getNow().getTime();
+  const startTime = getRawNow().getTime();
   const chatIdStr = String(chatId);
 
   // Fast path: check local cache first
   if (isCacheValid(chatIdStr) && localCache.has(chatIdStr)) {
     const cached = localCache.get(chatIdStr);
     // Validate cache hasn't expired logically
-    if (cached && cached._expiresAt && parseISO(cached._expiresAt).getTime() > getNow().getTime()) {
+    if (cached && cached._expiresAt && parseISO(cached._expiresAt).getTime() > getRawNow().getTime()) {
       return cached;
     }
   }
@@ -158,7 +158,7 @@ export async function getSession(chatId) {
     }
 
     // Check if session expired
-    if (parseISO(data.expires_at).getTime() < getNow().getTime()) {
+    if (parseISO(data.expires_at).getTime() < getRawNow().getTime()) {
       // Async cleanup without awaiting
       clearSession(chatId);
       clearCache(chatIdStr);
@@ -168,7 +168,7 @@ export async function getSession(chatId) {
     // Update cache with fresh data
     updateCache(chatIdStr, data.context);
 
-    const duration = getNow().getTime() - startTime;
+    const duration = getRawNow().getTime() - startTime;
     if (duration > 300) {
       console.warn(`[SessionManager] Slow read detected: ${duration}ms for chat ${chatId}`);
     }
@@ -214,7 +214,7 @@ export async function clearSession(chatId) {
  * @returns {Promise<number>} Count of deleted sessions
  */
 export async function cleanupExpiredSessions() {
-  const startTime = getNow().getTime();
+  const startTime = getRawNow().getTime();
 
   try {
     // Use database function if available, otherwise direct delete
@@ -230,7 +230,7 @@ export async function cleanupExpiredSessions() {
     }
 
     const deletedCount = data?.length || 0;
-    const duration = getNow().getTime() - startTime;
+    const duration = getRawNow().getTime() - startTime;
     
     if (deletedCount > 0) {
       console.log(`[SessionManager] Cleanup completed: ${deletedCount} sessions removed in ${duration}ms`);

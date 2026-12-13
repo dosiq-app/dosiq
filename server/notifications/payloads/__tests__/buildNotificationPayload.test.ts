@@ -511,6 +511,12 @@ describe('prescription_alert (076 — janela <= band)', () => {
       data: { protocolId: 'p-1', medicineName: 'Pregabalina', endDate, daysRemaining },
     });
 
+  it('data de vencimento sai no mesmo dia da coluna (sem deslocar para o dia anterior)', () => {
+    const payload = build(7, '2026-12-20');
+    expect(payload.pushBody).toContain('20/12/2026');
+    expect(payload.pushBody).not.toContain('19/12/2026');
+  });
+
   it('daysRemaining = 0 diz "vence hoje" — nunca "vencendo em 0 dias"', () => {
     const payload = build(0);
     expect(payload.pushBody).toContain('vence hoje');

@@ -13,6 +13,7 @@ import { supabase } from '../../services/supabase.js';
 import { createLogger } from '../logger.js';
 import { computeSupplyDate, isSparseProtocol } from '@dosiq/core';
 import { _scanStockAlertCandidates } from '../reminders/stockAlerts.js';
+import { resolveUserTimezone } from '../../utils/timezone.js';
 import {
   DOSE_INSTANCE_SCAN_COLUMNS,
   MONTHLY_HEADS_UP_DAYS,
@@ -25,7 +26,6 @@ import {
 } from '../reminders/supplyPlan.js';
 
 const logger = createLogger('SupplyReminderContent');
-const DEFAULT_TZ = 'America/Sao_Paulo';
 const MS_DAY = 86400000;
 
 type SupplyReminderData = {
@@ -49,12 +49,12 @@ async function readSettings(userId: string): Promise<{ tz: string; tracking: boo
     .maybeSingle();
   // AP-277: erro ou NULL ⇒ tracking LIGADO (a ausência de dado não cala aviso).
   if (error) logger.error('Falha ao reler settings no envio — seguindo com padrão', error, { userId });
-  return { tz: data?.timezone || DEFAULT_TZ, tracking: data?.stock_tracking_enabled !== false };
+  return { tz: resolveUserTimezone(data?.timezone, { userId }), tracking: data?.stock_tracking_enabled !== false };
 }
 
 /** Escopo de um usuário para o plano de compra — a MESMA varredura do enqueue (uma implementação). */
-async function loadUserScope(userId: string, now: Date) {
-  const scan = await _scanStockAlertCandidates([{ user_id: userId }], 'supply_reminder_content', { quiet: true });
+async function loadUserScope(userId: string, tz: string, now: Date) {
+  const scan = await _scanStockAlertCandidates([{ user_id: userId, timezone: tz }], 'supply_reminder_content', { quiet: true });
   const steps = scan.stepsByUser?.[userId] || [];
   const eligible = eligiblePurchaseMedicines(scan.protocolsByMedicine, { [userId]: steps });
   const instances = await _fetchPendingInstances(
@@ -93,7 +93,7 @@ async function monthlyHeadsUpContent(
   // Linha de compra (AC-2): só com estoque ligado e saldo que não cobre ESTA dose (FR-014). Sem
   // estoque ligado, a varredura do usuário nem roda (105 perf c).
   if (!tracking) return { ...base, withPurchaseLine: false };
-  const scope = await loadUserScope(userId, now);
+  const scope = await loadUserScope(userId, tz, now);
   const r = computeSupplyDate({
     medicineId: inst.medicine_id,
     protocols: scope.protocolsByMedicine[`${userId}_${inst.medicine_id}`],
@@ -111,7 +111,7 @@ async function purchaseContent(
   subjectId: string, userId: string, tz: string, tracking: boolean, now: Date
 ): Promise<SupplyReminderData | null> {
   if (!tracking) return skip('stock_tracking_off', { userId, subjectId });
-  const scope = await loadUserScope(userId, now);
+  const scope = await loadUserScope(userId, tz, now);
   const planned = planPurchasesForUser({
     userId,
     protocolsByMedicine: scope.protocolsByMedicine,

@@ -235,16 +235,18 @@ describe('checkPrescriptionAlertsViaDispatcher — 076', () => {
     expect(state.dedupQueries).toBe(0);
   });
 
-  it('FR-001/FR-004: varre protocols com active + janela de end_date, sem tocar user_settings', async () => {
+  it('FR-001/FR-004: varre protocols com active + janela de end_date; de user_settings só o fuso', async () => {
     state.protocolsPages = [{ data: [protocol('q', 7)], error: null }];
     await checkPrescriptionAlertsViaDispatcher(makeDispatcher(), 'corr-filtro');
 
     expect(mockSupabase.from).toHaveBeenCalledWith('protocols');
-    expect(mockSupabase.from).not.toHaveBeenCalledWith('user_settings');
+    expect(state.calls.selectCols).toContain('id, user_id, timezone');
+    expect(state.calls.selectCols.join(' ')).not.toContain('notifications_enabled');
     expect(state.calls.eq).toContainEqual(['active', true]);
-    // horizonte fechado no banco: nada de arrastar protocolo vencido ou distante para o runtime
-    expect(state.calls.gte).toContainEqual(['end_date', localDay(0)]);
-    expect(state.calls.lte).toContainEqual(['end_date', localDay(30)]);
+    // horizonte fechado no banco (±1 dia em torno de UTC, para o lote de fusos mistos)
+    const utcDay = (o: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC' }).format(Date.now() + o * 864e5);
+    expect(state.calls.gte).toContainEqual(['end_date', utcDay(-1)]);
+    expect(state.calls.lte).toContainEqual(['end_date', utcDay(31)]);
   });
 
   it('grava a âncora de dedup por conta própria — a linha do dispatcher não serve (IIFE não aguardada)', async () => {

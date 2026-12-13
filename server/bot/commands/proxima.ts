@@ -1,6 +1,8 @@
 import { supabase } from '../../services/supabase.js';
 import { getUserIdByChatId } from '../../services/userService.js';
-import { getCurrentTime, escapeMarkdownV2 } from '../../utils/formatters.js';
+import { escapeMarkdownV2 } from '../../utils/formatters.js';
+import { getCurrentTimeInTimezone } from '../../utils/dateUtils.js';
+import { fetchUserTimezone } from '../../services/userTimezone.js';
 
 export async function handleProxima(bot, msg) {
   const chatId = msg.chat.id;
@@ -20,7 +22,7 @@ export async function handleProxima(bot, msg) {
       return await bot.sendMessage(chatId, 'Você não possui protocolos ativos\\.');
     }
 
-    const currentTime = getCurrentTime();
+    const currentTime = getCurrentTimeInTimezone(await fetchUserTimezone(userId));
     
     // Collect all upcoming doses
     const upcomingDoses = [];

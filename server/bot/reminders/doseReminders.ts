@@ -1,7 +1,8 @@
 import { supabase } from '../../services/supabase.js';
 import { createLogger } from '../logger.js';
 import { shouldSendGroupedNotification } from '../../services/notificationDeduplicator.js';
-import { getCurrentTime, getProtocolPeriodPrefilter, getServerTimestamp, parseISO, addMinutes } from '../../utils/dateUtils.js';
+import { getCurrentTimeInTimezone, getProtocolPeriodPrefilter, getServerTimestamp, parseISO, addMinutes } from '../../utils/dateUtils.js';
+import { resolveUserTimezone } from '../../utils/timezone.js';
 import { partitionDoses } from '../utils/partitionDoses.js';
 import { fetchLastInjectionSites } from './lastInjectionSite.js';
 import { dispatchLiveActivityStarts, startSnoozedLiveActivity } from '../../notifications/apns/dispatchLiveActivityStarts.js';
@@ -859,7 +860,7 @@ async function _dispatchLegacyRemindersForUser(
   dispatcher,
   correlationId
 ) {
-  const timezone = user.timezone || 'America/Sao_Paulo';
+  const timezone = resolveUserTimezone(user.timezone, { userId });
   // 088 (FR-003/004): data única no fuso da usuária; o motor do core decide recorrência e período.
   const todayStr = getTodayLocalInTz(timezone);
 
@@ -919,11 +920,16 @@ export async function checkRemindersViaDispatcher(dispatcher, correlationId, gat
     const userIdsByHHMM = {};
 
     for (const user of eligibleUsers) {
-      const currentHHMM = getCurrentTime().substring(0, 5);
-      userTimes.set(user.user_id, currentHHMM);
+      try {
+        const tz = resolveUserTimezone(user.timezone, { userId: user.user_id });
+        const currentHHMM = getCurrentTimeInTimezone(tz).substring(0, 5);
+        userTimes.set(user.user_id, currentHHMM);
 
-      if (!userIdsByHHMM[currentHHMM]) userIdsByHHMM[currentHHMM] = [];
-      userIdsByHHMM[currentHHMM].push(user.user_id);
+        if (!userIdsByHHMM[currentHHMM]) userIdsByHHMM[currentHHMM] = [];
+        userIdsByHHMM[currentHHMM].push(user.user_id);
+      } catch (err) {
+        logger.error('Erro ao calcular horário local do usuário', err, { userId: user.user_id, correlationId });
+      }
     }
 
     const allProtocols = await _fetchProtocolsForUsers(userIdsByHHMM, correlationId);
@@ -938,6 +944,7 @@ export async function checkRemindersViaDispatcher(dispatcher, correlationId, gat
       const userId = user.user_id;
       try {
         const currentHHMM = userTimes.get(userId);
+        if (!currentHHMM) continue;
         const currentHour = parseInt(currentHHMM.split(':')[0], 10);
         const protocols = protocolsByUser[userId] || [];
         if (protocols.length === 0) continue;

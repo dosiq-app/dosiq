@@ -7,6 +7,17 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Lembretes, alertas e comandos do bot no fuso da usuária (spec 139, Fatia B — servidor)
+
+- **Backend + Core** (`Fixed`, **sem version source** — só servidor e função pura do core; web e mobile sem mudança de comportamento, nenhum OTA nem build; `Store Note Readiness: N/A`):
+  - Lembrete de dose do caminho legado, horário de silêncio do disparo, alerta de estoque baixo, aviso de receita vencendo, `/estoque`, `/proxima`, `/adicionar_estoque`, `/historico`, dias até vencer após aberto, lembrete de compra e reativação passam a usar o fuso cadastrado da pessoa (antes, São Paulo). Quem mora fora de UTC−3 (ex.: Porto Velho) recebia o lembrete legado 1 h fora.
+  - Fuso cadastrado inválido não derruba mais o lote de lembretes das outras pessoas: cai em São Paulo e registra o evento `tz_invalid`, sem gravar o valor.
+  - Aviso de receita vencendo mostrava a data de fim um dia antes; agora mostra a data gravada.
+  - Alerta de estoque de quem mora a oeste de São Paulo deixava de sair no último dia do tratamento (o corte de fim usava o dia de SP).
+  - Métricas de envio por minuto liam a janela 3 h atrás e voltavam zeradas; sessões de conversa do bot e janelas de deduplicação passam a usar o instante real (sessões abertas antes do deploy podem expirar mais cedo uma vez).
+  - Core: início e fim do dia num fuso saem do offset real em minutos (UTC+13/+14, meia hora, 45 min e virada de horário de verão à meia-noite); relógio de 24 h fixo (`hourCycle: 'h23'`).
+- **Banco**: trigger `trg_user_settings_timezone_guard` aceita em `user_settings.timezone` só nome IANA conhecido (até 64 caracteres, fora de `posix/`); NULL segue aceito.
+
 ### Injetável digitado à mão: pergunta de uso antes da dosagem (spec 141 — mobile + core)
 
 - **Mobile** (`Added`/`Changed`, **patch interno** `0.35.2 → 0.35.3` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314: pergunta nova no fluxo de cadastro); `Store Note Readiness: sim`):

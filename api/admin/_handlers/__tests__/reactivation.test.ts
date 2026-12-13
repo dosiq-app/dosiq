@@ -213,13 +213,25 @@ describe('126 — achados do RC6 (#980)', () => {
     const devices = [ELEG, QUIET].map((user_id) => ({ id: `d-${user_id}`, user_id, push_token: `t-${user_id}`, app_version: '0.35.0' }))
     const quiet = { quiet_hours_enabled: true, quiet_hours_start: '19:31', quiet_hours_end: '07:00' }
     const w = world({ devices, settings: { [ELEG]: quiet, [QUIET]: quiet } })
-    const clock = ['19:30', '19:30', '19:31']
+    // plano: 1 leitura por usuária; envio: 1 por usuária antes de cada push
+    const clock = ['19:30', '19:30', '19:30', '19:31']
     w.deps.nowHHMM = () => clock.shift() ?? '19:31'
     const r = res()
     await handleReactivation(send([ELEG, QUIET]), r, null, w.deps)
     expect(r.body.data.sent.map((x: { user_id: string }) => x.user_id)).toEqual([ELEG])
     expect(r.body.data.skipped).toEqual([{ user_id: QUIET, reason: 'quiet_hours' }])
     expect(w.log.has(QUIET)).toBe(false)
+  })
+
+  it('janela silenciosa avaliada no fuso da usuária', async () => {
+    const quiet = { quiet_hours_enabled: true, quiet_hours_start: '18:00', quiet_hours_end: '19:00', timezone: 'America/Porto_Velho' }
+    const w = world({ settings: { [ELEG]: quiet } })
+    const seen: string[] = []
+    w.deps.nowHHMM = (tz: string) => { seen.push(tz); return tz === 'America/Porto_Velho' ? '18:30' : '19:30' }
+    const r = res()
+    await handleReactivation(send([ELEG]), r, null, w.deps)
+    expect(seen).toContain('America/Porto_Velho')
+    expect(r.body.data.skipped).toEqual([{ user_id: ELEG, reason: 'quiet_hours' }])
   })
 
   it('releitura do log falhou depois do envio: 200 com todos em unlogged', async () => {

@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.."
 MAX_B_PACKAGES=0          # packages/* nível-B transitivo (zerado no lote 6.5 — utils clínicos + chatbot + shared-data + storage + config tipados)
 MAX_B_WEB=37              # apps/web nível-B transitivo
 MAX_B_MOBILE=0            # apps/mobile nível-B transitivo (zerado no lote 6.4 — secureStore/asyncStorageAdapter/debugLog/haptics tipados)
-MAX_B_SERVER=29           # server/* nível-B transitivo (072: doseActions sem a conta de estoque legada, -2)
+MAX_B_SERVER=26           # server/* nível-B transitivo (139: fuso por usuária no server, -3)
 MAX_A_TESTS_CORE=0        # testes dos domínios A do core (zerado no lote 6.5 — triagem TIPA: narrow pós-expect via `!` + fixtures anvisaDatabase)
 MAX_A_TESTS_SERVER=0      # testes de server/notifications (zerado no lote 6.2)
 MAX_A_TESTS_WEB=0         # testes hooks web (já zerado — trava)
@@ -91,6 +91,14 @@ if [ -n "$EXTLESS" ]; then
   exit 1
 fi
 echo "✅ server/api sem import relativo extensionless"
+
+# server/api resolvem @dosiq/core pelo dist (exports types/node): sem rebuild, um tsc verde
+# nesses programas compara contra a assinatura ANTIGA do core.
+if ! npm run build --workspace @dosiq/core >/dev/null 2>&1; then
+  echo "❌ build do @dosiq/core falhou — server/api não podem ser checados contra o core atual"
+  exit 1
+fi
+echo "✅ @dosiq/core reconstruído antes do tsc de server/api"
 
 for P in packages/core/tsconfig.json api/tsconfig.json server/tsconfig.json apps/mobile/tsconfig.json; do
   [ -f "$P" ] || continue

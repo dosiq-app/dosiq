@@ -10,10 +10,8 @@ import { resolveChannelsForUser } from '../policies/resolveChannelsForUser.js'
 import { isConsentSuppressed } from '../policies/consentSuppression.js'
 import { isTransferRedacted, redactForNoTransfer } from '../policies/transferRedaction.js'
 import { normalizeChannelResults } from '../utils/normalizeChannelResults.js'
-import { 
-  getNow, 
-  getCurrentTime
-} from '../../utils/dateUtils.js'
+import { getRawNow, getCurrentTimeInTimezone } from '../../utils/dateUtils.js'
+import { resolveUserTimezone } from '../../utils/timezone.js'
 
 const logger = createLogger('Dispatcher')
 
@@ -95,7 +93,7 @@ export async function dispatchNotification({ userId, kind, data, channels, conte
     throw new Error(`[dispatchNotification] Entrada inválida: ${parsed.error.message}`)
   }
 
-  const correlationId = context?.correlationId || `dispatch_${getNow().getTime()}`
+  const correlationId = context?.correlationId || `dispatch_${getRawNow().getTime()}`
   const ctx = { ...context, correlationId }
 
   // Resolve channels if not provided
@@ -107,7 +105,7 @@ export async function dispatchNotification({ userId, kind, data, channels, conte
   // --- Wave N2: Centralized Gate Policy ---
   let isSuppressed = false
   const settings = await repositories.preferences.getSettingsByUserId(userId)
-  const currentHHMM = getCurrentTime()
+  const currentHHMM = getCurrentTimeInTimezone(resolveUserTimezone(settings?.timezone, { userId }))
 
   // 046 T014 — consentimento REVOGADO suspende TODA notificação, de qualquer kind. Fica aqui, no
   // funil por onde toda notificação passa, e não job a job: filtrar em cinco jobs significa lembrar

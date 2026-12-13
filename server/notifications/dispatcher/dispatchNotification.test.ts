@@ -27,7 +27,7 @@ vi.mock('../../utils/dateUtils.js', async (importOriginal) => {
   return {
     ...actual,
     getNow: vi.fn(() => actual.parseISO('2026-05-02T12:00:00Z')),
-    getCurrentTime: vi.fn(() => '12:00'),
+    getCurrentTimeInTimezone: vi.fn((tz: string) => (tz === 'America/Porto_Velho' ? '11:00' : '12:00')),
     getServerTimestamp: vi.fn(() => '2026-05-02T12:00:00Z')
   }
 })
@@ -552,7 +552,7 @@ describe('dispatchNotification — status da entrega (082/ADR-100)', () => {
     // checagem de consentimento cai no mock padrão — o teste passaria a medir outra coisa.
     // Quiet hours, não consentimento revogado: a revogação retorna ANTES do log (não existe linha
     // a inspecionar), enquanto a supressão por política grava a linha — que é o que este teste mede.
-    // `getCurrentTime` está mockado em 12:00 no topo do arquivo.
+    // `getCurrentTimeInTimezone` está mockado em 12:00 (SP) no topo do arquivo.
     const settingsQuiet = {
       notification_mode: 'realtime',
       quiet_hours_enabled: true,
@@ -570,6 +570,31 @@ describe('dispatchNotification — status da entrega (082/ADR-100)', () => {
     ])
 
     await dispatchCritical('user-silenciado')
+    const logged = await loggedStatus()
+
+    expect(logged.status).toBe('silenciada')
+  })
+
+  it('quiet hours comparam com a hora local do fuso da usuária, não a de SP', async () => {
+    // 11:00 em Porto Velho = 12:00 em SP (mock do topo). Janela 10:30–11:30 só pega o fuso dela.
+    const settingsPv = {
+      notification_mode: 'realtime',
+      quiet_hours_enabled: true,
+      quiet_hours_start: '10:30',
+      quiet_hours_end: '11:30',
+      timezone: 'America/Porto_Velho',
+      channel_mobile_push_enabled: true,
+      channel_telegram_enabled: true,
+      consent_revoked_at: null,
+    }
+    mockRepositories.preferences.getSettingsByUserId
+      .mockResolvedValueOnce(settingsPv)
+      .mockResolvedValueOnce(settingsPv)
+    mockRepositories.devices.listActiveByUser.mockResolvedValue([
+      { push_token: 'ExponentPushToken[ok]', native_alarm_enabled: false },
+    ])
+
+    await dispatchCritical('user-porto-velho')
     const logged = await loggedStatus()
 
     expect(logged.status).toBe('silenciada')

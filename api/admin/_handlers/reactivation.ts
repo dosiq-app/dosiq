@@ -23,7 +23,8 @@ import { dispatchNotification } from '../../../server/notifications/dispatcher/d
 import { isConsentSuppressed } from '../../../server/notifications/policies/consentSuppression.js'
 import { checkGatePolicy } from '../../../server/notifications/dispatcher/_dispatchHelpers.js'
 import { reactivationVariantSchema, REACTIVATION_VARIANTS } from '../../../server/notifications/payloads/_payloadSchemas.js'
-import { getCurrentTime } from '../../../server/utils/dateUtils.js'
+import { getCurrentTimeInTimezone } from '../../../server/utils/dateUtils.js'
+import { resolveUserTimezone } from '../../../server/utils/timezone.js'
 import type { NotificationSettings } from '../../../server/notifications/repositories/notificationPreferenceRepository.js'
 
 export const REACTIVATION_KIND = 'reactivation_notice'
@@ -52,6 +53,7 @@ export interface ReactivationSettings {
   quiet_hours_enabled?: boolean
   quiet_hours_start?: string | null
   quiet_hours_end?: string | null
+  timezone?: string | null
   _read_failed?: boolean
 }
 
@@ -69,7 +71,8 @@ export interface ReactivationDeps {
   store: ReactivationStore
   dispatch: DispatchFn
   expoClient: { sendPushNotificationsAsync(messages: unknown[]): Promise<Array<{ status: string; message?: string; id?: string; details?: { error?: string } }>> }
-  nowHHMM: () => string
+  /** HH:MM agora no fuso IANA dado (fuso de agenda da usuária). */
+  nowHHMM: (timezone: string) => string
 }
 
 function chunks<T>(list: T[]): T[][] {
@@ -154,7 +157,6 @@ export async function planReactivation(input: ParsedInput, deps: Pick<Reactivati
     deps.store.activeExpoDevices(userIds),
     deps.store.settings(userIds),
   ])
-  const currentHHMM = deps.nowHHMM()
   const plan: ReactivationPlan = { eligible: [], skipped: [] }
   for (const userId of userIds) {
     const userSettings = settings.get(userId) ?? {}
@@ -164,11 +166,15 @@ export async function planReactivation(input: ParsedInput, deps: Pick<Reactivati
     else if (isConsentSuppressed(userSettings, REACTIVATION_KIND)) reason = 'consent_revoked'
     else if (userSettings.channel_mobile_push_enabled === false) reason = 'push_disabled'
     else if (okDevices.length === 0) reason = 'no_eligible_device'
-    else if (checkGatePolicy({ userId, kind: REACTIVATION_KIND, settings: userSettings, currentHHMM })) reason = 'quiet_hours'
+    else if (checkGatePolicy({ userId, kind: REACTIVATION_KIND, settings: userSettings, currentHHMM: deps.nowHHMM(userTimezone(userSettings, userId)) })) reason = 'quiet_hours'
     if (reason) plan.skipped.push({ user_id: userId, reason })
     else plan.eligible.push({ user_id: userId, devices: okDevices, settings: userSettings })
   }
   return plan
+}
+
+function userTimezone(row: ReactivationSettings, userId?: string): string {
+  return resolveUserTimezone(row.timezone, { userId })
 }
 
 /** O dispatcher espera a linha completa; campos ausentes recebem os defaults da tabela. */
@@ -179,7 +185,7 @@ function toDispatchSettings(row: ReactivationSettings): NotificationSettings {
     quiet_hours_start: row.quiet_hours_start ?? null,
     quiet_hours_end: row.quiet_hours_end ?? null,
     digest_time: '23:00',
-    timezone: 'America/Sao_Paulo',
+    timezone: userTimezone(row, row.user_id),
     channel_mobile_push_enabled: row.channel_mobile_push_enabled,
     consent_revoked_at: row.consent_revoked_at ?? null,
     international_transfer_granted_at: row.international_transfer_granted_at ?? null,
@@ -194,7 +200,7 @@ function defaultDeps(supabase): ReactivationDeps {
     store: createSupabaseReactivationStore(supabase),
     dispatch: dispatchNotification,
     expoClient: new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN }),
-    nowHHMM: getCurrentTime,
+    nowHHMM: getCurrentTimeInTimezone,
   }
 }
 
@@ -211,7 +217,7 @@ async function dispatchEligible(eligible: ReactivationPlan['eligible'], variant:
   for (const target of eligible) {
     // O lote é serial: a janela silenciosa pode abrir no meio dele. Reavaliar aqui evita que o
     // dispatcher grave `silenciada` e gaste a tentativa sem entregar.
-    if (checkGatePolicy({ userId: target.user_id, kind: REACTIVATION_KIND, settings: target.settings, currentHHMM: d.nowHHMM() })) {
+    if (checkGatePolicy({ userId: target.user_id, kind: REACTIVATION_KIND, settings: target.settings, currentHHMM: d.nowHHMM(userTimezone(target.settings, target.user_id)) })) {
       deferred.push({ user_id: target.user_id, reason: 'quiet_hours' })
       continue
     }

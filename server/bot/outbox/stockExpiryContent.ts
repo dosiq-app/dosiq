@@ -12,6 +12,7 @@
 import { supabase } from '../../services/supabase.js';
 import { createLogger } from '../logger.js';
 import { _biologicalExpiryDaysLeft } from '../reminders/stockAlerts.js';
+import { resolveUserTimezone } from '../../utils/timezone.js';
 
 const logger = createLogger('StockExpiryContent');
 
@@ -31,7 +32,7 @@ export async function buildStockExpiryContent(
   // leitura ou coluna NULL = tracking LIGADO — a ausência de dado nunca silencia alerta.
   const { data: settings, error: settingsErr } = await supabase
     .from('user_settings')
-    .select('stock_tracking_enabled')
+    .select('stock_tracking_enabled, timezone')
     .eq('user_id', userId)
     .maybeSingle();
   if (settingsErr) {
@@ -59,7 +60,7 @@ export async function buildStockExpiryContent(
 
   // Mesmo cálculo do enqueue e do legado (uma implementação só — o SC-003 compara caminhos de
   // entrega, não contas diferentes). `null` = eixo inativo (lote fechado, sem TTL, data inválida).
-  const daysLeft = _biologicalExpiryDaysLeft(lot);
+  const daysLeft = _biologicalExpiryDaysLeft(lot, resolveUserTimezone(settings?.timezone, { userId }));
   if (daysLeft === null) return null;
   // Fora da cadência D-3/D-0 não há alerta. Na prática o drain roda minutos depois do enqueue e
   // o valor não muda; a checagem existe para uma linha represada (retry no dia seguinte) não
