@@ -86,7 +86,7 @@ function buildExpiryEntries(
     // Mesmo cálculo do legado (`_biologicalExpiryDaysLeft`): diferença por data-calendário e não
     // por janelas de 24h sobre o instante do cron (review Gemini #658 — um atraso do cron fazia
     // o D-3 virar D-2 e o alerta sumir).
-    const daysLeft = _biologicalExpiryDaysLeft(lot);
+    const daysLeft = _biologicalExpiryDaysLeft(lot, tzOf(lot.user_id));
     if (daysLeft === null) continue;
     // Cadência D-3 + vencimento (FR-004b): cada condição ocorre em UM dia só. Lote vencido há
     // dias (daysLeft < 0) não re-alerta — sem spam retroativo.
@@ -228,7 +228,7 @@ export async function enqueueStockAlerts(
     usersInWindow.map((u: any) => [u.user_id, resolveUserTimezone(u.timezone, { userId: u.user_id })])
   );
 
-  const tzOf = (userId: string) => tzByUser.get(userId) || 'America/Sao_Paulo';
+  const tzOf = (userId: string) => tzByUser.get(userId) ?? resolveUserTimezone(null);
 
   const volumeEntries = wantVolume
     ? buildVolumeEntries({ protocolsByMedicine, stockByMedicine, stepsByUser, now, tzOf })

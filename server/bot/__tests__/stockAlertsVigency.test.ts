@@ -199,3 +199,43 @@ describe('checkStockAlertsViaDispatcher — vigência do tratamento (050 US4)', 
     expect(mockSupabase._ors[0]).toContain(`end_date.gte.${localDay(0)}`);
   });
 });
+
+describe('checkStockAlertsViaDispatcher — fim do tratamento no dia local de cada usuária', () => {
+  const LA = 'user-la';
+  const SP = 'user-sp';
+  const proto = (user: string, med: string, end_date: string) => ({ ...protocolFor(med, { end_date }), user_id: user });
+  const lot = (user: string, med: string) => ({ ...stockFor(med), user_id: user });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    // 04:00 UTC de 13/12: São Paulo já em 13/12 (01:00), Los Angeles ainda em 12/12 (20:00).
+    vi.setSystemTime(new Date(Date.UTC(2026, 11, 13, 4, 0, 0)));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function queueTwoUsers(protocols: any[], stock: any[]) {
+    mockDataQueue.length = 0;
+    mockDataQueue.push({ data: [
+      { user_id: LA, timezone: 'America/Los_Angeles', notification_mode: 'realtime', stock_tracking_enabled: true },
+      { user_id: SP, timezone: 'America/Sao_Paulo', notification_mode: 'realtime', stock_tracking_enabled: true },
+    ], error: null });
+    mockDataQueue.push({ data: protocols, error: null });
+    mockDataQueue.push({ data: stock, error: null });
+  }
+
+  it('end_date = hoje no dia dela (a oeste de SP) ainda alerta; o mesmo end_date em SP já terminou', async () => {
+    queueTwoUsers(
+      [proto(LA, 'med-la', '2026-12-12'), proto(SP, 'med-sp', '2026-12-12')],
+      [lot(LA, 'med-la'), lot(SP, 'med-sp')],
+    );
+    const dispatcher = makeDispatcher();
+    await checkStockAlertsViaDispatcher(dispatcher, 'corr-vig-tz');
+    expect(alertedMedicines(dispatcher)).toEqual(['Med med-la']);
+  });
+
+  it('o filtro do banco usa o menor "hoje" entre as usuárias', async () => {
+    queueTwoUsers([], []);
+    await checkStockAlertsViaDispatcher(makeDispatcher(), 'corr-vig-tz-2');
+    expect(mockSupabase._ors).toContain('end_date.is.null,end_date.gte.2026-12-12');
+  });
+});

@@ -91,7 +91,7 @@ export function _buildProtocolsAndStockMaps(allProtocols, allStock) {
 // null = eixo inativo (lote fechado, sem TTL, data inválida ou clock skew).
 // Exportada desde o 050 PR 2: o enqueue e o content builder da outbox usam o MESMO cálculo do
 // legado — duas implementações fariam o SC-003 comparar contas diferentes, não caminhos.
-export function _biologicalExpiryDaysLeft(stockRow) {
+export function _biologicalExpiryDaysLeft(stockRow, timezone: string) {
   const openedAt = stockRow?.opened_at;
   const shelfDays = Number(stockRow?.medicine?.shelf_life_days);
   if (!openedAt || !Number.isFinite(shelfDays) || shelfDays <= 0) return null;
@@ -101,11 +101,11 @@ export function _biologicalExpiryDaysLeft(stockRow) {
   if (opened.getTime() > nowMs) return null;
   const MS_DAY = 24 * 60 * 60 * 1000;
   const expiresAtMs = opened.getTime() + shelfDays * MS_DAY;
-  // Diferença por DATA-CALENDÁRIO em America/Sao_Paulo, não por janelas de 24h
+  // Diferença por DATA-CALENDÁRIO no fuso da usuária, não por janelas de 24h
   // sobre o instante do cron (review Gemini #658: atraso do cron fazia floor()
   // pular de 3 pra 2 e silenciar o D-3 — cadência === 3 || === 0 exige dia exato).
   const dayKey = (ms) => {
-    const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
+    const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: timezone })
       .format(ms).split('-').map(Number);
     return Date.UTC(y, m - 1, d);
   };
@@ -207,19 +207,19 @@ export async function _scanStockAlertCandidates(users, correlationId, opts: { qu
   // 050 US4 (FR-009): tratamento ENCERRADO ou PAUSADO não gera alerta de estoque.
   // `active = true` não basta — `end_date` vencida e `paused_at` preenchido convivem com ele
   // (4 protocolos em prod alertavam diariamente desde ~25/07).
-  // Data local via Intl (R-020/R-254): `end_date` é `date`; usar `new Date()`/UTC do servidor
-  // faria a data virar o dia seguinte às 21h em GMT−3 e encerraria o tratamento cedo demais.
-  // ⚠️ UMA data para todos: este select é uma única query com `.in('user_id', ...)`, então não
-  // dá para embutir a tz de cada usuário. Hoje é exato — os 42 usuários são UTC−3 sem DST. Se
-  // um dia houver usuário fora do BR, a borda é de ≤24h e a correção é filtrar por usuário
-  // DEPOIS da query, não trocar a data desta cláusula.
-  const todayLocal = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
-    .format(Date.now());
+  // `end_date` é `date` e o tratamento vale até o fim do dia LOCAL de cada usuária. Uma query só
+  // atende todas: o filtro do banco usa o MENOR "hoje" entre elas (nunca exclui quem ainda está
+  // no dia anterior), e o corte exato por usuária acontece depois da leitura.
+  const todayByUser = new Map<string, string>((users || []).map((u) => [
+    u.user_id,
+    getTodayLocal(resolveUserTimezone(u.timezone, { userId: u.user_id })),
+  ]));
+  const todayFloor = [...todayByUser.values()].sort()[0];
 
   // 105 smoke (perf a): as três leituras são independentes — em paralelo, não em sequência (~1,4 s
   // a menos por minuto da janela, para TODO o eixo de estoque). Falha de protocolos ou estoque rejeita
   // a varredura inteira, como já acontecia em sequência; a de etapas degrada (abaixo).
-  const [allProtocols, rawStock, rawSteps] = await Promise.all([_fetchAllPagesByUsers(
+  const [rawProtocols, rawStock, rawSteps] = await Promise.all([_fetchAllPagesByUsers(
     'protocols',
     'id, user_id, medicine_id, time_schedule, dosage_per_intake, intake_unit, frequency, interval_days, weekdays, active, end_date, paused_at',
     userIds,
@@ -228,7 +228,7 @@ export async function _scanStockAlertCandidates(users, correlationId, opts: { qu
       .is('paused_at', null)
       // O `.or` é obrigatório: `end_date IS NULL` é a MAIORIA dos protocolos — um `.gte` sozinho
       // excluiria todos eles e a correção viraria omissão TOTAL dos alertas.
-      .or(`end_date.is.null,end_date.gte.${todayLocal}`)
+      .or(`end_date.is.null,end_date.gte.${todayFloor}`)
   ),
 
   // 🔴 050 PR 2: o `id` do LOTE é OBRIGATÓRIO no select. Ele é o `subject_id` do alerta de
@@ -251,6 +251,7 @@ export async function _scanStockAlertCandidates(users, correlationId, opts: { qu
     return [];
   })]);
   const allStock = rawStock.filter((lot) => lot?.medicine?.archived_at == null);
+  const allProtocols = rawProtocols.filter((p) => !p.end_date || p.end_date >= todayByUser.get(p.user_id));
   const stepsByUser = _groupByUser(rawSteps);
 
   const { protocolsByMedicine, stockByMedicine } = _buildProtocolsAndStockMaps(allProtocols, allStock);
