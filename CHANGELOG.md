@@ -7,6 +7,11 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Fechar o login volta à página de origem (web)
+
+- **Web** (`Fixed`, **patch** `4.45.0 → 4.45.1` — ajuste de navegação; `Store Note Readiness: N/A`):
+  - "Fechar" na caixa de entrar ou criar conta volta à página do site de onde a pessoa veio (um guia, por exemplo), não mais sempre à home. Sem origem no próprio site, continua indo para a home.
+
 ### Home estática na raiz e app web em `/app` (spec 143 — web)
 
 - **Web** (`Added`/`Changed`, **minor** `4.44.0 → 4.45.0` — página pública nova e endereço novo do app; `Store Note Readiness: N/A`):

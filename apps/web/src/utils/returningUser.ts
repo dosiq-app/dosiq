@@ -43,3 +43,19 @@ export function resolveAuthDefaultLogin(search: string, storage: ReadableStorage
 export function logoutDestination(win: Pick<Window, 'matchMedia' | 'navigator'>): string {
   return isStandaloneDisplay(win) ? `${APP_BASE_PATH}?login=1` : '/'
 }
+
+const APP_PATH_RE = /^\/(app|auth)(\/|$)/
+
+/**
+ * Para onde o [X] da caixa de login/cadastro leva: a página do site de onde a pessoa veio (guia,
+ * home, política) quando é do próprio domínio; senão, a home.
+ */
+export function authCloseDestination(referrer: string, origin: string): string {
+  try {
+    const url = new URL(referrer)
+    if (url.origin !== origin || APP_PATH_RE.test(url.pathname)) return '/'
+    return url.pathname + url.search + url.hash
+  } catch {
+    return '/'
+  }
+}

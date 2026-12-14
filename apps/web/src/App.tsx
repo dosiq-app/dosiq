@@ -4,7 +4,7 @@ import Loading from '@shared/components/ui/Loading'
 import AppErrorBoundary from '@shared/components/ui/AppErrorBoundary'
 import { handleChunkError } from '@shared/utils/chunkReload'
 import { hasAuthSignal } from '@utils/authSignal'
-import { markReturningUser, resolveAuthDefaultLogin } from '@utils/returningUser'
+import { authCloseDestination, markReturningUser, resolveAuthDefaultLogin } from '@utils/returningUser'
 import { Analytics } from '@vercel/analytics/react'
 import {
   publicBeforeSend,
@@ -72,7 +72,7 @@ function PublicShell({ onAuthSuccess }: { onAuthSuccess: () => void }) {
             <Auth
               defaultLogin={authDefaultLogin}
               onAuthSuccess={onAuthSuccess}
-              onClose={() => window.location.assign('/')}
+              onClose={() => window.location.assign(authCloseDestination(document.referrer, window.location.origin))}
             />
           </Suspense>
         </main>

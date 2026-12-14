@@ -5,6 +5,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Auth from './views/Auth'
 import { useStockTracking } from '@shared/hooks/useStockTracking'
+import { authCloseDestination } from '@utils/returningUser'
 import { useConsentGate, isConsentAllowedView } from '@shared/hooks/useConsentGate'
 import ConsentPrompt from '@features/consent/components/ConsentPrompt'
 import ConsentRegularizationModal from '@features/consent/components/ConsentRegularizationModal'
@@ -165,7 +166,7 @@ export default function AppViewRouter({
       <Auth
         defaultLogin={authDefaultLogin}
         onAuthSuccess={() => { setShowAuth(false); setCurrentView('dashboard') }}
-        onClose={() => window.location.assign('/')}
+        onClose={() => window.location.assign(authCloseDestination(document.referrer, window.location.origin))}
       />
     )
   }
