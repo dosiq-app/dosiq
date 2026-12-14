@@ -116,7 +116,7 @@ function ForgotPasswordCard({ email, setEmail, onBack, onClose }) {
             <button type="submit" className="auth-submit-btn" disabled={isLoading}>
               {isLoading ? 'Validando...' : 'Validar código e redefinir senha'}
             </button>
-            <button type="button" className="auth-submit-btn" style={{ backgroundColor: 'var(--color-surface-container, #eceeef)', color: 'var(--color-on-surface, #191c1d)', marginTop: '8px' }} onClick={onBack}>
+            <button type="button" className="auth-submit-btn auth-submit-btn--secondary" onClick={onBack}>
               Voltar ao login
             </button>
           </form>
@@ -206,7 +206,7 @@ function VerifyOtpCard({
           <button type="submit" className="auth-submit-btn" disabled={isLoading}>
             {isLoading ? 'Verificando...' : 'Confirmar e entrar'}
           </button>
-          <button type="button" className="auth-submit-btn" style={{ backgroundColor: 'var(--color-surface-container, #eceeef)', color: 'var(--color-on-surface, #191c1d)', marginTop: '8px' }} onClick={onBack}>
+          <button type="button" className="auth-submit-btn auth-submit-btn--secondary" onClick={onBack}>
             Voltar ao login
           </button>
         </form>

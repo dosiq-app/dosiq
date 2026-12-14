@@ -271,3 +271,15 @@
   font-weight: 600;
   text-decoration: underline;
 }
+
+.auth-submit-btn.auth-submit-btn--secondary {
+  margin-top: 8px;
+  background: var(--color-surface-container, #eceeef);
+  color: var(--color-on-surface, #191c1d);
+  box-shadow: none;
+}
+
+.auth-submit-btn.auth-submit-btn--secondary:hover:not(:disabled) {
+  background: var(--color-surface-container-high, #e1e3e4);
+  box-shadow: none;
+}
