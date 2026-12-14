@@ -117,24 +117,18 @@ describe('home estática: conteúdo sem JS (PO-143-1)', () => {
   })
 })
 
-describe('home estática: entrar e sessão (US2)', () => {
-  it('"Entrar" no cabeçalho leva a /app?login=1', () => {
-    const entrar = [...home.querySelectorAll('header a')].find(
-      (a) => a.textContent?.trim() === 'Entrar'
+describe('home estática: acesso web (US2)', () => {
+  it('"Acessar Web" no cabeçalho leva a /app?login=1', () => {
+    const link = [...home.querySelectorAll('header a')].find(
+      (a) => a.textContent?.trim() === 'Acessar Web'
     )
-    expect(entrar?.getAttribute('href')).toBe('/app?login=1')
+    expect(link?.getAttribute('href')).toBe('/app?login=1')
   })
 
-  it('variante com sessão leva ao app em cabeçalho, hero e fim', () => {
-    const session = [...home.querySelectorAll('[data-cta="session"] a')].map((a) =>
-      a.getAttribute('href')
-    )
-    expect(session).toEqual(['/app', '/app', '/app'])
-  })
-
-  it('variante anônima e com sessão do hero ficam na mesma célula (sem salto de layout)', () => {
-    const stack = home.querySelector('.lp-hero__cta.cta-stack')
-    expect(stack?.querySelectorAll(':scope > .cta-stack__item')).toHaveLength(2)
+  it('CTAs iguais para todo visitante: lojas no hero, sem variante de sessão', () => {
+    expect(HOME_SRC).not.toContain('data-cta')
+    expect(HOME_SRC).not.toContain('painel')
+    expect(home.querySelectorAll('.lp-hero__cta .lp-store-badge-btn')).toHaveLength(2)
   })
 })
 
@@ -178,13 +172,6 @@ describe('acessibilidade estrutural (PO-143-8)', () => {
     expect(css).toContain(':focus-visible')
   })
 
-  it('botões-link da sessão vencem o color: inherit dos links da página', () => {
-    const css = fs.readFileSync(path.join(WEB, 'src/home/home.css'), 'utf8')
-    expect(css).toMatch(
-      /\.landing-prototype-root a\.lp-btn--header,\s*\.landing-prototype-root a\.lp-btn--primary\s*\{\s*color: var\(--lp-white\)/
-    )
-    expect(css).toMatch(/\.landing-prototype-root a\.lp-btn--white\s*\{\s*color: var\(--lp-green-600\)/)
-  })
 })
 
 describe('404 estática (AC-3.1, PO-SEC-143-4)', () => {
@@ -225,7 +212,7 @@ describe('home e 404 sem cliente do Supabase (PO-SEC-143-4, fonte)', () => {
     'redirect.ts',
     'analytics.ts',
     'storeClicks.ts',
-    'session.ts',
+    'stickyBar.ts',
   ])('src/home/%s não importa supabase nem React', (file) => {
     const src = fs.readFileSync(path.join(WEB, 'src/home', file), 'utf8')
     expect(src).not.toMatch(/from ['"][^'"]*supabase/)

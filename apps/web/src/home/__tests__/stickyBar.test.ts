@@ -1,35 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { applySessionCta, wireStickyBar } from '../session'
-
-function storage(keys: string[]): Pick<Storage, 'length' | 'key' | 'getItem'> {
-  return { length: keys.length, key: (i) => keys[i] ?? null, getItem: () => null }
-}
-
-describe('applySessionCta', () => {
-  afterEach(() => {
-    vi.clearAllMocks()
-    vi.clearAllTimers()
-  })
-
-  it('chave de sessão do Supabase ⇒ has-session', () => {
-    const el = document.createElement('html')
-    expect(applySessionCta(el, storage(['sb-abc-auth-token']))).toBe(true)
-    expect(el.classList.contains('has-session')).toBe(true)
-  })
-
-  it('sem sessão, sem storage ou storage que lança ⇒ variante anônima', () => {
-    const el = document.createElement('html')
-    expect(applySessionCta(el, storage(['outra-chave']))).toBe(false)
-    expect(applySessionCta(el, undefined)).toBe(false)
-    const throwing = { length: 1, key: () => { throw new Error('bloqueado') }, getItem: () => null }
-    expect(applySessionCta(el, throwing)).toBe(false)
-    expect(el.classList.contains('has-session')).toBe(false)
-  })
-})
+import { wireStickyBar } from '../stickyBar'
 
 describe('wireStickyBar', () => {
   afterEach(() => {
     document.body.innerHTML = ''
+    vi.clearAllMocks()
+    vi.clearAllTimers()
   })
 
   it('sem IntersectionObserver ⇒ não liga (barra fica escondida)', () => {

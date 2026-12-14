@@ -1,19 +1,6 @@
 /**
- * session.ts — comportamentos da home que dependem do navegador: CTA de sessão e barra fixa.
+ * stickyBar.ts — barra fixa de instalação da home no celular.
  */
-import { hasAuthSignal } from '@utils/authSignal'
-
-type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem'>
-
-/**
- * Com sessão salva no navegador, a home troca "Entrar/Instalar" por "Abrir painel". Só olha a
- * presença da chave de sessão; nunca lê o token nem carrega o cliente do Supabase.
- */
-export function applySessionCta(root: HTMLElement, storage: StorageLike | undefined): boolean {
-  const hasSession = hasAuthSignal(storage)
-  root.classList.toggle('has-session', hasSession)
-  return hasSession
-}
 
 /**
  * Barra fixa do celular: aparece quando o hero sai da tela. Sem `IntersectionObserver`, fica

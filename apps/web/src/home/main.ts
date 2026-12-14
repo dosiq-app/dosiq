@@ -7,21 +7,12 @@
 import { decideHomeRedirect, isStandaloneDisplay } from './redirect'
 import { startPublicAnalytics, trackStaticStoreClick } from './analytics'
 import { wireStoreClicks } from './storeClicks'
-import { applySessionCta, wireStickyBar } from './session'
-
-function readStorage(): Storage | undefined {
-  try {
-    return window.localStorage
-  } catch {
-    return undefined
-  }
-}
+import { wireStickyBar } from './stickyBar'
 
 const target = decideHomeRedirect(window.location, isStandaloneDisplay(window))
 if (target) {
   window.location.replace(target)
 } else {
-  applySessionCta(document.documentElement, readStorage())
   wireStickyBar(document, typeof IntersectionObserver === 'undefined' ? undefined : IntersectionObserver)
   if (startPublicAnalytics(window.location)) {
     wireStoreClicks(

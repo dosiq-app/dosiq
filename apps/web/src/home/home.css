@@ -67,13 +67,6 @@ body {
   color: inherit;
   text-decoration: none;
 }
-.landing-prototype-root a.lp-btn--header,
-.landing-prototype-root a.lp-btn--primary {
-  color: var(--lp-white);
-}
-.landing-prototype-root a.lp-btn--white {
-  color: var(--lp-green-600);
-}
 .landing-prototype-root button {
   font: inherit;
 }
@@ -1494,36 +1487,6 @@ body {
   outline: 3px solid #004d45;
   outline-offset: 2px;
   border-radius: 6px;
-}
-
-/* Troca de CTA por sessão. Sem JS: variante anônima. A troca acontece no mesmo lugar sem
-   mudar a altura (hero empilha as duas variantes na mesma célula do grid). */
-.cta-group {
-  display: contents;
-}
-.cta-group[data-cta='session'] {
-  display: none;
-}
-html.has-session .cta-group[data-cta='anon'] {
-  display: none;
-}
-html.has-session .cta-group[data-cta='session'] {
-  display: contents;
-}
-.cta-stack {
-  display: grid;
-}
-.cta-stack > .cta-stack__item {
-  grid-area: 1 / 1;
-}
-.cta-stack > [data-cta='session'] {
-  visibility: hidden;
-}
-html.has-session .cta-stack > [data-cta='anon'] {
-  visibility: hidden;
-}
-html.has-session .cta-stack > [data-cta='session'] {
-  visibility: visible;
 }
 
 /* Perguntas frequentes */
