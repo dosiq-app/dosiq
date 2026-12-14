@@ -380,3 +380,12 @@ describe('raiz / (home estática): entidade e SEO', () => {
     expect(llms).toContain('(https://dosiq.app/index.md)')
   })
 })
+
+describe('páginas legais linkam de volta para a home', () => {
+  it.each(['politica-de-privacidade', 'termos-de-uso'])('%s: logo no topo e "Página inicial" no rodapé', (page) => {
+    const doc = new DOMParser().parseFromString(read(`${page}.html`), 'text/html')
+    expect(doc.querySelector('header a.brand-link')?.getAttribute('href')).toBe('/')
+    const footerHome = [...doc.querySelectorAll('footer a')].find((a) => a.textContent?.trim() === 'Página inicial')
+    expect(footerHome?.getAttribute('href')).toBe('/')
+  })
+})

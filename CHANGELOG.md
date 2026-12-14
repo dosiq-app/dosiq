@@ -16,6 +16,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   - Endereço inexistente responde com página 404 de verdade (antes, abria a home), com atalhos para a home, as lojas e os guias.
   - Página inicial com dados estruturados da organização, dos apps nas lojas e das perguntas frequentes, versão em Markdown (`/index.md`) e entrada no `llms.txt`.
   - Cabeçalhos de segurança contra exibição em moldura (`frame-ancestors 'none'`) no app.
+  - Política de Privacidade e Termos de Uso ganham o logo com link para a página inicial no topo e "Página inicial" no rodapé (antes só linkavam uma para a outra).
   - O menu lateral do app usa o logo completo com a tagline embaixo, e o app deixa de baixar a fonte Comfortaa (antes carregada em todas as telas, inclusive no login).
   - Página inicial e 404 carregam mais rápido: as fontes são servidas pelo próprio dosiq.app (sem Google Fonts nessas páginas), o CSS sai minificado com cache longo, imagens abaixo da dobra carregam sob demanda e o app em `/app` é pré-carregado quando o ponteiro chega no botão de entrar.
 
