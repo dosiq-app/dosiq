@@ -28,11 +28,8 @@ export default function Sidebar({ currentView, setCurrentView, onRegisterDose, o
   return (
     <aside className="sidebar" aria-label="Menu lateral">
       <div className="sidebar-brand">
-        <img src="/dosiq-logo-verde.svg" alt="" width="48" height="48" />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem' }}>
-          <span className="sidebar-brand-title">dosiq</span>
-          <span className="sidebar-brand-subtitle">inteligência em doses</span>
-        </div>
+        <img className="sidebar-brand-logo" src="/dosiq-full-logo.svg" alt="dosiq" width="150" height="44" />
+        <span className="sidebar-brand-subtitle">inteligência em doses</span>
       </div>
 
       <nav className="sidebar-nav">

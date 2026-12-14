@@ -39,6 +39,11 @@ function urlHasSignal(location: LocationLike | undefined): boolean {
   return URL_AUTH_PARAM_RE.test(location.search || '') || URL_AUTH_PARAM_RE.test(location.hash || '')
 }
 
+/** Só a URL: retorno de e-mail/OAuth do Supabase no hash ou na query (sem olhar o storage). */
+export function hasUrlAuthSignal(location?: LocationLike): boolean {
+  return urlHasSignal(location)
+}
+
 export function hasAuthSignal(storage?: StorageLike, location?: LocationLike): boolean {
   return storageHasSignal(storage) || urlHasSignal(location)
 }

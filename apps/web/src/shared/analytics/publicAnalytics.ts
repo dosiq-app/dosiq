@@ -10,6 +10,9 @@
  */
 import { track } from '@vercel/analytics/react'
 import type { BeforeSendEvent } from '@vercel/analytics/react'
+import { sanitizeAnalyticsUrl } from './analyticsUrl'
+
+export { sanitizeAnalyticsUrl }
 
 let publicTrackingOn = false
 
@@ -19,17 +22,6 @@ export function setPublicTracking(on: boolean): void {
 
 export function isPublicTrackingOn(): boolean {
   return publicTrackingOn
-}
-
-/**
- * URL sem fragmento e sem query: origem medida só pelo referrer. Os `utm_*` só aparecem no
- * painel com o Analytics Plus; sem ele, mandá-los seria enviar dado sem uso. Lança se inválida.
- */
-export function sanitizeAnalyticsUrl(raw: string): string {
-  const url = new URL(raw)
-  url.hash = ''
-  url.search = ''
-  return url.toString()
 }
 
 export function publicBeforeSend(event: BeforeSendEvent): BeforeSendEvent | null {

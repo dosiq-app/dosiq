@@ -22,13 +22,17 @@ interface Repositories {
   devices: DeviceRepository
 }
 
-function mapDeeplinkToWebPath(deeplink: string | null | undefined): string {
-  if (!deeplink) return '/'
+// O SPA da web mora em `/app` (a raiz é a home estática); toda URL de clique fica dentro dele.
+export function mapDeeplinkToWebPath(deeplink: string | null | undefined): string {
+  if (!deeplink) return '/app'
   let path = deeplink.replace('dosiq://', '/')
   if (path.startsWith('/admin/dlq')) {
     path = path.replace('/admin/dlq', '/admin-dlq')
   }
-  return path
+  if (path === '/' || path === '') return '/app'
+  if (path === '/app' || path.startsWith('/app/') || path.startsWith('/app?')) return path
+  const normalized = path.startsWith('/') || path.startsWith('?') ? path : `/${path}`
+  return `/app${normalized}`
 }
 
 // Inicializa a configuração VAPID para o envio de push.

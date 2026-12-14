@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
+import { render, screen, waitFor, act } from '@testing-library/react'
 
 let mockUser: any = null
 let authCallback: any = null
@@ -21,15 +21,6 @@ vi.mock('@vercel/analytics/react', () => ({
   track: (...args: unknown[]) => trackSpy(...args),
 }))
 
-vi.mock('../views/landing/Landing', () => ({
-  default: ({ onOpenAuth }: { onOpenAuth: (mode: 'login' | 'signup') => void }) => (
-    <div>
-      <span>landing-mock</span>
-      <button onClick={() => onOpenAuth('signup')}>criar conta</button>
-      <button onClick={() => onOpenAuth('login')}>entrar</button>
-    </div>
-  ),
-}))
 vi.mock('../views/Auth', () => ({ default: () => <div>auth-mock</div> }))
 vi.mock('../AuthenticatedShell', () => ({ default: () => <div>shell-logado</div> }))
 
@@ -41,7 +32,7 @@ describe('App — analytics da área pública (spec 137)', () => {
     mockUser = null
     setPublicTracking(false)
     window.localStorage.clear()
-    window.history.replaceState({}, '', '/')
+    window.history.replaceState({}, '', '/app')
   })
 
   afterEach(() => {
@@ -51,7 +42,7 @@ describe('App — analytics da área pública (spec 137)', () => {
 
   it('anônimo ⇒ monta <Analytics> com o filtro e liga a flag', async () => {
     render(<App />)
-    await screen.findByText('landing-mock')
+    await screen.findByText('auth-mock')
     expect(analyticsSpy).toHaveBeenCalled()
     const props = analyticsSpy.mock.calls.at(-1)![0]
     expect(props.beforeSend).toBe(publicBeforeSend)
@@ -69,9 +60,9 @@ describe('App — analytics da área pública (spec 137)', () => {
   })
 
   it('hash de recuperação de senha no boot ⇒ <Analytics> não monta', async () => {
-    window.history.replaceState({}, '', '/#access_token=t&type=recovery')
+    window.history.replaceState({}, '', '/app#access_token=t&type=recovery')
     render(<App />)
-    await screen.findByText('landing-mock')
+    await screen.findByText('auth-mock')
     expect(analyticsSpy).not.toHaveBeenCalled()
   })
 
@@ -81,29 +72,39 @@ describe('App — analytics da área pública (spec 137)', () => {
       states.push(isPublicTrackingOn())
       return null
     })
-    window.history.replaceState({}, '', '/?signup')
+    window.history.replaceState({}, '', '/app?signup')
     render(<App />)
     expect(states[0]).toBe(false)
     analyticsSpy.mockImplementation(() => null)
   })
 
-  it('abrir cadastro/login na landing ⇒ track 1× com mode, sem dado pessoal', async () => {
+  it('/app sem sessão e sem parâmetro ⇒ auth_open 1× no modo cadastro, sem dado pessoal', async () => {
     render(<App />)
-    fireEvent.click(await screen.findByText('criar conta'))
+    await screen.findByText('auth-mock')
+    await waitFor(() => expect(trackSpy).toHaveBeenCalledWith('auth_open', { mode: 'signup' }))
     expect(trackSpy).toHaveBeenCalledTimes(1)
-    expect(trackSpy).toHaveBeenCalledWith('auth_open', { mode: 'signup' })
   })
 
-  it('chegar com ?login vindo de página estática ⇒ track login e limpa a query', async () => {
-    window.history.replaceState({}, '', '/?login&utm_source=x')
+  it('/app?signup=1 ⇒ auth_open no modo cadastro e limpa a query', async () => {
+    window.history.replaceState({}, '', '/app?signup=1')
+    render(<App />)
+    await screen.findByText('auth-mock')
+    await waitFor(() => expect(trackSpy).toHaveBeenCalledWith('auth_open', { mode: 'signup' }))
+    expect(trackSpy).toHaveBeenCalledTimes(1)
+    expect(window.location.pathname + window.location.search).toBe('/app')
+  })
+
+  it('chegar em /app?login vindo da home ou de página estática ⇒ track login e limpa a query', async () => {
+    window.history.replaceState({}, '', '/app?login&utm_source=x')
     render(<App />)
     await screen.findByText('auth-mock')
     await waitFor(() => expect(trackSpy).toHaveBeenCalledWith('auth_open', { mode: 'login' }))
     expect(trackSpy).toHaveBeenCalledTimes(1)
+    expect(window.location.pathname + window.location.search).toBe('/app?utm_source=x')
   })
 
   it('recuperação de senha: flag desliga ANTES do replaceState do callback de auth', async () => {
-    window.history.replaceState({}, '', '/?login')
+    window.history.replaceState({}, '', '/app?login')
     render(<App />)
     await screen.findByText('auth-mock')
     expect(isPublicTrackingOn()).toBe(true)

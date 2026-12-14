@@ -4,6 +4,7 @@ import Loading from '@shared/components/ui/Loading'
 import AppErrorBoundary from '@shared/components/ui/AppErrorBoundary'
 import { handleChunkError } from '@shared/utils/chunkReload'
 import { hasAuthSignal } from '@utils/authSignal'
+import { markReturningUser, resolveAuthDefaultLogin } from '@utils/returningUser'
 import { Analytics } from '@vercel/analytics/react'
 import {
   publicBeforeSend,
@@ -12,7 +13,6 @@ import {
 } from '@shared/analytics/publicAnalytics'
 
 const AuthenticatedShell = lazy(() => import('./AuthenticatedShell'))
-const Landing = lazy(() => import('./views/landing/Landing'))
 const Auth = lazy(() => import('./views/Auth'))
 
 function AppLoading() {
@@ -26,58 +26,40 @@ function AppLoading() {
   )
 }
 
-function PublicShell({
-  showAuth,
-  setShowAuth,
-  onAuthSuccess,
-}: {
-  showAuth: boolean
-  setShowAuth: (show: boolean) => void
-  onAuthSuccess: () => void
-}) {
-  const [authDefaultLogin, setAuthDefaultLogin] = useState(() => {
+function PublicShell({ onAuthSuccess }: { onAuthSuccess: () => void }) {
+  const [authDefaultLogin] = useState(() => {
     if (typeof window === 'undefined') return false
     try {
-      const params = new URLSearchParams(window.location.search)
-      return params.has('login') || params.get('auth') === 'login'
+      return resolveAuthDefaultLogin(window.location.search, window.localStorage)
     } catch {
       return false
     }
   })
 
-  // Limpeza de parâmetros de autenticação vindos das páginas estáticas (/glp-1, guias)
+  // Sem sessão, /app abre direto a tela de entrar/cadastrar: o mount é a abertura do auth no funil
+  // (auth_open). Os parâmetros que escolhem o modo (vindos da home e das páginas estáticas) saem da
+  // URL depois de lidos.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const params = new URLSearchParams(window.location.search)
-        if (params.has('login') || params.has('signup') || params.has('auth')) {
-          trackAuthOpen(params.has('login') || params.get('auth') === 'login' ? 'login' : 'signup')
-          const url = new URL(window.location.href)
-          url.searchParams.delete('login')
-          url.searchParams.delete('signup')
-          url.searchParams.delete('auth')
-          const newSearch = url.searchParams.toString()
-          window.history.replaceState(
-            {},
-            '',
-            url.pathname + (newSearch ? `?${newSearch}` : '') + url.hash
-          )
-        }
-      } catch {
-        // Fallback silencioso em ambientes de teste
+    if (typeof window === 'undefined') return
+    trackAuthOpen(authDefaultLogin ? 'login' : 'signup')
+    try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.has('login') || params.has('signup') || params.has('auth')) {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('login')
+        url.searchParams.delete('signup')
+        url.searchParams.delete('auth')
+        const newSearch = url.searchParams.toString()
+        window.history.replaceState(
+          {},
+          '',
+          url.pathname + (newSearch ? `?${newSearch}` : '') + url.hash
+        )
       }
+    } catch {
+      // Fallback silencioso em ambientes de teste
     }
-  }, [])
-
-  const handleOpenAuth = (mode?: 'login' | 'signup' | boolean) => {
-    const isLogin = mode === 'login' || mode === true
-    setAuthDefaultLogin(isLogin)
-    setShowAuth(true)
-    trackAuthOpen(isLogin ? 'login' : 'signup')
-    if (typeof window !== 'undefined') {
-      window.scrollTo(0, 0)
-    }
-  }
+  }, [authDefaultLogin])
 
   return (
     <>
@@ -86,30 +68,13 @@ function PublicShell({
       </a>
       <div className="app-container">
         <main id="main-content" className="app-main">
-          {showAuth ? (
-            <Suspense fallback={<AppLoading />}>
-              <Auth
-                defaultLogin={authDefaultLogin}
-                onAuthSuccess={onAuthSuccess}
-                onClose={() => setShowAuth(false)}
-              />
-            </Suspense>
-          ) : (
-            <Suspense fallback={<AppLoading />}>
-              <Landing isAuthenticated={false} onOpenAuth={handleOpenAuth} />
-            </Suspense>
-          )}
-          <footer
-            style={{
-              textAlign: 'center',
-              marginTop: 'var(--space-8)',
-              paddingBottom: 'var(--space-8)',
-              color: 'var(--text-tertiary)',
-              fontSize: 'var(--font-size-sm)',
-            }}
-          >
-            {' '}
-          </footer>
+          <Suspense fallback={<AppLoading />}>
+            <Auth
+              defaultLogin={authDefaultLogin}
+              onAuthSuccess={onAuthSuccess}
+              onClose={() => window.location.assign('/')}
+            />
+          </Suspense>
         </main>
       </div>
     </>
@@ -135,30 +100,14 @@ function readAuthSignal(): boolean {
 
 function AppInner() {
   const [session, setSession] = useState<any>(null)
-  const [showAuth, setShowAuth] = useState(() => {
-    if (typeof window === 'undefined') return false
-    try {
-      const params = new URLSearchParams(window.location.search)
-      return params.has('login') || params.has('signup') || params.has('auth')
-    } catch {
-      return false
-    }
-  })
-  // Spec 112 (PO-112-2): o runtime Supabase só carrega com sinal de sessão ou ao abrir o Auth
-  const [authEnabled, setAuthEnabled] = useState(() => readAuthSignal() || showAuth)
-  const [isLoading, setIsLoading] = useState(authEnabled)
+  // /app sem sessão abre a tela de entrar/cadastrar: o runtime do Supabase sempre carrega aqui
+  // (a home pública mora em `/`, sem React e sem Supabase).
+  const [isLoading, setIsLoading] = useState(true)
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
   // Sinal de sessão no boot ⇒ o script de analytics nem é baixado
   const [analyticsAllowed] = useState(() => !readAuthSignal())
 
-  // Abrir o Auth liga o gate (sticky): o listener fica registrado antes do submit do login
-  const handleShowAuth = (show: boolean) => {
-    if (show) setAuthEnabled(true)
-    setShowAuth(show)
-  }
-
   useEffect(() => {
-    if (!authEnabled) return
     let cancelled = false
     let unsubscribe: (() => void) | null = null
 
@@ -250,23 +199,28 @@ function AppInner() {
       cancelled = true
       unsubscribe?.()
     }
-  }, [authEnabled])
+  }, [])
 
   // Escrita no render, não em effect: effects dos filhos rodam antes dos do pai, e o
   // AuthenticatedShell faz replaceState no mount — a flag precisa estar desligada antes disso.
   // Carregando conta como logado.
   setPublicTracking(!isLoading && !session)
 
+  useEffect(() => {
+    if (!session) return
+    try {
+      markReturningUser(window.localStorage)
+    } catch {
+      // Storage indisponível: sem marca
+    }
+  }, [session])
+
   let content
   if (isLoading) {
     content = <AppLoading />
   } else if (!session) {
     content = (
-      <PublicShell
-        showAuth={showAuth}
-        setShowAuth={handleShowAuth}
-        onAuthSuccess={() => setShowAuth(false)}
-      />
+      <PublicShell onAuthSuccess={() => {}} />
     )
   } else {
     content = (

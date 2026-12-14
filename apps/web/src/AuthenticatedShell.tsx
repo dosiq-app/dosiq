@@ -16,6 +16,7 @@ import { useDoseModalQueue } from '@shared/hooks/useDoseModalQueue'
 import MeasureLogModal from '@features/measures/components/MeasureLogModal'
 import { measuresRepo } from '@features/measures/services/measuresRepo'
 import { registerPwa } from '@shared/components/pwa/pwaRegistration'
+import { APP_BASE_PATH, normalizeAppPath } from '@utils/appPath'
 
 const BottomNav = lazy(() => import('@shared/components/ui/BottomNav'))
 const Sidebar = lazy(() => import('@shared/components/ui/Sidebar'))
@@ -36,7 +37,7 @@ function useDeepLinkNavigation(
   useEffect(() => {
     if (!userId) return
 
-    const path = window.location.pathname
+    const path = normalizeAppPath(window.location.pathname)
     const params = new URLSearchParams(window.location.search)
 
     if (path === '/stock') {
@@ -74,8 +75,8 @@ function useDeepLinkNavigation(
       }
     }
 
-    if (path !== '/' || params.toString() !== '') {
-      window.history.replaceState({}, document.title, '/')
+    if (window.location.pathname !== APP_BASE_PATH || params.toString() !== '') {
+      window.history.replaceState({}, document.title, APP_BASE_PATH)
     }
   }, [userId, setCurrentView, setDoseModalInitialValues, setIsDoseModalOpen])
 }
@@ -161,7 +162,6 @@ function AuthenticatedShellContent({
                 <AppViewRouter
                   session={session}
                   currentView={currentView}
-                  showAuth={false}
                   isPasswordRecovery={isPasswordRecovery}
                   onResetComplete={handleResetComplete}
                   initialStockParams={initialStockParams}

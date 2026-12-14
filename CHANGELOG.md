@@ -7,6 +7,21 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Home estática na raiz e app web em `/app` (spec 143 — web)
+
+- **Web** (`Added`/`Changed`, **minor** `4.44.0 → 4.45.0` — página pública nova e endereço novo do app; `Store Note Readiness: N/A`):
+  - `dosiq.app/` passa a ser uma página estática: o conteúdo (proposta, lojas, recursos, perguntas frequentes, guias, razão social e CNPJ) chega pronto no HTML, sem React e sem o cliente de login. Os botões são os mesmos para todo visitante (lojas e "Acessar Web"), como na home anterior.
+  - O app web passa a morar em `dosiq.app/app`. Sem sessão, abre direto a tela de entrar ou criar conta; "Fechar" volta para a home. Links antigos com `?login=1`/`?signup=1` e retornos de e-mail que ainda cheguem na raiz são levados para `/app`.
+  - E-mails de confirmação e de nova senha voltam para `/app`; notificação push sem destino abre `/app`; o app instalado (PWA) abre em `/app`.
+  - Endereço inexistente responde com página 404 de verdade (antes, abria a home), com atalhos para a home, as lojas e os guias.
+  - Página inicial com dados estruturados da organização, dos apps nas lojas e das perguntas frequentes, versão em Markdown (`/index.md`) e entrada no `llms.txt`.
+  - Cabeçalhos de segurança contra exibição em moldura (`frame-ancestors 'none'`) no app.
+  - Quem já entrou numa conta neste navegador vê o login (não o cadastro) ao abrir `/app` sem sessão; no app instalado, sair da conta volta direto ao login. Os links "Acessar Web" da home deixam de forçar o login: visitante novo cai no cadastro.
+  - Botão "Voltar ao login" nas telas de código (cadastro e nova senha) volta a ter contraste: fundo cinza em vez do verde do botão principal.
+  - Política de Privacidade e Termos de Uso ganham o logo com link para a página inicial no topo e "Página inicial" no rodapé (antes só linkavam uma para a outra).
+  - O menu lateral do app usa o logo completo com a tagline embaixo, e o app deixa de baixar a fonte Comfortaa (antes carregada em todas as telas, inclusive no login).
+  - Página inicial e 404 carregam mais rápido: as fontes são servidas pelo próprio dosiq.app (sem Google Fonts nessas páginas), o CSS sai minificado com cache longo, imagens abaixo da dobra carregam sob demanda e o app em `/app` é pré-carregado quando o ponteiro chega no botão de entrar.
+
 ### Lembretes, alertas e comandos do bot no fuso da usuária (spec 139, Fatia B — servidor)
 
 - **Backend + Core** (`Fixed`, **sem version source** — só servidor e função pura do core; web e mobile sem mudança de comportamento, nenhum OTA nem build; `Store Note Readiness: N/A`):

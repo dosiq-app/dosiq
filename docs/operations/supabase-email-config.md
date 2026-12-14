@@ -640,10 +640,21 @@ if (session) {
 
 **Dashboard → Authentication → URL Configuration**
 
-| Campo | Valor |
-|-------|-------|
-| Site URL | `https://dosiq.app` |
-| Additional Redirect URLs | `dosiq://auth/callback` (deep link mobile) |
+O app web mora em `/app`; a raiz (`/`) é a home estática, sem cliente de auth. Os links de
+confirmação e de recuperação de senha precisam voltar para `/app`.
+
+| Campo | Produção (`kwqjtdsqkkbebfiaxubb`) | QA (`ikcvwxyohmntncanclze`) |
+|-------|-----------------------------------|-----------------------------|
+| Site URL | `https://dosiq.app/app` | inalterado (URL de preview/local do QA) |
+| Additional Redirect URLs | `dosiq://auth/callback` · `https://dosiq.app/app` | entradas atuais + a mesma origem com `/app` |
+
+- Entrada **exata** `https://dosiq.app/app`, sem curinga (`/**`): curinga amplia o destino aceito para
+  qualquer caminho da origem.
+- O código pede `emailRedirectTo`/`redirectTo` = `${origin}/app`; se o painel não listar `/app`, o
+  Supabase cai no Site URL.
+- Fallback: link antigo que ainda chegue na raiz com `#access_token`, `?code` ou `?error_description`
+  é repassado pela home para `/app` com o mesmo fragmento, sem analytics.
+- Aplicar **antes** do deploy que publica a home estática.
 
 ---
 

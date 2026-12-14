@@ -5,9 +5,15 @@ import path from 'path'
 
 import fs from 'fs'
 
+/** Caminhos que a Vercel reescreve para o SPA (`app.html`) — espelho dos rewrites do vercel.json. */
+const APP_SHELL_PATH_RE = /^\/(app|auth)(\/.*)?$/
+/** Rotas internas do servidor de dev do Vite, que nunca viram 404. */
+const DEV_INTERNAL_PATH_RE = /^\/(@|__|src\/|node_modules\/)/
+
 /**
  * Plugin de desenvolvimento local: espelha o comportamento cleanUrls do vercel.json
- * resolvendo rotas limpas (/x) para seus arquivos HTML (/x.html) em public/.
+ * resolvendo rotas limpas (/x) para seus arquivos HTML (/x.html) em public/, e os caminhos do
+ * SPA (/app, /app/*, /auth/*) para app.html.
  */
 function staticHtmlRewritesPlugin() {
   const publicDir = path.resolve(__dirname, 'public')
@@ -15,12 +21,25 @@ function staticHtmlRewritesPlugin() {
   const handler = (req, res, next) => {
     const rawUrl = req.url || ''
     const pathname = rawUrl.split('?')[0]
+    if (APP_SHELL_PATH_RE.test(pathname)) {
+      const queryIdx = rawUrl.indexOf('?')
+      const query = queryIdx >= 0 ? rawUrl.slice(queryIdx) : ''
+      req.url = '/app.html' + query
+      return next()
+    }
     if (pathname && pathname !== '/' && !path.extname(pathname)) {
       const relPath = pathname.replace(/^\//, '')
       const candidate = path.join(publicDir, relPath + '.html')
       if (fs.existsSync(candidate)) {
-        const query = rawUrl.includes('?') ? '?' + rawUrl.split('?')[1] : ''
+        const queryIdx = rawUrl.indexOf('?')
+        const query = queryIdx >= 0 ? rawUrl.slice(queryIdx) : ''
         req.url = '/' + relPath + '.html' + query
+      } else if (!DEV_INTERNAL_PATH_RE.test(pathname)) {
+        // Sem arquivo e fora do SPA: a Vercel responde a 404 estática; o fallback do Vite
+        // serviria a home.
+        const writeHead = res.writeHead.bind(res)
+        res.writeHead = (_status, ...rest) => writeHead(404, ...rest)
+        req.url = '/404.html'
       }
     }
     next()
@@ -100,6 +119,11 @@ export default defineConfig(({ mode }) => {
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,
     rollupOptions: {
+      input: {
+        home: path.resolve(__dirname, 'index.html'),
+        app: path.resolve(__dirname, 'app.html'),
+        notFound: path.resolve(__dirname, '404.html'),
+      },
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
@@ -139,6 +163,12 @@ export default defineConfig(({ mode }) => {
           '**/injecao-mensal.html',
           '**/politica-de-privacidade.html',
           '**/termos-de-uso.html',
+          // A home e a 404 são públicas e sem sessão; o SW só serve o SPA (app.html).
+          'index.html',
+          '404.html',
+          'assets/home-*',
+          'assets/notFound-*',
+          'assets/storeClicks-*',
         ],
       },
       devOptions: {
