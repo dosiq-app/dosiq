@@ -177,6 +177,14 @@ describe('acessibilidade estrutural (PO-143-8)', () => {
     )
     expect(css).toContain(':focus-visible')
   })
+
+  it('botões-link da sessão vencem o color: inherit dos links da página', () => {
+    const css = fs.readFileSync(path.join(WEB, 'src/home/home.css'), 'utf8')
+    expect(css).toMatch(
+      /\.landing-prototype-root a\.lp-btn--header,\s*\.landing-prototype-root a\.lp-btn--primary\s*\{\s*color: var\(--lp-white\)/
+    )
+    expect(css).toMatch(/\.landing-prototype-root a\.lp-btn--white\s*\{\s*color: var\(--lp-green-600\)/)
+  })
 })
 
 describe('404 estática (AC-3.1, PO-SEC-143-4)', () => {
