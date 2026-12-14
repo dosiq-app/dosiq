@@ -16,6 +16,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   - Endereço inexistente responde com página 404 de verdade (antes, abria a home), com atalhos para a home, as lojas e os guias.
   - Página inicial com dados estruturados da organização, dos apps nas lojas e das perguntas frequentes, versão em Markdown (`/index.md`) e entrada no `llms.txt`.
   - Cabeçalhos de segurança contra exibição em moldura (`frame-ancestors 'none'`) no app.
+  - Quem já entrou numa conta neste navegador vê o login (não o cadastro) ao abrir `/app` sem sessão; no app instalado, sair da conta volta direto ao login. Os links "Acessar Web" da home deixam de forçar o login: visitante novo cai no cadastro.
   - Botão "Voltar ao login" nas telas de código (cadastro e nova senha) volta a ter contraste: fundo cinza em vez do verde do botão principal.
   - Política de Privacidade e Termos de Uso ganham o logo com link para a página inicial no topo e "Página inicial" no rodapé (antes só linkavam uma para a outra).
   - O menu lateral do app usa o logo completo com a tagline embaixo, e o app deixa de baixar a fonte Comfortaa (antes carregada em todas as telas, inclusive no login).

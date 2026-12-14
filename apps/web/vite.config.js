@@ -7,6 +7,8 @@ import fs from 'fs'
 
 /** Caminhos que a Vercel reescreve para o SPA (`app.html`) — espelho dos rewrites do vercel.json. */
 const APP_SHELL_PATH_RE = /^\/(app|auth)(\/.*)?$/
+/** Rotas internas do servidor de dev do Vite, que nunca viram 404. */
+const DEV_INTERNAL_PATH_RE = /^\/(@|__|src\/|node_modules\/)/
 
 /**
  * Plugin de desenvolvimento local: espelha o comportamento cleanUrls do vercel.json
@@ -30,8 +32,14 @@ function staticHtmlRewritesPlugin() {
       const candidate = path.join(publicDir, relPath + '.html')
       if (fs.existsSync(candidate)) {
         const queryIdx = rawUrl.indexOf('?')
-      const query = queryIdx >= 0 ? rawUrl.slice(queryIdx) : ''
+        const query = queryIdx >= 0 ? rawUrl.slice(queryIdx) : ''
         req.url = '/' + relPath + '.html' + query
+      } else if (!DEV_INTERNAL_PATH_RE.test(pathname)) {
+        // Sem arquivo e fora do SPA: a Vercel responde a 404 estática; o fallback do Vite
+        // serviria a home.
+        const writeHead = res.writeHead.bind(res)
+        res.writeHead = (_status, ...rest) => writeHead(404, ...rest)
+        req.url = '/404.html'
       }
     }
     next()

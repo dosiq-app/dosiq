@@ -4,6 +4,7 @@ import Loading from '@shared/components/ui/Loading'
 import AppErrorBoundary from '@shared/components/ui/AppErrorBoundary'
 import { handleChunkError } from '@shared/utils/chunkReload'
 import { hasAuthSignal } from '@utils/authSignal'
+import { markReturningUser, resolveAuthDefaultLogin } from '@utils/returningUser'
 import { Analytics } from '@vercel/analytics/react'
 import {
   publicBeforeSend,
@@ -29,8 +30,7 @@ function PublicShell({ onAuthSuccess }: { onAuthSuccess: () => void }) {
   const [authDefaultLogin] = useState(() => {
     if (typeof window === 'undefined') return false
     try {
-      const params = new URLSearchParams(window.location.search)
-      return params.has('login') || params.get('auth') === 'login'
+      return resolveAuthDefaultLogin(window.location.search, window.localStorage)
     } catch {
       return false
     }
@@ -205,6 +205,15 @@ function AppInner() {
   // AuthenticatedShell faz replaceState no mount — a flag precisa estar desligada antes disso.
   // Carregando conta como logado.
   setPublicTracking(!isLoading && !session)
+
+  useEffect(() => {
+    if (!session) return
+    try {
+      markReturningUser(window.localStorage)
+    } catch {
+      // Storage indisponível: sem marca
+    }
+  }, [session])
 
   let content
   if (isLoading) {

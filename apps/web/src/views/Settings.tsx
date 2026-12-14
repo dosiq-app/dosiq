@@ -8,6 +8,7 @@ import AccountSection from '@settings/sections/AccountSection'
 import AdminSection from '@settings/sections/AdminSection'
 import { useSettingsState } from '@features/settings/hooks/useSettingsState'
 import { STORAGE_KEY_PREFIX } from '@features/emergency/services/emergencyCardService'
+import { logoutDestination } from '@utils/returningUser'
 import './settings/Settings.css'
 
 export default function Settings({ onNavigate, mode }) {
@@ -32,8 +33,8 @@ export default function Settings({ onNavigate, mode }) {
     Object.keys(localStorage)
       .filter((k) => k.startsWith('sb-') || k.startsWith(STORAGE_KEY_PREFIX))
       .forEach((k) => localStorage.removeItem(k))
-    // Navegação nova (não reload) para a home pública: o reload restaurava o scroll do perfil
-    window.location.replace('/')
+    // Navegação nova (não reload): o reload restaurava o scroll do perfil
+    window.location.replace(logoutDestination(window))
   }
 
   const currentMessage = message.text ? message : msg

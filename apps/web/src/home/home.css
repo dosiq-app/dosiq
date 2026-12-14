@@ -1530,7 +1530,7 @@ body {
 .nf-main {
   max-width: 1160px;
   margin: 0 auto;
-  padding: 24px 20px 32px;
+  padding: 64px 20px 32px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -1539,7 +1539,7 @@ body {
 }
 .nf-art {
   display: block;
-  width: 110px;
+  width: 150px;
   height: auto;
 }
 .nf-title {
@@ -1611,19 +1611,30 @@ body {
   text-decoration: none;
   border-bottom: 1px solid var(--lp-slate-200);
 }
-.nf-home {
+.landing-prototype-root .nf-home {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  padding-top: 20px;
   color: var(--lp-green-600);
   font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .nf-header .lp-header__inner {
   justify-content: space-between;
 }
+@media (min-width: 768px) {
+  .nf-main {
+    padding-top: 100px;
+  }
+  .nf-art {
+    width: 180px;
+  }
+}
 @media (min-width: 1024px) {
   .nf-main {
-    padding: 72px 40px;
+    padding: 100px 40px 72px;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 80px;
@@ -1635,7 +1646,7 @@ body {
     gap: 20px;
   }
   .nf-art {
-    width: 150px;
+    width: 250px;
   }
   .nf-title {
     font-size: 44px;

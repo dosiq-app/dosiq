@@ -118,11 +118,12 @@ describe('home estática: conteúdo sem JS (PO-143-1)', () => {
 })
 
 describe('home estática: acesso web (US2)', () => {
-  it('"Acessar Web" no cabeçalho leva a /app?login=1', () => {
+  it('acesso web da home vai a /app sem forçar login (visitante novo cai no cadastro)', () => {
     const link = [...home.querySelectorAll('header a')].find(
       (a) => a.textContent?.trim() === 'Acessar Web'
     )
-    expect(link?.getAttribute('href')).toBe('/app?login=1')
+    expect(link?.getAttribute('href')).toBe('/app')
+    expect(HOME_SRC).not.toContain('/app?login=1')
   })
 
   it('CTAs iguais para todo visitante: lojas no hero, sem variante de sessão', () => {
@@ -175,12 +176,13 @@ describe('acessibilidade estrutural (PO-143-8)', () => {
 })
 
 describe('404 estática (AC-3.1, PO-SEC-143-4)', () => {
-  it('noindex, H1 curto e saídas: home, Entrar, lojas (ponto 404) e 4 guias', () => {
+  it('noindex, H1 curto e saídas: home, Acessar Web, lojas (ponto 404) e 4 guias', () => {
     expect(notFound.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex')
     expect(notFound.querySelector('h1')?.textContent).toBe('Não achamos essa página')
     const links = hrefs(notFound).map((h) => h.replace(/&amp;/g, '&'))
     expect(links).toContain('/')
-    expect(links).toContain('/app?login=1')
+    expect(links).toContain('/app')
+    expect(links).not.toContain('/app?login=1')
     expect(links).toContain(`${APP_STORE}404&mt=8`)
     expect(links).toContain(`${PLAY}404`)
     for (const guide of [
