@@ -15,7 +15,7 @@
 //   read(fileKey)  → Promise<{ manifest, data } | null>
 //   write(fileKey, { manifest, data }) → Promise<void>
 
-import { getNow, parseISO } from '../utils/dateUtils'
+import { getRawNow, parseISO } from '../utils/dateUtils'
 
 const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 dias
 const DEFAULT_TIMEOUT_MS = 30_000
@@ -89,8 +89,7 @@ export function shouldRefreshCache({
   const cachedAtMs = cachedManifest.cachedAt
     ? parseISO(cachedManifest.cachedAt).getTime()
     : 0
-  // R-020: usa getNow() em vez de Date.now() para consistência com regras gerais
-  return getNow().getTime() - cachedAtMs > ttlMs
+  return getRawNow().getTime() - cachedAtMs > ttlMs
 }
 
 // Resolve URL absoluto do arquivo a partir do manifest remoto + fileKey.
@@ -151,7 +150,7 @@ export function createAnvisaDatabase({
       if (refresh) {
         const url = resolveDataUrl(baseUrl, remoteManifest, fileKey)
         const remoteData = await fetchJson(url, timeoutMs)
-        const manifestToCache = { ...remoteManifest, cachedAt: getNow().toISOString() }
+        const manifestToCache = { ...remoteManifest, cachedAt: getRawNow().toISOString() }
         // Persiste best-effort: falha de write (quota) não quebra a busca.
         await storageAdapter
           .write(fileKey, { manifest: manifestToCache, data: remoteData })

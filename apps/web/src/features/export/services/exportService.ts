@@ -14,7 +14,7 @@
 import { createExportService, FULL_EXPORT_SCOPE } from '@dosiq/core'
 import type { ExportDateRange, ExportScope } from '@dosiq/core'
 import { supabase, getUserId } from '@shared/utils/supabase'
-import { getNow } from '@utils/dateUtils'
+import { DEFAULT_TIMEZONE, getNow } from '@utils/dateUtils'
 
 const exportService = createExportService({ client: supabase, getUserId })
 
@@ -70,6 +70,7 @@ export async function exportAsJSON(options: ExportOptions = {}) {
     scope: toScope(options),
     dateRange: options.dateRange ?? null,
     now: getNow(),
+    timezone: DEFAULT_TIMEZONE,
   })
 
   downloadFile(file.content, file.filename, file.mimeType)
@@ -87,6 +88,7 @@ export async function exportAsCSV(options: ExportOptions = {}) {
     scope: toScope(options),
     dateRange: options.dateRange ?? null,
     now: getNow(),
+    timezone: DEFAULT_TIMEZONE,
   })
 
   downloadFile(file.content, file.filename, file.mimeType)

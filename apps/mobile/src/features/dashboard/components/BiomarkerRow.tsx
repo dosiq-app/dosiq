@@ -12,7 +12,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
 const { Ruler, ChevronDown, ChevronUp } = LucideIcons as any
-import { addDays, coerceDecimal, formatLocalDate, getNow, getRawNow, getUserTime, parseISO, shiftDay, validateBiomarkerLog, BIOMARKER_TYPE_UNITS } from '@dosiq/core'
+import { addDays, coerceDecimal, formatLocalDate, getRawNow, getUserTime, parseISO, shiftDay, validateBiomarkerLog, BIOMARKER_TYPE_UNITS } from '@dosiq/core'
 import MeasureValueFields from '@measures/components/MeasureValueFields'
 import ScatterTrend from '@measures/components/ScatterTrend'
 import { measuresRepo } from '@measures/services/measuresRepo'
@@ -145,7 +145,8 @@ function ChartArea({ measure, items, error, onRetry }: { measure: CardMeasure; i
     )
   }
   if (items === null) return <View style={styles.skeleton} testID="biomarker-row-loading" />
-  const missing = missingDaysForChart(measure, items, getNow())
+  // Dias de medida são do relógio do aparelho (formatLocalDate do measured_at): mesmo referencial.
+  const missing = missingDaysForChart(measure, items, getRawNow())
   if (missing > 0) {
     return (
       <View style={styles.placeholder} testID="biomarker-row-missing">

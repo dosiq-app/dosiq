@@ -1,4 +1,4 @@
-import { getNow } from '@dosiq/core'
+import { getRawNow } from '@dosiq/core'
 
 // Desativa o device durante logout
 // Falha silenciosa — logout deve ocorrer mesmo se desativação remota falhar
@@ -13,7 +13,7 @@ export async function unregisterNotificationDevice({ supabase, userId, token, pr
   try {
     await supabase
       .from('notification_devices')
-      .update({ is_active: false, updated_at: getNow().toISOString() })
+      .update({ is_active: false, updated_at: getRawNow().toISOString() })
       .eq('user_id', userId)
       .eq('provider', provider)
       .eq('push_token', token)

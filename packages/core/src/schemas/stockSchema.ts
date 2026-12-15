@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { parseLocalDate, getNow, cloneDate } from '../utils/dateUtils'
+import { parseLocalDate, getRawNow, getTodayLocal, cloneDate } from '../utils/dateUtils'
+
+/** Fuso mais adiantado (UTC+14): limite superior do "hoje" em qualquer lugar. */
+const LATEST_TIMEZONE = 'Pacific/Kiritimati'
 import { INJECTION_CONTAINERS } from './medicineSchema'
 
 /**
@@ -26,10 +29,8 @@ export const stockSchema = z.object({
       return !isNaN(parsed.getTime())
     }, 'Data de compra inválida')
     .refine((date) => {
-      const parsed = parseLocalDate(date)
-      const today = getNow()
-      today.setHours(23, 59, 59, 999)
-      return parsed <= today
+      // Fuso mais adiantado do planeta: a compra registrada "hoje" em qualquer fuso nunca é futura.
+      return date <= getTodayLocal(LATEST_TIMEZONE)
     }, 'Data de compra não pode ser no futuro'),
 
   expiration_date: z
@@ -114,8 +115,7 @@ export const stockCreateSchema = stockSchema
       if (!data.expiration_date) return true
 
       const expiration = parseLocalDate(data.expiration_date)
-      const today = getNow()
-      const oneYearAgo = cloneDate(today)
+      const oneYearAgo = cloneDate(getRawNow())
       oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1)
 
       // Data de validade não pode estar mais de 1 ano no passado

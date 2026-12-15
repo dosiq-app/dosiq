@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Calendar } from 'lucide-react-native'
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { useState } from 'react'
-import { getNow } from '@dosiq/core'
+import { getRawNow } from '@dosiq/core'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
 
 // Formata data no padrão dd/MM/yyyy
@@ -48,7 +48,7 @@ export default function FormDatePicker({
 }: FormDatePickerProps) {
   const [open, setOpen] = useState(false)
   // Valor temporário usado no picker iOS antes de confirmar
-  const [tempValue, setTempValue] = useState(() => value ?? getNow())
+  const [tempValue, setTempValue] = useState(() => value ?? getRawNow())
 
   const formatter = format ?? defaultFormat
   const hasValue = value != null
@@ -66,7 +66,7 @@ export default function FormDatePicker({
     if (Platform.OS === 'android') {
       // Android: picker imperativo nativo (evita edge cases de JSX montado)
       DateTimePickerAndroid.open({
-        value: value ?? getNow(),
+        value: value ?? getRawNow(),
         mode: 'date',
         display: 'default',
         minimumDate,
@@ -80,7 +80,7 @@ export default function FormDatePicker({
       })
     } else {
       // iOS: abre modal com spinner
-      setTempValue(value ?? getNow())
+      setTempValue(value ?? getRawNow())
       setOpen(true)
     }
   }

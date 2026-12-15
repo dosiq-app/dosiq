@@ -3,7 +3,8 @@
 // spec 086) é tratamento da pessoa e aparece na lista. O antigo `isProtocolInPeriod(p, hoje)` aqui
 // tirava justamente esse caso — o contador dizia "Ativos (1)" e a lista ficava vazia (smoke 086).
 // Vigência de HOJE é regra das superfícies de registrar dose (`isProtocolVigentOn`), não da listagem.
-import { resolveTreatmentStatus, TREATMENT_STATUS } from '@dosiq/core'
+import { resolveTreatmentStatus, TREATMENT_STATUS, getTodayLocal } from '@dosiq/core'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 export function groupTreatmentsByPlanOrClass(data) {
   if (!data) return null
@@ -80,7 +81,7 @@ export function transformTreatments(rawData) {
   const finishedItems = []
 
   rawData.forEach(protocol => {
-    const tabStatus = resolveTreatmentStatus(protocol)
+    const tabStatus = resolveTreatmentStatus(protocol, getTodayLocal(getScheduleTimezoneNow()))
     const enriched = { ...protocol, tabStatus, endDate: protocol.end_date ?? null }
 
     if (tabStatus === TREATMENT_STATUS.FINALIZADO) {

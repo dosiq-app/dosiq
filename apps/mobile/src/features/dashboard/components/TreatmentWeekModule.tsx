@@ -33,6 +33,7 @@ import {
   summarizeWeeklyDose,
   trackableCadence,
   type WedgeProfile,
+  getNow,
 } from '@dosiq/core'
 import MeasureRow from '@dashboard/components/MeasureRow'
 import TrackPickerSheet, { type TrackPickerItem } from '@dashboard/components/TrackPickerSheet'
@@ -126,7 +127,7 @@ function buildDailyView({ protocol, recent, truncated, pastInstances, injectable
     tz: timezone,
   })
   const todayScheduled = isProtocolActiveOnDate(protocol, today) && todayTimes.length > 0
-  const upcoming = listUpcomingOccurrences(protocol, 1).occurrences[0] ?? null
+  const upcoming = listUpcomingOccurrences(protocol, 1, getNow(timezone)).occurrences[0] ?? null
   // Hoje: próximo horário ainda por vir; todos passados ⇒ o 1º do dia que EXISTIU (fato neutro, sem "atrasado").
   const todayTime = todayScheduled ? (upcoming?.date === today ? upcoming.time : firstScheduledTime({ time_schedule: todayTimes })) : null
   const copy = dailyRowCopy(week, { injectable, todayTime, next: todayScheduled ? null : upcoming, today })
@@ -172,7 +173,7 @@ function useWeekDoseView({ protocol, isWedge, userId, timezone, today, reloadKey
   )
   const nextDay = useMemo(() => {
     if (!protocol) return null
-    const dates = listUpcomingDoseDates(protocol, 3).dates
+    const dates = listUpcomingDoseDates(protocol, 3, getNow(timezone)).dates
     // Hoje fechou (janela passou/resolvida) ou leitura ok sem ocorrência de hoje ⇒ hoje não é a próxima.
     const dropToday = todayOpen === false || (todayOpen === null && !isDaily && dose.upcoming.length > 0)
     // Aberta ⇒ hoje entra mesmo com o horário passado (o calendário puro já o descartou pelo relógio).

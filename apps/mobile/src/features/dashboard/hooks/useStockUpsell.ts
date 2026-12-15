@@ -33,7 +33,7 @@ type UseStockUpsellResult = {
   dismiss: () => void
 }
 
-export function useStockUpsell(timezone: string = 'America/Sao_Paulo'): UseStockUpsellResult {
+export function useStockUpsell(timezone: string): UseStockUpsellResult {
   // 1. States
   const [dismissed, setDismissed] = useState<boolean | null>(null) // null = storage ainda não lido
   const [loggedDays, setLoggedDays] = useState<string[]>([])

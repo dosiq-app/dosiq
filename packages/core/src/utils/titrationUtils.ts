@@ -1,4 +1,4 @@
-import { getNow, parseISO, getUserTime, formatLocalDate, addDays, getStartOfDayISO, daysDifference } from './dateUtils'
+import { parseISO, getUserTime, formatLocalDate, addDays, getStartOfDayISO, daysDifference } from './dateUtils'
 
 const MS_DAY = 24 * 60 * 60 * 1000
 
@@ -132,7 +132,7 @@ export function resolveTitrationStageAt(
  */
 export function calculateTitrationData(
   steps: TitrationStepLike[] | null | undefined,
-  now: Date = getNow()
+  now: Date
 ): {
   currentStep: number
   totalSteps: number
@@ -283,7 +283,7 @@ export function resolveCurrentStep<T extends TitrationStepLike>(
 export function resolvePendingSwitch(
   steps: TitrationStepPendingLike[] | null | undefined,
   todayLocal: string,
-  tz = 'America/Sao_Paulo'
+  tz: string
 ): PendingSwitchInfo | null {
   if (!Array.isArray(steps) || steps.length === 0) return null
   if (!todayLocal) return null
@@ -473,7 +473,7 @@ function toTarget(step: TitrationStepEngineLike, startedAtIso?: string): Titrati
 export function resolveTitrationAdvance(
   steps: TitrationStepEngineLike[] | null | undefined,
   todayLocal: string,
-  tz = 'America/Sao_Paulo'
+  tz: string
 ): TitrationAdvancePlan | null {
   if (!Array.isArray(steps) || steps.length === 0) return null
   if (!todayLocal) return null

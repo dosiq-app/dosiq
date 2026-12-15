@@ -5,6 +5,7 @@ import * as LucideIcons from 'lucide-react-native'
 const { BellRing, Check } = LucideIcons as any
 import { LinearGradient } from 'expo-linear-gradient'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
+import { DoseTimeText } from '@shared/timezone'
 
 /**
  * PriorityActionCard - Card de alta urgência para doses na janela de agora (Now/Late)
@@ -37,12 +38,16 @@ export default function PriorityActionCard({ doses, onPress }) {
         <Text style={styles.medicineName} numberOfLines={2}>
           {isMultiple ? `${medicineName} e outros...` : medicineName}
         </Text>
-        <Text style={styles.timeInfo}>
-          {isMultiple 
+        <DoseTimeText
+          time={firstDose.scheduledTime}
+          text={isMultiple
             ? `Próxima: ${firstDose.scheduledTime || '--:--'}`
-            : `Horário agendado: ${firstDose.scheduledTime || '--:--'}`
-          }
-        </Text>
+            : `Horário agendado: ${firstDose.scheduledTime || '--:--'}`}
+          withCaption
+          style={styles.timeInfo}
+          captionStyle={styles.timeCaption}
+          containerStyle={styles.timeBlock}
+        />
         
         <TouchableOpacity 
           style={styles.actionButton} 
@@ -97,10 +102,15 @@ const styles = StyleSheet.create({
     color: colors.text.inverse,
     marginBottom: spacing[1],
   },
+  timeBlock: {
+    marginBottom: spacing[6],
+  },
   timeInfo: {
     fontSize: 15,
     color: colors.brand.light,
-    marginBottom: spacing[6],
+  },
+  timeCaption: {
+    color: colors.brand.light,
   },
   actionButton: {
     backgroundColor: colors.bg.card,

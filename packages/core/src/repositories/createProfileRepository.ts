@@ -20,7 +20,7 @@ import type { Database } from '@dosiq/shared-data'
 import { validateUserProfile } from '../schemas/userProfileSchema'
 import type { StockTrackingPreference } from '../schemas/userSettingsSchema'
 import { isNewConsentSession } from '../services/consentGate'
-import { getServerTimestamp, getTodayLocal } from '../utils/dateUtils'
+import { getServerTimestamp } from '../utils/dateUtils'
 
 // Colunas de perfil lidas/escritas (R-127: só o necessário).
 const PROFILE_COLUMNS = 'display_name, birth_date, city, state, phone, complexity_override'
@@ -125,12 +125,11 @@ export function createProfileRepository({ client, getUserId }: CreateProfileRepo
       return data
     },
 
-    async getDeletionSummary() {
+    async getDeletionSummary(today: string) {
       // Contagens para o sheet de exclusão (o que será apagado + bloqueio).
       // activeTreatments espelha o critério do RPC: active=true e dentro do
       // período (end_date nulo ou futuro).
       const userId = await getUserId()
-      const today = getTodayLocal()
 
       const [activeRes, medsRes, dosesRes, plansRes] = await Promise.all([
         client

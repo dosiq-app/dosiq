@@ -6,7 +6,7 @@ import { useState, useEffect, useCallback, startTransition } from 'react'
 import { getTodayLocal, getStartOfDayISO, getEndOfDayISO } from '@dosiq/core'
 import { measuresRepo } from '../services/measuresRepo'
 
-export function useTodayMeasures(tz = 'America/Sao_Paulo') {
+export function useTodayMeasures(tz: string) {
   const [items, setItems] = useState([])
 
   const load = useCallback(async () => {

@@ -56,10 +56,10 @@ export interface TimelineEvent {
  * em dias locais distintos mas permanecem adjacentes na ordem absoluta.
  *
  * @param {string} occurredAt - ISO 8601 (UTC).
- * @param {string} [tz=DEFAULT_TZ] - Timezone IANA.
+ * @param {string} tz - Timezone IANA.
  * @returns {string|null} YYYY-MM-DD no fuso, ou null se inválido.
  */
-export function deriveLocalDay(occurredAt: string, tz = DEFAULT_TZ): string | null {
+export function deriveLocalDay(occurredAt: string, tz: string): string | null {
   const d = parseISO(occurredAt)
   if (Number.isNaN(d.getTime())) return null
   return formatLocalDate(getUserTime(d, tz))
@@ -77,13 +77,13 @@ export function deriveLocalDay(occurredAt: string, tz = DEFAULT_TZ): string | nu
  *
  * @param {TimelineEvent[]} events - Eventos de qualquer `type`.
  * @param {Object} [opts]
- * @param {string} [opts.tz=DEFAULT_TZ] - Timezone IANA para derivar `localDay`.
+ * @param {string} opts.tz - Timezone IANA para derivar `localDay`.
  * @param {'asc'|'desc'} [opts.order=TIMELINE_ORDER.DESC] - Ordem por instante.
  * @returns {TimelineEvent[]} Eventos ordenados, cada um com `localDay`.
  */
 export function buildTimeline(
   events: TimelineEvent[],
-  { tz = DEFAULT_TZ, order = TIMELINE_ORDER.DESC as 'asc' | 'desc' } = {}
+  { tz, order = TIMELINE_ORDER.DESC as 'asc' | 'desc' }: { tz: string; order?: 'asc' | 'desc' }
 ): TimelineEvent[] {
   if (!Array.isArray(events)) return []
 
@@ -116,12 +116,12 @@ export function buildTimeline(
  * @param {TimelineEvent[]} events - Saída de `buildTimeline` (com `localDay`).
  * @returns {Array<{ localDay: string, events: TimelineEvent[] }>}
  */
-export function groupByLocalDay(events: TimelineEvent[]): Array<{ localDay: string | null; events: TimelineEvent[] }> {
+export function groupByLocalDay(events: TimelineEvent[], tz: string): Array<{ localDay: string | null; events: TimelineEvent[] }> {
   if (!Array.isArray(events)) return []
   const groups: Array<{ localDay: string | null; events: TimelineEvent[] }> = []
   let current: { localDay: string | null; events: TimelineEvent[] } | null = null
   for (const ev of events) {
-    const day = ev.localDay ?? deriveLocalDay(ev.occurred_at)
+    const day = ev.localDay ?? deriveLocalDay(ev.occurred_at, tz)
     if (!current || current.localDay !== day) {
       current = { localDay: day, events: [] }
       groups.push(current)

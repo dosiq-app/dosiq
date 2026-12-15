@@ -65,11 +65,11 @@ export async function hasFuturePendingDoses(client: SupabaseClient<Database> | n
 export async function regenActiveProtocolsForTz({
   client,
   userId,
-  tz = DEFAULT_TZ,
+  tz,
 }: {
   client: SupabaseClient<Database> | null | undefined
   userId: string | null | undefined
-  tz?: string
+  tz: string
 }): Promise<{ processed: number; regenerated: number; failed: number }> {
   const result = { processed: 0, regenerated: 0, failed: 0 }
   if (!client || !userId) return result

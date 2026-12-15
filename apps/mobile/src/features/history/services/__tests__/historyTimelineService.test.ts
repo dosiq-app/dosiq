@@ -279,9 +279,9 @@ describe('getHistoryTimeline', () => {
     setupSupa([PROTOCOL])
     mockGetTimeline.mockResolvedValue([])
     jest.mocked(measuresRepo.list).mockResolvedValue([])
-    await getHistoryTimeline('user-1')
+    await getHistoryTimeline('user-1', { tz: 'America/Sao_Paulo' })
     const { toTs } = mockGetTimeline.mock.calls[0][0]
-    const [y, m, d] = jest.requireActual('@dosiq/core').getTodayLocal().split('-').map(Number)
+    const [y, m, d] = jest.requireActual('@dosiq/core').getTodayLocal('America/Sao_Paulo').split('-').map(Number)
     const expected = new Date(y, m - 1, d + HISTORY_FUTURE_DAYS + 1)
     const expectedDay = `${expected.getFullYear()}-${String(expected.getMonth() + 1).padStart(2, '0')}-${String(expected.getDate()).padStart(2, '0')}`
     expect(HISTORY_FUTURE_DAYS).toBe(35)
@@ -315,7 +315,7 @@ describe('getHistoryTimeline', () => {
     setupSupa([PROTOCOL])
     mockGetTimeline.mockRejectedValue(new Error('supabase fail'))
 
-    await expect(getHistoryTimeline('user-1')).rejects.toThrow('supabase fail')
+    await expect(getHistoryTimeline('user-1', { tz: 'America/Sao_Paulo' })).rejects.toThrow('supabase fail')
   })
 
   test('passa protocolsById correto para getTimeline', async () => {

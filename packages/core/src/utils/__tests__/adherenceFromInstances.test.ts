@@ -127,7 +127,7 @@ describe('computeStreakFromInstances', () => {
       inst('missed', { scheduled_for: at('2026-05-28') }),
       inst('taken', { scheduled_for: at('2026-05-27') }),
     ]
-    const streak = computeStreakFromInstances(instances, { today: '2026-05-30' })
+    const streak = computeStreakFromInstances(instances, { tz: 'America/Sao_Paulo', today: '2026-05-30' })
     expect(streak).toBe(2) // 30 e 29; quebra no 28
   })
 
@@ -137,7 +137,7 @@ describe('computeStreakFromInstances', () => {
       inst('skipped_paused', { scheduled_for: at('2026-05-29') }),
       inst('taken', { scheduled_for: at('2026-05-28') }),
     ]
-    const streak = computeStreakFromInstances(instances, { today: '2026-05-30' })
+    const streak = computeStreakFromInstances(instances, { tz: 'America/Sao_Paulo', today: '2026-05-30' })
     expect(streak).toBe(2) // 29 neutro, não quebra
   })
 
@@ -147,7 +147,7 @@ describe('computeStreakFromInstances', () => {
       // 29 sem dose
       inst('taken', { scheduled_for: at('2026-05-28') }),
     ]
-    const streak = computeStreakFromInstances(instances, { today: '2026-05-30' })
+    const streak = computeStreakFromInstances(instances, { tz: 'America/Sao_Paulo', today: '2026-05-30' })
     expect(streak).toBe(2)
   })
 
@@ -156,7 +156,7 @@ describe('computeStreakFromInstances', () => {
       inst('missed', { scheduled_for: at('2026-05-30') }), // hoje, ratio 0 → neutro
       inst('taken', { scheduled_for: at('2026-05-29') }),
     ]
-    expect(computeStreakFromInstances(instances, { today: '2026-05-30' })).toBe(1)
+    expect(computeStreakFromInstances(instances, { tz: 'America/Sao_Paulo', today: '2026-05-30' })).toBe(1)
   })
 
   it('limiar ≥80%: dia com 4/5 tomadas (80%) conta; 3/4 (75%) quebra', () => {
@@ -165,10 +165,10 @@ describe('computeStreakFromInstances', () => {
       ...Array.from({ length: missed }, () => inst('missed', { scheduled_for: at(d) })),
     ]
     // 30: 4 taken + 1 missed = 80% (conta) ; 29: 3 taken + 1 missed = 75% (quebra)
-    const ok = computeStreakFromInstances([...day('2026-05-30', 4, 1), ...day('2026-05-29', 3, 1)], { today: '2026-05-30' })
+    const ok = computeStreakFromInstances([...day('2026-05-30', 4, 1), ...day('2026-05-29', 3, 1)], { tz: 'America/Sao_Paulo', today: '2026-05-30' })
     expect(ok).toBe(1) // 30 conta, 29 quebra
     // 30: 4/5 ; 29: 5/5 → streak 2
-    const two = computeStreakFromInstances([...day('2026-05-30', 4, 1), ...day('2026-05-29', 5, 0)], { today: '2026-05-30' })
+    const two = computeStreakFromInstances([...day('2026-05-30', 4, 1), ...day('2026-05-29', 5, 0)], { tz: 'America/Sao_Paulo', today: '2026-05-30' })
     expect(two).toBe(2)
   })
 
@@ -186,13 +186,13 @@ describe('computeStreakFromInstances', () => {
       inst('taken', { scheduled_for: at('2026-06-05') }), // futuro
       inst('taken', { scheduled_for: at('2026-05-30') }),
     ]
-    expect(computeStreakFromInstances(instances, { today: '2026-05-30' })).toBe(1)
+    expect(computeStreakFromInstances(instances, { tz: 'America/Sao_Paulo', today: '2026-05-30' })).toBe(1)
   })
 
   it('lista vazia / sem scheduled_for → 0', () => {
-    expect(computeStreakFromInstances([], { today: '2026-05-30' })).toBe(0)
-    expect(computeStreakFromInstances([inst('taken')], { today: '2026-05-30' })).toBe(0)
-    expect(computeStreakFromInstances(null, { today: '2026-05-30' })).toBe(0)
+    expect(computeStreakFromInstances([], { tz: 'America/Sao_Paulo', today: '2026-05-30' })).toBe(0)
+    expect(computeStreakFromInstances([inst('taken')], { tz: 'America/Sao_Paulo', today: '2026-05-30' })).toBe(0)
+    expect(computeStreakFromInstances(null, { tz: 'America/Sao_Paulo', today: '2026-05-30' })).toBe(0)
   })
 })
 
@@ -210,7 +210,7 @@ describe('computeLongestStreakFromInstances', () => {
       inst('taken', { scheduled_for: at('2026-05-14') }),
       inst('taken', { scheduled_for: at('2026-05-15') }),
     ]
-    expect(computeLongestStreakFromInstances(instances)).toBe(3)
+    expect(computeLongestStreakFromInstances(instances, { tz: 'America/Sao_Paulo' })).toBe(3)
   })
 
   it('skipped/gap neutros não quebram a sequência mais longa', () => {
@@ -221,13 +221,13 @@ describe('computeLongestStreakFromInstances', () => {
       inst('taken', { scheduled_for: at('2026-05-13') }),
       inst('taken', { scheduled_for: at('2026-05-14') }),
     ]
-    expect(computeLongestStreakFromInstances(instances)).toBe(3) // 10,13,14
+    expect(computeLongestStreakFromInstances(instances, { tz: 'America/Sao_Paulo' })).toBe(3) // 10,13,14
   })
 
   it('sem taken → 0; lista vazia/null → 0', () => {
-    expect(computeLongestStreakFromInstances([inst('missed', { scheduled_for: at('2026-05-10') })])).toBe(0)
-    expect(computeLongestStreakFromInstances([])).toBe(0)
-    expect(computeLongestStreakFromInstances(null)).toBe(0)
+    expect(computeLongestStreakFromInstances([inst('missed', { scheduled_for: at('2026-05-10') })], { tz: 'America/Sao_Paulo' })).toBe(0)
+    expect(computeLongestStreakFromInstances([], { tz: 'America/Sao_Paulo' })).toBe(0)
+    expect(computeLongestStreakFromInstances(null, { tz: 'America/Sao_Paulo' })).toBe(0)
   })
 
   it('limiar ≥80%: dia 3/4 (75%) quebra a sequência', () => {
@@ -240,6 +240,6 @@ describe('computeLongestStreakFromInstances', () => {
       inst('missed', { scheduled_for: at('2026-05-11') }),
       inst('taken', { scheduled_for: at('2026-05-12') }), // 100%
     ]
-    expect(computeLongestStreakFromInstances(instances)).toBe(1) // nenhuma seq > 1
+    expect(computeLongestStreakFromInstances(instances, { tz: 'America/Sao_Paulo' })).toBe(1) // nenhuma seq > 1
   })
 })

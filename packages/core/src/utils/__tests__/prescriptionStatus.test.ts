@@ -4,8 +4,9 @@ import {
   PRESCRIPTION_STATUS,
 } from '../prescriptionStatus'
 
-// Referência fixa: 2026-06-23 12:00 local (America/Sao_Paulo).
-const NOW = new Date('2026-06-23T15:00:00.000Z')
+// Referência fixa: 2026-06-23 12:00 LOCAL (AP-270) — `now` é relógio de parede local, então o
+// fixture também; um instante UTC fixo cai em outro dia civil conforme o fuso de quem roda.
+const NOW = new Date(2026, 5, 23, 12, 0, 0)
 
 describe('derivePrescriptionStatus', () => {
   it('returns ATIVA when end_date is absent (vigência indeterminada)', () => {

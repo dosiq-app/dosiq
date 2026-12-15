@@ -12,9 +12,10 @@ import {
   computeSupplyDate,
   purchaseUrgency,
   addCalendarDays,
-  DEFAULT_TZ,
   formatMedicineFullName,
+  getNow,
 } from '@dosiq/core'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 /** Gravidade canônica (`resolveStockStatus`) → tier exibido pela aba. Sem consumo ⇒ HIGH (como antes). */
 const SEVERITY_TO_STATUS = {
@@ -43,12 +44,12 @@ function forecastOf(item, protocols, quantity, steps, asOf) {
   })
 }
 
-function ttlOf(item, totalQuantity) {
+function ttlOf(item, totalQuantity, now) {
   // Eixo TTL pós-abertura (012 Fase A) — paralelo ao status por volume.
   // _latestOpenedAt injetado por useStock._fetchAndPersistStock.
   const stockRow = item._latestOpenedAt ? { opened_at: item._latestOpenedAt } : null
-  const ttlExpired = stockRow ? isBiologicallyExpired(stockRow, item) : false
-  const ttlDaysLeft = stockRow ? biologicalExpiryDaysLeft(stockRow, item) : null
+  const ttlExpired = stockRow ? isBiologicallyExpired(stockRow, item, now) : false
+  const ttlDaysLeft = stockRow ? biologicalExpiryDaysLeft(stockRow, item, now) : null
   // Alerta ativo: vencido OU faltam ≤3 dias (e lote tem saldo)
   const ttlAlertActive = totalQuantity > 0 && (ttlExpired || (ttlDaysLeft !== null && ttlDaysLeft >= 0 && ttlDaysLeft <= 3))
   return { ttlExpired, ttlDaysLeft, ttlAlertActive }
@@ -68,7 +69,8 @@ function statusOf(cls, forecast) {
  * @param rawData medicamentos crus (com `medicine_stock_summary` e `protocols`)
  * @param opts.steps etapas de escada (`null` = leitura falhou ⇒ sem Programado por etapa, INV-2)
  */
-export function transformStockData(rawData, { steps = null, today = getTodayLocal(), tz = DEFAULT_TZ } = {}) {
+// Sem `today`/`tz` explícitos: dia e fuso da AGENDA (store), nunca SP fixo.
+export function transformStockData(rawData, { steps = null, tz = getScheduleTimezoneNow(), today = getTodayLocal(tz) } = {}) {
   const raw = Array.isArray(rawData) ? rawData : []
   const qtyOf = (item) => item.medicine_stock_summary?.[0]?.total_quantity || 0
   const classes = classifyStockMedicines({
@@ -109,7 +111,7 @@ export function transformStockData(rawData, { steps = null, today = getTodayLoca
       ...statusOf(cls, forecast),
       hasActiveProtocol: cls.section === 'in_use',
       activeProtocols,
-      ...ttlOf(item, totalQuantity),
+      ...ttlOf(item, totalQuantity, getNow(tz)),
     }
   })
 }
@@ -192,7 +194,7 @@ function runwayStocksOf(items) {
  * data. Nunca cala por falta de dado.
  * Item elegível perde o tier de falta (`CRITICAL`/`LOW`) e vira `PLANNED`: saldo segue visível (FR-G5).
  */
-export function attachSupplyRunway(items, { steps, instances, now, tz = DEFAULT_TZ }) {
+export function attachSupplyRunway(items, { steps, instances, now, tz = getScheduleTimezoneNow() }) {
   if (!Array.isArray(items)) return items
   if (!Array.isArray(steps)) {
     return attachScheduledPurchase(items.map((it) => ({ ...it, runwayAlertExpected: true, supply: null })))
@@ -320,7 +322,7 @@ const NONE_VIEW = { purchaseCta: null, badge: null, supplyLabel: null }
  *   até"; D-2..D-1 CTA neutro + "Comprar até"; D+ CTA vermelho. Escada em uso: o selo fica — a compra
  *   é do PRÓXIMO remédio, que tem o seu próprio item Programado.
  */
-export function stockItemView(item, today = getTodayLocal()) {
+export function stockItemView(item, today = getTodayLocal(getScheduleTimezoneNow())) {
   const view = computeView(item, today)
   return {
     ...view,

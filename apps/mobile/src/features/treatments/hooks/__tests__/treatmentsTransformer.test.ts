@@ -1,5 +1,7 @@
 // _treatmentsTransformer — contador das abas e lista agrupada contam a MESMA coisa (smoke 086:
 // tratamento ativo com início futuro aparecia em "Ativos (1)" e sumia da lista).
+import { getTodayLocal, parseLocalDate, formatLocalDate } from '@dosiq/core'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 import { transformTreatments } from '../_treatmentsTransformer'
 
 afterEach(() => {
@@ -9,10 +11,11 @@ afterEach(() => {
 
 const base = { medicine: { name: 'Mesigyna' }, time_schedule: ['08:00'], frequency: 'diário', end_date: null }
 
+// "Hoje" do mesmo relógio que o transformer usa: o dia no fuso da agenda, não no do aparelho.
 function futureDate(days) {
-  const d = new Date()
+  const d = parseLocalDate(getTodayLocal(getScheduleTimezoneNow()))
   d.setDate(d.getDate() + days)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return formatLocalDate(d)
 }
 
 describe('transformTreatments', () => {

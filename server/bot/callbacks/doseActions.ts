@@ -1,5 +1,6 @@
 import { supabase } from '../../services/supabase.js';
 import { getUserIdByChatId } from '../../services/userService.js';
+import { fetchUserTimezone } from '../../services/userTimezone.js';
 import { medicineLogService } from '../../services/medicineLogService.js';
 import { escapeMarkdownV2 } from '../../utils/formatters.js';
 import { setState, getState, clearState } from '../state.js';
@@ -141,7 +142,7 @@ async function computeDoseStreak(userId) {
   const instances = await doseInstanceRepo.getWindow(
     userId, addDays(nowIso, -90).toISOString(), nowIso
   );
-  return computeStreakFromInstances(instances);
+  return computeStreakFromInstances(instances, { tz: await fetchUserTimezone(userId) });
 }
 
 function buildConfirmationMessage(medicineName, streak) {

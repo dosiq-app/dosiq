@@ -1,6 +1,9 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { buildPatientContext } from '../buildPatientContext'
 
+const buildPatientContextSP = (data: Parameters<typeof buildPatientContext>[0] | Record<string, unknown> = {}) =>
+  buildPatientContext({ timezone: 'America/Sao_Paulo', ...(data as object) } as Parameters<typeof buildPatientContext>[0])
+
 // Builder canônico do core (spec 015 onda 1a) — porta os testes do antigo
 // contextBuilder.test.js (web) + failure modes degenerados (C1.5).
 
@@ -35,7 +38,7 @@ const mockStats = { adherence: 0.85 }
 
 describe('buildPatientContext', () => {
   it('monta contexto com medicamentos ativos', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: mockLogs,
@@ -47,7 +50,7 @@ describe('buildPatientContext', () => {
   })
 
   it('inclui horarios do protocolo', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: [],
@@ -59,7 +62,7 @@ describe('buildPatientContext', () => {
   })
 
   it('inclui estoque via stockSummary', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: [],
@@ -70,7 +73,7 @@ describe('buildPatientContext', () => {
   })
 
   it('inclui adesao 7d quando disponivel', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: [],
@@ -81,7 +84,7 @@ describe('buildPatientContext', () => {
   })
 
   it('inclui principio ativo e classe terapeutica quando disponiveis', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: [],
@@ -94,7 +97,7 @@ describe('buildPatientContext', () => {
 
   it('omite campos ausentes sem expor null ou undefined no contexto', () => {
     const medSemInfo = [{ ...mockMedicines[0], active_ingredient: null, therapeutic_class: null }]
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: medSemInfo,
       protocols: mockProtocols,
       logs: [],
@@ -108,7 +111,7 @@ describe('buildPatientContext', () => {
   })
 
   it('nao inclui IDs ou UUIDs', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: mockLogs,
@@ -119,7 +122,7 @@ describe('buildPatientContext', () => {
   })
 
   it('retorna string com menos de 2000 caracteres', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: mockLogs,
@@ -130,7 +133,7 @@ describe('buildPatientContext', () => {
   })
 
   it('inclui consumo diario e dias restantes (relativo)', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: [],
@@ -145,7 +148,7 @@ describe('buildPatientContext', () => {
     const finishedProtocol = [
       { medicine_id: 'uuid-1', active: true, frequency: 'diario', time_schedule: ['08:00'], end_date: '2020-01-01' },
     ]
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: finishedProtocol,
       logs: [],
@@ -160,7 +163,7 @@ describe('buildPatientContext', () => {
     const pausedProtocol = [
       { medicine_id: 'uuid-1', active: false, frequency: 'diario', time_schedule: ['08:00'] },
     ]
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: pausedProtocol,
       logs: [],
@@ -171,7 +174,7 @@ describe('buildPatientContext', () => {
   })
 
   it('sem doses materializadas → "Nenhuma dose pendente para hoje"', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: [],
@@ -185,13 +188,13 @@ describe('buildPatientContext', () => {
   // -- Failure modes degenerados (C1.5) --
 
   it('não lança com argumento totalmente ausente (undefined)', () => {
-    expect(() => buildPatientContext()).not.toThrow()
-    const result = buildPatientContext()
+    expect(() => buildPatientContextSP()).not.toThrow()
+    const result = buildPatientContextSP()
     expect(result).toContain('Tratamentos ativos: 0')
   })
 
   it('não lança com arrays null', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: null,
       protocols: null,
       logs: null,
@@ -204,7 +207,7 @@ describe('buildPatientContext', () => {
   })
 
   it('daysRemaining Infinity → omite linha de dias restantes', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: [],
@@ -217,7 +220,7 @@ describe('buildPatientContext', () => {
   })
 
   it('protocolo órfão (medicine inexistente) não lista medicamento', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: [],
       protocols: [{ medicine_id: 'uuid-orfao', active: true, frequency: 'diario', time_schedule: ['08:00'] }],
       logs: [],
@@ -228,7 +231,7 @@ describe('buildPatientContext', () => {
   })
 
   it('stockSummary ausente → fallback p/ soma de medicine.stock', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: mockMedicines,
       protocols: mockProtocols,
       logs: [],
@@ -251,7 +254,7 @@ describe('buildPatientContext — agrupamento por plano (onda 1b)', () => {
   const stockOf = (ids) => ids.map((id) => ({ medicine: { id }, total: 30, daysRemaining: 30, dailyIntake: 1, isZero: false, isLow: false }))
 
   it('agrupa por plano e lista os sem-plano flat ANTES dos grupos nomeados', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: meds,
       protocols: [
         { medicine_id: 'm1', ...plan('dislipidemia') },
@@ -275,7 +278,7 @@ describe('buildPatientContext — agrupamento por plano (onda 1b)', () => {
   })
 
   it('plano com 1 item ainda recebe header', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: meds,
       protocols: [{ medicine_id: 'm3', ...plan('quarteto') }],
       logs: [],
@@ -287,7 +290,7 @@ describe('buildPatientContext — agrupamento por plano (onda 1b)', () => {
   })
 
   it('treatment_plan.name nulo → tratado como sem plano (flat, sem header)', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: meds,
       protocols: [{ medicine_id: 'm1', active: true, frequency: 'diario', time_schedule: ['08:00'], treatment_plan: { name: null } }],
       logs: [],
@@ -300,7 +303,7 @@ describe('buildPatientContext — agrupamento por plano (onda 1b)', () => {
   })
 
   it('treatment_plan.name só-espaços → tratado como sem plano (sem header vazio)', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: meds,
       protocols: [{ medicine_id: 'm1', active: true, frequency: 'diario', time_schedule: ['08:00'], treatment_plan: { name: '   ' } }],
       logs: [],
@@ -313,7 +316,7 @@ describe('buildPatientContext — agrupamento por plano (onda 1b)', () => {
   })
 
   it('nenhum plano nomeado → formato legado flat idêntico (sem headers)', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: meds,
       protocols: [
         { medicine_id: 'm1', ...plan(null) },
@@ -342,7 +345,7 @@ describe('buildPatientContext — unidades líquidas / semanais / perfil', () =>
   const lantusStock = [{ medicine: { id: 'liq-1' }, total: 5.2, daysRemaining: 52, dailyIntake: 0.1, isZero: false, isLow: false }]
 
   it('líquido: estoque em ml, dose em UI com ≈ml, consumo em ml/dia (não "un.")', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: [lantus], protocols: [lantusProto], logs: [], stockSummary: lantusStock, stats: null,
     })
     expect(result).toContain('estoque 5,2 mL')
@@ -353,7 +356,7 @@ describe('buildPatientContext — unidades líquidas / semanais / perfil', () =>
 
   it('semanal: inclui o(s) dia(s) da semana agendado(s)', () => {
     const ozempic = { id: 'liq-2', name: 'Ozempic', dosage_per_pill: 1.34, dosage_unit: 'mg/ml', stock: [{ quantity: 1.5 }] }
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: [ozempic],
       protocols: [{ medicine_id: 'liq-2', active: true, frequency: 'semanal', weekdays: ['sábado'], time_schedule: ['15:00'] }],
       logs: [], stockSummary: [{ medicine: { id: 'liq-2' }, total: 1.5, daysRemaining: 14, dailyIntake: 0.1, isZero: false, isLow: false }], stats: null,
@@ -363,7 +366,7 @@ describe('buildPatientContext — unidades líquidas / semanais / perfil', () =>
 
   it('085 C2: intervalo_dias diz ao modelo QUAL intervalo (não a chave crua)', () => {
     const depo = { id: 'inj-1', name: 'Depo', dosage_per_pill: 150, dosage_unit: 'mg', stock: [{ quantity: 1 }] }
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: [depo],
       protocols: [{ medicine_id: 'inj-1', active: true, frequency: 'intervalo_dias', interval_days: 90, time_schedule: ['09:00'] }],
       logs: [], stockSummary: [{ medicine: { id: 'inj-1' }, total: 1, daysRemaining: 90, dailyIntake: 0.01, isZero: false, isLow: false }], stats: null,
@@ -374,7 +377,7 @@ describe('buildPatientContext — unidades líquidas / semanais / perfil', () =>
 
   it('semanal entra no contexto MESMO quando a dose não cai hoje (filtro por período, não por frequência)', () => {
     // start no passado, sem end_date → vigente; weekdays vazio não exclui da listagem
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: [{ id: 'w1', name: 'Mounjaro', dosage_per_pill: 5, dosage_unit: 'mg/ml', stock: [{ quantity: 1.5 }] }],
       protocols: [{ medicine_id: 'w1', active: true, frequency: 'semanal', weekdays: ['quinta'], start_date: '2026-01-01', time_schedule: ['22:00'] }],
       logs: [], stockSummary: [{ medicine: { id: 'w1' }, total: 1.5, daysRemaining: 21, dailyIntake: 0.07, isZero: false, isLow: false }], stats: null,
@@ -392,7 +395,7 @@ describe('buildPatientContext — unidades líquidas / semanais / perfil', () =>
     try {
       // Protocolo COM id casando a dose; medicine anexado pelo builder (medicine_id → medicines[]).
       const proto = { ...lantusProto, id: 'p-liq-1' }
-      const result = buildPatientContext({
+      const result = buildPatientContextSP({
         medicines: [lantus], protocols: [proto], logs: [], stockSummary: lantusStock, stats: null,
         doseInstances: [{ id: 'di-1', protocol_id: 'p-liq-1', medicine_id: 'liq-1', scheduled_for: new Date().toISOString(), status: 'pending' }],
       })
@@ -405,7 +408,7 @@ describe('buildPatientContext — unidades líquidas / semanais / perfil', () =>
   })
 
   it('perfil preenchido → linha "Paciente: <nome>, <idade> anos"', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: [lantus], protocols: [lantusProto], logs: [], stockSummary: lantusStock, stats: null,
       profile: { display_name: 'Maria Silva', birth_date: '1950-06-01' },
     })
@@ -413,7 +416,7 @@ describe('buildPatientContext — unidades líquidas / semanais / perfil', () =>
   })
 
   it('perfil vazio → sem linha Paciente', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: [lantus], protocols: [lantusProto], logs: [], stockSummary: lantusStock, stats: null,
       profile: { display_name: null, birth_date: null },
     })
@@ -421,7 +424,7 @@ describe('buildPatientContext — unidades líquidas / semanais / perfil', () =>
   })
 
   it('data inclui o dia da semana nomeado', () => {
-    const result = buildPatientContext({
+    const result = buildPatientContextSP({
       medicines: [lantus], protocols: [lantusProto], logs: [], stockSummary: lantusStock, stats: null,
     })
     expect(result).toMatch(/Data: (domingo|segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado),/)

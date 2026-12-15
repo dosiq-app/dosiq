@@ -23,6 +23,7 @@ import { supabase as nativeSupabaseClient } from '../../../platform/supabase/nat
 import { debugLog, errorLog } from '@shared/utils/debugLog'
 import { logEvent } from '../../../platform/analytics/productAnalytics'
 import { EVENTS } from '../../../platform/analytics/analyticsEvents'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 async function getUserId() {
   const { data, error } = await nativeSupabaseClient.auth.getUser()
@@ -83,7 +84,7 @@ export async function getStockData(userId) {
       return { success: false, error: 'Erro ao carregar dados de estoque' }
     }
 
-    const today = getTodayLocal()
+    const today = getTodayLocal(getScheduleTimezoneNow())
     const validData = (rawData || []).filter((m) =>
       // TODO(040-strict): Row Supabase traz time_schedule como Json; em runtime é string[] (CHECK no schema)
       (m.protocols || []).some((p) => isProtocolActiveOnDate(p as AdherenceProtocol, today)),

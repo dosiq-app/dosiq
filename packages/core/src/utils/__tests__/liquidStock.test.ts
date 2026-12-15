@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { getTodayLocal } from '../dateUtils'
 import { calculateDailyIntake } from '../adherenceLogic'
 import { doseToMl } from '../doseUnit'
 import {
@@ -94,22 +95,22 @@ describe('calculateDailyIntake (líquidos em ml)', () => {
   ]
 
   it('sólido: soma em unidades de tomada (sem medicine)', () => {
-    expect(calculateDailyIntake('m1', protocols)).toBe(40) // 20 × 2
+    expect(calculateDailyIntake('m1', protocols, null, getTodayLocal('America/Sao_Paulo'))).toBe(40) // 20 × 2
   })
 
   it('líquido: converte gotas → ml via units_per_ml', () => {
     const medicine = { dosage_unit: 'mg/ml', units_per_ml: 20 }
     // 20 gotas / 20 = 1 ml por tomada × 2 tomadas = 2 ml/dia
-    expect(calculateDailyIntake('m1', protocols, medicine)).toBe(2)
+    expect(calculateDailyIntake('m1', protocols, medicine, getTodayLocal('America/Sao_Paulo'))).toBe(2)
   })
 
   it('líquido sem densidade → fallback 20', () => {
     const medicine = { dosage_unit: 'mg/ml' }
-    expect(calculateDailyIntake('m1', protocols, medicine)).toBe(2)
+    expect(calculateDailyIntake('m1', protocols, medicine, getTodayLocal('America/Sao_Paulo'))).toBe(2)
   })
 
   it('medicine sólido informado → não converte', () => {
     const medicine = { dosage_unit: 'mg' }
-    expect(calculateDailyIntake('m1', protocols, medicine)).toBe(40)
+    expect(calculateDailyIntake('m1', protocols, medicine, getTodayLocal('America/Sao_Paulo'))).toBe(40)
   })
 })

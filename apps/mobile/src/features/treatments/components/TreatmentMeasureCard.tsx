@@ -12,7 +12,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
 const { Ruler, AlertCircle, ChevronRight } = LucideIcons as any
-import { addDays, getNow, BIOMARKER_TYPE_UNITS } from '@dosiq/core'
+import { addDays, BIOMARKER_TYPE_UNITS, getRawNow } from '@dosiq/core'
 import SectionCard from '@shared/components/ui/SectionCard'
 import ScatterTrend from '@measures/components/ScatterTrend'
 import MeasureLogSheet from '@measures/components/MeasureLogSheet'
@@ -54,7 +54,7 @@ type State = { loading: boolean; error: 'network' | 'other' | null; items: any[]
 
 async function fetchState(measure: CardMeasure): Promise<State> {
   try {
-    const fromTs = addDays(getNow(), -FETCH_DAYS).toISOString()
+    const fromTs = addDays(getRawNow(), -FETCH_DAYS).toISOString()
     const items = await measuresRepo.list({ type: measure, fromTs })
     return { loading: false, error: null, items: items ?? [] }
   } catch (err) {
@@ -142,7 +142,7 @@ export default function TreatmentMeasureCard({ measure }: { measure: CardMeasure
     )
   }
 
-  const missing = missingDaysForChart(measure, state.items, getNow())
+  const missing = missingDaysForChart(measure, state.items, getRawNow())
 
   return (
     <SectionCard title={copy.title}>

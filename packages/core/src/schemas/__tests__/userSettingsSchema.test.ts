@@ -55,10 +55,18 @@ describe('userSettingsSchema — timezone (ADR-053)', () => {
     expect(userSettingsNotificationSchema.safeParse({ timezone: 'America/Manaus' }).success).toBe(true)
   })
 
-  it('rejeita IANA fora da lista curada (Caminho C não liberado)', () => {
-    expect(userSettingsNotificationSchema.safeParse({ timezone: 'Asia/Tokyo' }).success).toBe(false)
-    expect(userSettingsNotificationSchema.safeParse({ timezone: 'America/Bogota' }).success).toBe(false)
-    expect(userSettingsNotificationSchema.safeParse({ timezone: 'GMT-3' }).success).toBe(false)
+  it('aceita qualquer IANA válido, inclusive fora da lista curada (PO-139-8)', () => {
+    for (const tz of ['Asia/Tokyo', 'America/Bogota', 'Europe/Lisbon', 'Europe/Kyiv', 'Pacific/Kiritimati']) {
+      const r = userSettingsNotificationSchema.safeParse({ timezone: tz })
+      expect(r.success).toBe(true)
+      expect(r.data!.timezone).toBe(tz)
+    }
+  })
+
+  it('rejeita fuso que não é IANA válido, sem trocar por SP em silêncio', () => {
+    for (const tz of ['Foo/Bar', '', '   ', 'GMT-3', `America/${'x'.repeat(70)}`]) {
+      expect(userSettingsNotificationSchema.safeParse({ timezone: tz }).success).toBe(false)
+    }
   })
 
   it('TIMEZONES_BR deriva de TIMEZONE_OPTIONS (back-compat do nome)', () => {

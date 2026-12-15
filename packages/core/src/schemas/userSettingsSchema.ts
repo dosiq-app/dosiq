@@ -1,5 +1,6 @@
 // Schema Zod para user_settings — campos de notificação (Wave N2)
 import { z } from 'zod'
+import { isValidIanaTimezone } from '../utils/timezoneUtils'
 
 const HH_MM_REGEX = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/
 
@@ -100,7 +101,11 @@ export const userSettingsNotificationSchema = z.object({
 
   // ADR-049 — fonte de verdade do fuso para cálculo temporal tz-aware.
   // DB: NOT NULL DEFAULT 'America/Sao_Paulo' → Zod usa .default() sem nullable (R-082).
-  timezone: z.enum(TIMEZONES_BR).default('America/Sao_Paulo'),
+  // Qualquer IANA que o runtime reconheça (o banco valida contra pg_timezone_names).
+  timezone: z
+    .string()
+    .refine((tz) => isValidIanaTimezone(tz), 'Fuso horário inválido')
+    .default(DEFAULT_TIMEZONE),
 })
 
 // Spec 044 (dose-only mode) — preferência GLOBAL de controle de estoque.

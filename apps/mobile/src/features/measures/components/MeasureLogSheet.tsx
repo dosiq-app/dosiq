@@ -15,7 +15,6 @@ const { Ruler, Check, Calendar } = LucideIcons as any
 import {
   coerceDecimal,
   parseISO,
-  getNow,
   cloneDate,
   formatDateTimePtBR,
   BIOMARKER_TYPE_UNITS,
@@ -24,6 +23,7 @@ import {
   BIOMARKER_CONTEXT_LABELS,
   BIOMARKER_PA_CONTEXTS,
   BIOMARKER_PA_CONTEXT_LABELS,
+  getRawNow,
 } from '@dosiq/core'
 import MeasureValueFields from './MeasureValueFields'
 import MeasureContextChips from './MeasureContextChips'
@@ -148,7 +148,7 @@ function MeasureIOSDatePickerModal({ visible, tempDate, setTempDate, onCancel, o
           <DateTimePicker
             mode="datetime"
             display="spinner"
-            value={tempDate || getNow()}
+            value={tempDate || getRawNow()}
             onChange={(_, date) => { if (date) setTempDate(date) }}
             locale="pt-BR"
             textColor={colors.text.primary}
@@ -273,7 +273,7 @@ export default function MeasureLogSheet({ open, onClose, onSaved, defaultType = 
   const showContext = !!ctxConfig
 
   function handleOpenPicker() {
-    const base = measuredAt || getNow()
+    const base = measuredAt || getRawNow()
     if (Platform.OS === 'android') {
       openAndroidDateTime(base, setMeasuredAt)
     } else {

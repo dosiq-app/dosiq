@@ -13,7 +13,8 @@
  * @module clinicalSurfaces
  */
 
-import { getTodayLocal, parseLocalDate, formatLocalDate } from '@dosiq/core'
+import { parseLocalDate, formatLocalDate } from '@dosiq/core'
+import { getTodayLocal } from '@utils/dateUtils'
 
 /** Data local YYYY-MM-DD deslocada em `days` a partir de hoje (R-020: nada de `new Date(str)`). */
 export function dateOffset(days: number): string {

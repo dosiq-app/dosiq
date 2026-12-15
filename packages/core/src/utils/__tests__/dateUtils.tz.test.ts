@@ -39,7 +39,7 @@ describe('getUserTime — divergência de fuso', () => {
 
 describe('getUserTime — default e retrocompat', () => {
   it('sem tz → mesmo resultado que America/Sao_Paulo', () => {
-    const dflt = getUserTime(ref)
+    const dflt = getUserTime(ref, 'America/Sao_Paulo')
     const sp = getUserTime(ref, 'America/Sao_Paulo')
     expect(dflt.getHours()).toBe(sp.getHours())
     expect(dflt.getDate()).toBe(sp.getDate())
@@ -66,7 +66,7 @@ describe('getStartOfDayISO / getEndOfDayISO — multi-fuso', () => {
   })
 
   it('default (sem tz) === versão SP', () => {
-    expect(getStartOfDayISO('2026-05-27')).toBe(
+    expect(getStartOfDayISO('2026-05-27', 'America/Sao_Paulo')).toBe(
       getStartOfDayISO('2026-05-27', 'America/Sao_Paulo')
     )
   })

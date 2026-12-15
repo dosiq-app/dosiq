@@ -16,6 +16,7 @@ import {
   getRawNow,
   createCriticalAuditService,
   type CriticalAuditEvent,
+  getScheduleTimezone,
 } from '@dosiq/core'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -41,6 +42,7 @@ import {
 } from './staleDoseNotifications'
 import { evaluateDoseWindow } from './doseWindow'
 import { reportOutOfWindowAlarm, shouldDropOnRevokedConsent } from './outOfWindowNotice'
+import { getScheduleTimezoneNow, loadTravelMode } from '@shared/timezone'
 
 // Auditoria de dose crítica (042 Slice B): no foreground, deriva o desfecho iOS (ENG-1 — iOS não
 // roda JS no disparo) e DRENA a fila offline (Android enfileira no headless). Fail-open total.
@@ -137,7 +139,6 @@ async function flushCriticalAudit(userId, consentSuppressed = false) {
   }
 }
 
-const DEFAULT_TZ = 'America/Sao_Paulo'
 
 
 /**
@@ -244,7 +245,7 @@ export default function AlarmSchedulerBridge() {
   // saúde). isAlarmEnabled=false faz o useAlarmScheduler cancelAll — sem reprogramar no reload.
   const consentSuppressed = useConsentSuppressed(user?.id ?? null)
   const [protocols, setProtocols] = useState([])
-  const [tz, setTz] = useState(DEFAULT_TZ)
+  const [tz, setTz] = useState(() => getScheduleTimezoneNow())
   // loaded: false enquanto aguarda o primeiro load() para userId corrente.
   // userId=null → nada para carregar, scheduler pode rodar (vai cancelar alarmes).
   const [loaded, setLoaded] = useState(!user?.id)
@@ -332,8 +333,10 @@ export default function AlarmSchedulerBridge() {
     loadRetry.current = null
     const step = <T,>(p: Promise<T>, what: string) => withTimeout(p, LOAD_STEP_TIMEOUT_MS, `load: ${what} sem resposta`)
     try {
+      // Modo viagem junto do fuso da agenda: o alarme que abre o app frio exibe a hora da viagem.
+      void loadTravelMode(userId)
       const settings = await step(getUserSettings(userId), 'getUserSettings')
-      const userTz = settings?.timezone || DEFAULT_TZ
+      const userTz = getScheduleTimezone(settings)
       // YYYY-MM-DD no fuso do usuário via helper canônico do core (getTodayLocal).
       // NÃO usar toLocaleDateString({timeZone}) — no Hermes/Android o suporte a tz
       // é limitado e a opção pode ser ignorada → data errada (paridade useTodayData).

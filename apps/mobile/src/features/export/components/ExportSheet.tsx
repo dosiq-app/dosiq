@@ -19,9 +19,10 @@ import * as Sharing from 'expo-sharing'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
 const { FileJson, FileSpreadsheet, TriangleAlert, CalendarDays, X } = LucideIcons as any
-import { createExportService, formatDatePtBR, getNow, type ExportFormat } from '@dosiq/core'
+import { createExportService, formatDatePtBR, getNow, type ExportFormat, getRawNow } from '@dosiq/core'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
+import { useScheduleTimezone } from '@shared/timezone'
 
 async function getUserId() {
   const { data, error } = await supabase.auth.getUser()
@@ -140,7 +141,7 @@ function IOSDatePickerOverlay({ field, tempDate, setTempDate, onCancel, onConfir
           <DateTimePicker
             mode="date"
             display="spinner"
-            value={tempDate || getNow()}
+            value={tempDate || getRawNow()}
             onChange={(_event, date) => { if (date) setTempDate(date) }}
             locale="pt-BR"
             textColor={colors.text.primary}
@@ -222,6 +223,7 @@ const DEFAULT_SCOPE = Object.freeze({
 export default function ExportSheet({ visible, onClose }) {
   // 1. States (R-010)
   const [format, setFormat] = useState<ExportFormat>('json')
+  const scheduleTz = useScheduleTimezone()
   const [scope, setScope] = useState(DEFAULT_SCOPE)
   const [dateRange, setDateRange] = useState<{ start: Date | null; end: Date | null }>({
     start: null,
@@ -261,7 +263,7 @@ export default function ExportSheet({ visible, onClose }) {
 
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({
-        value: dateRange[key] ?? getNow(),
+        value: dateRange[key] ?? getRawNow(),
         mode: 'date',
         onChange: (event, date) => {
           if (event.type !== 'set' || !date) return
@@ -271,7 +273,7 @@ export default function ExportSheet({ visible, onClose }) {
       return
     }
 
-    setTempDate(dateRange[key] ?? getNow())
+    setTempDate(dateRange[key] ?? getRawNow())
     setIosPicker(key)
   }, [dateRange])
 
@@ -326,7 +328,8 @@ export default function ExportSheet({ visible, onClose }) {
         // Paridade com a web: o período filtra SÓ os registros de dose; cada borda é
         // independente (só "de" ou só "até" são filtros válidos).
         dateRange: dateRange.start || dateRange.end ? dateRange : null,
-        now: getNow(),
+        now: getNow(scheduleTz),
+        timezone: scheduleTz,
       })
 
       const file = new File(Paths.cache, exportResult.filename)

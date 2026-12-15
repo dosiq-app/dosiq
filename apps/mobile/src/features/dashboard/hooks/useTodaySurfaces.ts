@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { getNow } from '@dosiq/core'
+import { useDisplayTimezone } from '@shared/timezone'
 import { pickTodaySurfaces, nextSessionGate, OPEN_GATE, type AlertCandidate, type SessionGate } from '@dashboard/utils/pickTodaySurfaces'
 import { buildStockCandidates, groupStockCandidates, type StockAlertPayload, type StockAlertItem, type SupplyNoticeItem } from '@dashboard/utils/todayStockCandidates'
 import { useTodayAlertDismissals } from '@dashboard/hooks/useTodayAlertDismissals'
+import type { TimezoneCandidatePayload } from '@dashboard/utils/timezoneMismatch'
 
 /**
  * useTodaySurfaces — junta a ELEGIBILIDADE que cada superfície já calcula e entrega ao árbitro
@@ -20,6 +22,8 @@ export interface TodaySurfacesArgs {
   /** Bateria (068): elegível ignora o dismiss; dispensada ⇒ não aparece, mas sinaliza a casa (S-11). */
   oem: { eligible: boolean; dismissed: boolean; reason?: 'restricted' | 'battery' | null }
   otaReady: boolean
+  /** Card "Fuso diferente" (elegibilidade e dispensa em `useTimezoneMismatch`). */
+  timezone?: AlertCandidate<TimezoneCandidatePayload> | null
   stockUpsellVisible: boolean
   nudge: unknown
   stockAlerts: StockAlertItem[]
@@ -28,13 +32,14 @@ export interface TodaySurfacesArgs {
 }
 
 export function useTodaySurfaces({
-  userId, hasHero, push, oem, otaReady, stockUpsellVisible, nudge, stockAlerts, supplyNotices, protocols,
+  userId, hasHero, push, oem, otaReady, timezone = null, stockUpsellVisible, nudge, stockAlerts, supplyNotices, protocols,
 }: TodaySurfacesArgs) {
   const { isDismissed, dismiss } = useTodayAlertDismissals(userId)
   // S-06: espera de sessão — reabre ao voltar do segundo plano.
   const [gate, setGate] = useState<SessionGate>(OPEN_GATE)
   // S-18: mesma espera para o PROMO — fechou o upsell ⇒ o nudge só no próximo foreground.
   const [promoGate, setPromoGate] = useState<SessionGate>(OPEN_GATE)
+  const scheduleTz = useDisplayTimezone()
   const appState = useRef(AppState.currentState)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
@@ -48,17 +53,18 @@ export function useTodaySurfaces({
   }, [])
 
   // Sem memo no "agora" (AP-366): a janela de 24 h do "sem estoque" vale a cada render.
-  const now = getNow()
+  const now = getNow(scheduleTz)
   // Smoke 125 2a: N do mesmo nível ⇒ 1 card; a dispensa do grupo é checada na chave do grupo.
   const stockCandidates = groupStockCandidates(
     buildStockCandidates(stockAlerts, supplyNotices, protocols, now).map((c) => ({ ...c, dismissed: isDismissed(c.key) })),
   ).map((c) => ({ ...c, dismissed: isDismissed(c.key) }))
 
   const pushEligible = push.remindable && push.usable === false
-  const alerts: Array<AlertCandidate<StockAlertPayload | null>> = [
+  const alerts: Array<AlertCandidate<StockAlertPayload | TimezoneCandidatePayload | null>> = [
     ...stockCandidates,
     ...(pushEligible ? [{ kind: 'push' as const, key: 'push', dismissed: push.snoozed === true }] : []),
     ...(oem.eligible ? [{ kind: 'oem' as const, key: 'oem', dismissed: oem.dismissed, oemReason: oem.reason ?? null }] : []),
+    ...(timezone ? [timezone] : []),
     ...(otaReady ? [{ kind: 'ota' as const, key: 'ota' }] : []),
   ]
 

@@ -171,7 +171,7 @@ describe('createProfileRepository — parity', () => {
         treatment_plans: { data: [{ name: 'DAPT' }, { name: 'Pressão' }], error: null },
       })
       const repo = createProfileRepository({ client: client2, getUserId })
-      const out = await repo.getDeletionSummary()
+      const out = await repo.getDeletionSummary('2026-06-01')
 
       expect(out).toEqual({
         activeTreatments: 6,
@@ -189,7 +189,7 @@ describe('createProfileRepository — parity', () => {
         treatment_plans: { data: null, error: null },
       })
       const repo = createProfileRepository({ client: client2, getUserId })
-      const out = await repo.getDeletionSummary()
+      const out = await repo.getDeletionSummary('2026-06-01')
       expect(out).toEqual({ activeTreatments: 0, medicines: 0, doses: 0, treatmentPlanNames: [] })
     })
 
@@ -201,7 +201,7 @@ describe('createProfileRepository — parity', () => {
         treatment_plans: { data: [], error: null },
       })
       const repo = createProfileRepository({ client: client2, getUserId })
-      await expect(repo.getDeletionSummary()).rejects.toThrow('rls denied')
+      await expect(repo.getDeletionSummary('2026-06-01')).rejects.toThrow('rls denied')
     })
   })
 

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import TitrationStep from './TitrationStep'
 import { calculateTitrationData, getEvolutionBadge, formatDose, formatDaysLabel } from '@dosiq/core'
 import './TitrationTimeline.css'
+import { DEFAULT_TIMEZONE, getTodayLocal, parseLocalDate } from '@utils/dateUtils'
 
 /**
  * Timeline da escada de titulação de um tratamento.
@@ -192,7 +193,8 @@ export default function TitrationTimeline({ protocol, compact = false, onStepCli
     [steps]
   )
 
-  const progress = useMemo(() => calculateTitrationData(steps), [steps])
+  const today = getTodayLocal(DEFAULT_TIMEZONE)
+  const progress = useMemo(() => calculateTitrationData(steps, parseLocalDate(today)), [steps, today])
   const badge = useMemo(() => getEvolutionBadge(steps), [steps])
 
   const viewSteps = useMemo(

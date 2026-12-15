@@ -30,7 +30,7 @@ import {
   deriveSchedulePreset,
   deriveAnchor,
   findEarlyMorningDose,
-  getNow,
+  getRawNow,
 } from '@dosiq/core'
 import type { SchedulePresetKey } from '@dosiq/core'
 import TimeSchedulePicker from '@treatments/components/TimeSchedulePicker'
@@ -65,7 +65,7 @@ function earlyMorningNotice(time: string): string {
 
 function timeToDate(time: string): Date {
   const [hh, mm] = time.split(':').map((n) => parseInt(n, 10) || 0)
-  const d = getNow()
+  const d = getRawNow()
   d.setHours(hh, mm, 0, 0)
   return d
 }

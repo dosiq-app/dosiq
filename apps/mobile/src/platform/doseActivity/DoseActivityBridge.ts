@@ -28,6 +28,7 @@ import {
   addDays,
   getTodayLocal,
   parseISO,
+  getScheduleTimezone,
 } from '@dosiq/core'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { useAuth } from '@platform/auth/hooks/useAuth'
@@ -37,8 +38,8 @@ import { onAlarmResync } from '@platform/alarms/alarmResyncBus'
 import { endDoseActivity } from './doseActivitySurfaceService'
 import { armDoseActivity, advanceDoseActivity, deferDoseItem, finishDoseActivity } from './doseActivityScheduler'
 import { getSnoozeAnchors, mergeSnoozeAnchors } from '@platform/alarms/snoozeAnchorStore'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
-const DEFAULT_TZ = 'America/Sao_Paulo'
 const LOOK_AHEAD_DAYS = 3 // 72h — alinhado ao scheduler de alarmes
 // getWindow filtra `scheduled_for >= from` (gte). Sem lookback, doses atrasadas (passado) e
 // 'now' já vencidas ficam FORA da janela → estados late/now nunca derivam. Buscar para trás cobre
@@ -107,7 +108,7 @@ async function deriveAndRender({ userId, protocols, tz, prevInstanceId }) {
 export default function DoseActivityBridge() {
   const { user } = useAuth()
   const [protocols, setProtocols] = useState([])
-  const [tz, setTz] = useState(DEFAULT_TZ)
+  const [tz, setTz] = useState(() => getScheduleTimezoneNow())
   // 046: consentimento revogado equivale a "sem usuário" para a superfície — dispara o mesmo teardown
   // do logout (encerra a ongoing notification) e trava load/derive. Re-consentir religa o userId.
   const consentSuppressed = useConsentSuppressed(user?.id ?? null)
@@ -119,7 +120,7 @@ export default function DoseActivityBridge() {
     if (!userId) return
     try {
       const settings = await getUserSettings(userId)
-      const userTz = settings?.timezone || DEFAULT_TZ
+      const userTz = getScheduleTimezone(settings)
       const protos = await getActiveProtocols(userId, getTodayLocal(userTz))
       const list = Array.isArray(protos) ? protos : []
       const medIds = [...new Set(list.map((p) => p.medicine_id).filter(Boolean))]

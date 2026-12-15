@@ -11,6 +11,7 @@ import { fetchChatbotContextData, buildPatientContext } from '@dosiq/core'
 import { CHATBOT_MAX_HISTORY } from '../config/chatbotConfig'
 import { logEvent } from '../../../platform/analytics/productAnalytics'
 import { EVENTS, SURFACES } from '../../../platform/analytics/analyticsEvents'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 const CHATBOT_ENDPOINT = `${nativeApiBaseUrl}/api/chatbot`
 
@@ -31,6 +32,7 @@ export async function buildMobilePatientContext() {
   const data = await fetchChatbotContextData({
     supabase: supabase as unknown as Parameters<typeof fetchChatbotContextData>[0]['supabase'],
     getUserId,
+    timezone: getScheduleTimezoneNow(),
   })
   return buildPatientContext(data)
 }

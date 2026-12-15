@@ -7,6 +7,7 @@ vi.mock('@shared/services/api/logService', () => ({
 }))
 
 vi.mock('@utils/dateUtils', () => ({
+  DEFAULT_TIMEZONE: 'America/Sao_Paulo',
   getNow: () => new Date('2026-05-02T12:00:00'),
   parseISO: (s) => new Date(s),
   parseLocalDatetime: (s) => new Date(s),

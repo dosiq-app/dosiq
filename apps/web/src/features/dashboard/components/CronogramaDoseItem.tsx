@@ -5,7 +5,8 @@ import {
 import MedicineIcon from '@shared/components/ui/MedicineIcon'
 import { classifyDose } from '@dashboard/hooks/useDoseZones'
 
-import { formatDoseItem, formatConcentration, daysAgoLabel } from '@dosiq/core'
+import { formatDoseItem, formatConcentration } from '@dosiq/core'
+import { daysAgoLabel } from '@utils/dateUtils'
 
 /**
  * Status do card a partir do instante ABSOLUTO da ocorrência + sua tolerância

@@ -189,15 +189,49 @@ describe('profileService', () => {
       expect(row).toMatchObject({ user_id: VALID_USER_ID, onboarding_completed: true, timezone: 'Europe/London' })
     })
 
-    it('fuso do device não suportado → grava São Paulo', async () => {
+    it('fuso do device fora da lista curada, mas IANA válido → grava o fuso do device', async () => {
       intlSpy = jest.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
         resolvedOptions: () => ({ timeZone: 'Asia/Tokyo' } as any),
       } as any)
       await completeOnboarding()
       const row = mockedSupabase.from().upsert.mock.calls.at(-1)[0]
+      expect(row.timezone).toBe('Asia/Tokyo')
+    })
+
+    it('fuso do device inválido → grava São Paulo', async () => {
+      intlSpy = jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(((_locale: unknown, opts?: { timeZone?: string }) => {
+        if (opts?.timeZone === 'Foo/Bar') throw new RangeError('Invalid time zone specified: Foo/Bar')
+        return { resolvedOptions: () => ({ timeZone: 'Foo/Bar' }) }
+      }) as any)
+      await completeOnboarding()
+      const row = mockedSupabase.from().upsert.mock.calls.at(-1)[0]
       expect(row.timezone).toBe('America/Sao_Paulo')
     })
+    it('banco recusa o fuso do device (22023, catálogo desatualizado) → regrava São Paulo e conclui', async () => {
+      intlSpy = jest.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
+        resolvedOptions: () => ({ timeZone: 'Asia/Tokyo' } as any),
+      } as any)
+      const upsertMock = mockedSupabase.from().upsert
+      upsertMock.mockResolvedValueOnce({ error: { code: '22023', message: 'invalid_timezone' } })
+      const res = await completeOnboarding()
+      expect(res.success).toBe(true)
+      expect(upsertMock.mock.calls.at(-2)[0].timezone).toBe('Asia/Tokyo')
+      expect(upsertMock.mock.calls.at(-1)[0].timezone).toBe('America/Sao_Paulo')
+    })
+
+    it('outro erro do banco não é mascarado como fuso', async () => {
+      intlSpy = jest.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
+        resolvedOptions: () => ({ timeZone: 'Asia/Tokyo' } as any),
+      } as any)
+      const upsertMock = mockedSupabase.from().upsert
+      const before = upsertMock.mock.calls.length
+      upsertMock.mockResolvedValueOnce({ error: { code: '42501', message: 'permission denied' } })
+      const res = await completeOnboarding()
+      expect(res.success).toBe(false)
+      expect(upsertMock.mock.calls.length).toBe(before + 1)
+    })
   })
+
 
   // F4.3f.0 — captura no signup (ponto primário, antes do onboarding).
   describe('captureDeviceTimezone', () => {
@@ -235,9 +269,19 @@ describe('profileService', () => {
       )
     })
 
-    it('rejeita fuso fora da lista canônica', async () => {
+    it('aceita IANA válido fora da lista curada e grava o próprio fuso (PO-139-8)', async () => {
+      const res = await updateTimezone('Asia/Tokyo')
+      expect(res.success).toBe(true)
+      expect(mockedSupabase.from().update).toHaveBeenCalledWith({ timezone: 'Asia/Tokyo' })
+    })
+
+    it('rejeita fuso que não é IANA válido, sem gravar nem trocar por SP', async () => {
+      const updateMock = mockedSupabase.from().update
+      updateMock.mockClear()
       const res = await updateTimezone('Marte/Olympus')
       expect(res.success).toBe(false)
+      expect(res.error).toBe('Fuso horário inválido. Escolha outro da lista.')
+      expect(updateMock).not.toHaveBeenCalled()
       expect(regenActiveProtocolsForTz).not.toHaveBeenCalled()
     })
   })

@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useCallback, useMemo, startTransition } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { getNow, parseISO } from '@dosiq/core'
+import { parseISO, getRawNow } from '@dosiq/core'
 import { protocolService } from '../services/protocolService'
 import { debugLog } from '@shared/utils/debugLog'
 
@@ -27,7 +27,7 @@ export function useProtocols() {
     setError(null)
     try {
       const list = await protocolService.getAll()
-      const snapshot = { data: list, capturedAt: getNow().toISOString() }
+      const snapshot = { data: list, capturedAt: getRawNow().toISOString() }
       await AsyncStorage.setItem(PROTOCOLS_CACHE_KEY, JSON.stringify(snapshot))
       setData(list)
       setStale(false)
@@ -38,7 +38,7 @@ export function useProtocols() {
         if (cached) {
           const parsed = JSON.parse(cached)
           const capturedAt = parseISO(parsed.capturedAt)
-          const diffHours = (getNow().getTime() - capturedAt.getTime()) / MS_PER_HOUR
+          const diffHours = (getRawNow().getTime() - capturedAt.getTime()) / MS_PER_HOUR
           if (diffHours < CACHE_TTL_HOURS) {
             setData(parsed.data)
             setStale(true)

@@ -29,6 +29,7 @@ import { navigateToClinicalReport, navigateToHistory, navigateToTreatmentDetail 
 import { colors } from '@shared/styles/tokens'
 import SignalDot from '@shared/components/ui/SignalDot'
 import { useHomeSignal } from '@dashboard/state/todaySurfaceSignal'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 // Schema para validar medicine_logs (R-010)
 const doseLogSchema = z.array(z.object({
@@ -72,19 +73,20 @@ const getStorageKey = (userId) =>
 function _setupMidnightRefresh(setLocalDay) {
   let midnightTimer
   const schedule = () => {
-    const now = getNow()
+    // Virada do dia da AGENDA (avisos de dose seguem o fuso da agenda — D-1).
+    const now = getNow(getScheduleTimezoneNow())
     const next = cloneDate(now)
     next.setDate(next.getDate() + 1)
     next.setHours(0, 0, 0, 0)
     const delay = next.getTime() - now.getTime()
     midnightTimer = setTimeout(() => {
-      setLocalDay(getTodayLocal())
+      setLocalDay(getTodayLocal(getScheduleTimezoneNow()))
       schedule()
     }, delay + 1000)
   }
   schedule()
   const sub = AppState.addEventListener('change', (state) => {
-    if (state === 'active') setLocalDay(getTodayLocal())
+    if (state === 'active') setLocalDay(getTodayLocal(getScheduleTimezoneNow()))
   })
   return () => { sub.remove(); clearTimeout(midnightTimer) }
 }
@@ -160,7 +162,8 @@ function _buildNavParams(item) {
 // ─── Agrupamento temporal ──────────────────────────────────────────────────────
 
 export function groupByDay(notifications) {
-  const todayStr = getTodayLocal()
+  const tz = getScheduleTimezoneNow()
+  const todayStr = getTodayLocal(tz)
 
   const buckets = [
     { title: 'Hoje',         data: [] },
@@ -172,7 +175,7 @@ export function groupByDay(notifications) {
   for (const n of notifications) {
     if (!n.sent_at) continue
     // Dia de SP do instante (casa com todayStr) — o corte do ISO dava o dia UTC (AP-342, spec 077)
-    const diff = daysDifference(formatLocalDate(getUserTime(parseISO(n.sent_at))), todayStr)
+    const diff = daysDifference(formatLocalDate(getUserTime(parseISO(n.sent_at), tz)), todayStr)
     
     if      (diff === 0) buckets[0].data.push(n)
     else if (diff === 1) buckets[1].data.push(n)
@@ -310,7 +313,7 @@ export default function NotificationInboxScreen({ navigation, route }) {
   const [activeFilter, setActiveFilter] = useState('all')
   const hasMarkedRead = useRef(false)
   // localDay: detecta virada de dia via AppState + timer de meia-noite (R5-008)
-  const [localDay, setLocalDay] = useState(getTodayLocal)
+  const [localDay, setLocalDay] = useState(() => getTodayLocal(getScheduleTimezoneNow()))
   // Busca medicine_logs dos últimos 7 dias para cruzar com dose_reminders (R-010, R-028)
   const [doseLogs, setDoseLogs] = useState([])
 

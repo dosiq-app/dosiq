@@ -14,7 +14,7 @@ import type { Database } from '@dosiq/shared-data'
 import { createDoseInstanceRepository } from '../repositories/createDoseInstanceRepository'
 import { isProtocolVigentOn, type AdherenceProtocol } from '../utils/adherenceLogic'
 import { deriveStockForecast, type StockForecastProtocol } from '../utils/stockForecast'
-import { getNow, getTodayLocal, parseLocalDate, addDays } from '../utils/dateUtils'
+import { getRawNow, getTodayLocal, parseLocalDate, addDays } from '../utils/dateUtils'
 import { validateChatbotContextData } from './chatbotContextSchema'
 
 /** Janela (dias) de dose_instances ao redor de hoje p/ alimentar splitDayTimeline (carry-over+hoje+look-ahead). */
@@ -46,10 +46,9 @@ interface ProtocolRow {
  * 2026-11-12) — o ramo nunca rodou (RC3 E-3, AP-300).
  * @returns Array<{medicine,total,daysRemaining,isZero,isLow,dailyIntake}> (shape do CON-028)
  */
-function summarizeStock(medicines: MedicineRow[] | null | undefined, protocols: ProtocolRow[] | null | undefined) {
+function summarizeStock(medicines: MedicineRow[] | null | undefined, protocols: ProtocolRow[] | null | undefined, today: string) {
   // 064: vigência, não só `active` — tratamento encerrado saía como consumo vivo na
   // resposta do chatbot ("quantos dias de X eu tenho").
-  const today = getTodayLocal()
   // Cast local: linhas cruas do Supabase (`medicine_id` pode ser `null`); a canônica compara
   // `p.medicine_id === medicineId`, que tolera null.
   const rows = (protocols || []) as unknown as StockForecastProtocol[]
@@ -92,7 +91,7 @@ async function computeInstancesAdherence(repo: ReturnType<typeof createDoseInsta
   // derrubar todo o contexto do chatbot. Degrada gracioso (null) — diferente dos selects
   // primários (medicines/protocols), que falham alto por design (FR-010).
   try {
-    const now = getNow()
+    const now = getRawNow()
     const from = addDays(now, -ADHERENCE_WINDOW_DAYS)
     const { taken, missed } = await repo.countByStatus({ userId, fromTs: from, toTs: now })
     const denom = taken + missed
@@ -108,14 +107,17 @@ async function computeInstancesAdherence(repo: ReturnType<typeof createDoseInsta
  * @param deps
  * @param deps.supabase - Cliente Supabase do runtime
  * @param deps.getUserId - () => Promise<string> (id do usuário autenticado)
+ * @param deps.timezone - Fuso da agenda (IANA): define o "hoje" do contexto
  * @returns ChatbotContextData
  */
 export async function fetchChatbotContextData({
   supabase,
   getUserId,
+  timezone,
 }: {
   supabase: SupabaseClient<Database>
   getUserId: () => Promise<string>
+  timezone: string
 }) {
   if (!supabase) throw new Error('fetchChatbotContextData: supabase é obrigatório')
   if (typeof getUserId !== 'function') throw new Error('fetchChatbotContextData: getUserId é obrigatório')
@@ -123,7 +125,7 @@ export async function fetchChatbotContextData({
   const userId = await getUserId()
   if (!userId) throw new Error('fetchChatbotContextData: usuário não autenticado')
 
-  const today = getTodayLocal()
+  const today = getTodayLocal(timezone)
   const yesterdayIso = addDays(parseLocalDate(today), -1).toISOString()
   const windowFrom = addDays(parseLocalDate(today), -DOSE_WINDOW_DAYS)
   const windowTo = addDays(parseLocalDate(today), DOSE_WINDOW_DAYS)
@@ -171,13 +173,14 @@ export async function fetchChatbotContextData({
     protocols,
     logs: logsRes.data || [],
     // Dose-only: array vazio → o builder não emite nenhuma linha de estoque.
-    stockSummary: stockTrackingEnabled ? summarizeStock(medicines, protocols) : [],
+    stockSummary: stockTrackingEnabled ? summarizeStock(medicines, protocols, today) : [],
     stats,
     doseInstances: doseInstances || [],
     treatmentPlans: plansRes.data || [],
     // Secundário: erro → null (não bloqueia o contexto).
     profile: profileRes.error ? null : profileRes.data || null,
     stockTrackingEnabled,
+    timezone,
   }
 
   // Seam Zod (CON-028) — valida o shape antes do builder (FR-010 mecanismo 3).

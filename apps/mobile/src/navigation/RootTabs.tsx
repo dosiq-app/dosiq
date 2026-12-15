@@ -21,7 +21,7 @@ import { useHomeSignal, useAnyHomeSignal, SIGNAL_DOT_SIZE } from '@dashboard/sta
 // TODO(040-strict): createBottomTabNavigator<any>() — sem ParamList tipada, overload exige `id`
 const Tab = createBottomTabNavigator<any>()
 
-const PROFILE_HOMES: Array<'profile_notifications' | 'profile_battery'> = ['profile_notifications', 'profile_battery']
+const PROFILE_HOMES: Array<'profile_notifications' | 'profile_battery' | 'profile_timezone'> = ['profile_notifications', 'profile_battery', 'profile_timezone']
 
 // Badge do React Navigation sem texto, reduzido a um ponto de 8 dp (`status.warning`).
 const signalBadge = (on: boolean, label: string) => (on

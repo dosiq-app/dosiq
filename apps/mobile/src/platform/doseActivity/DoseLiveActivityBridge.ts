@@ -29,6 +29,7 @@ import {
   getTodayLocal,
   formatTimePtBR,
   parseTimestamp,
+  getScheduleTimezone,
 } from '@dosiq/core'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 
@@ -55,8 +56,8 @@ import { syncActivityToken, forgetSyncedToken } from './syncActivityToken'
 import { cacheActiveDoseItem, getCachedDoseItem } from './activeDoseItemCache'
 import { emitReminderOpened } from '@platform/analytics/reminderEvents'
 import { REMINDER_SOURCES, SURFACES } from '@platform/analytics/analyticsEvents'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
-const DEFAULT_TZ = 'America/Sao_Paulo'
 const LOOK_AHEAD_DAYS = 3
 const LOOK_BACK_DAYS = 3
 const RESYNC_INTERVAL_MS = 15 * 60 * 1000
@@ -303,7 +304,7 @@ export async function processPendingActions(tz, { onSnoozeResult }: { onSnoozeRe
 export default function DoseLiveActivityBridge() {
   const { user } = useAuth()
   const [protocols, setProtocols] = useState([])
-  const [tz, setTz] = useState(DEFAULT_TZ)
+  const [tz, setTz] = useState(() => getScheduleTimezoneNow())
   // 046: consentimento revogado equivale a "sem usuário" para a Live Activity — dispara o teardown do
   // logout (endLiveActivity) e trava load/derive. Re-consentir religa o userId.
   const consentSuppressed = useConsentSuppressed(user?.id ?? null)
@@ -330,7 +331,7 @@ export default function DoseLiveActivityBridge() {
     if (!userId) return
     try {
       const settings = await getUserSettings(userId)
-      const userTz = settings?.timezone || DEFAULT_TZ
+      const userTz = getScheduleTimezone(settings)
       setTz(userTz)
       setProtocols(await fetchEnrichedProtocols(userId, userTz))
     } catch (err) {

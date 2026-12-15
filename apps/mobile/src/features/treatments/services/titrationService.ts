@@ -18,14 +18,16 @@
 
 import {
   createTitrationRepository,
-  getNow,
   createDoseInstanceRepository,
   resyncProtocolWindow,
   resolveUserTz,
+  getRawNow,
+  getScheduleTimezone,
 } from '@dosiq/core'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { emitTitrationEdited } from './protocolService'
 import type { TitrationStepCreate } from '@dosiq/core'
+import { setScheduleTimezoneFromSettings } from '@shared/timezone'
 
 
 async function getUserId(): Promise<string> {
@@ -138,7 +140,7 @@ export async function createFullLadder(
   if (steps.length === 0) throw new Error('A escada precisa de ao menos uma etapa.')
 
   const titration = await titrationRepo.create({ treatment_plan_id: treatmentPlanId })
-  const rows = buildLadderRows(titration.id, protocolId, medicineId, steps, getNow().toISOString())
+  const rows = buildLadderRows(titration.id, protocolId, medicineId, steps, getRawNow().toISOString())
   const created = await titrationRepo.createSteps(rows)
 
   // 052 (FR-007, achado do RC6 no PR #761) — TERCEIRO caminho de escrita fora do repositório, e o
@@ -710,7 +712,9 @@ export async function getUserTimezone(): Promise<string> {
     .eq('user_id', userId)
     .maybeSingle()
   if (error) throw error
-  return (data as { timezone?: string | null } | null)?.timezone || 'America/Sao_Paulo'
+  const settings = data as { timezone?: string | null } | null
+  setScheduleTimezoneFromSettings(settings)
+  return getScheduleTimezone(settings)
 }
 
 /**

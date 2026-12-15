@@ -9,7 +9,7 @@
 // resolve a VIGÊNCIA da prescrição/protocolo no tempo ('ativa'|'vencendo'|'vencida'|
 // 'finalizada', feminino) com janela de alerta de 14 dias.
 
-import { parseLocalDate, formatLocalDate, getNow } from './dateUtils'
+import { parseLocalDate, formatLocalDate } from './dateUtils'
 
 export const PRESCRIPTION_STATUS = Object.freeze({
   ATIVA: 'ativa',
@@ -52,7 +52,7 @@ interface PrescriptionStatusProtocol {
   active?: boolean | null
 }
 
-export function derivePrescriptionStatus(protocol: PrescriptionStatusProtocol | null | undefined, now = getNow()): string {
+export function derivePrescriptionStatus(protocol: PrescriptionStatusProtocol | null | undefined, now: Date): string {
   if (!protocol?.end_date) return PRESCRIPTION_STATUS.ATIVA
   if (protocol.active === false) return PRESCRIPTION_STATUS.FINALIZADA
   const end = parseLocalDate(protocol.end_date)

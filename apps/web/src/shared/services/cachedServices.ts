@@ -21,6 +21,7 @@ import { purchaseService } from '@stock/services/purchaseService'
 import { logService } from '@shared/services/api/logService'
 import { treatmentPlanService } from '@protocols/services/treatmentPlanService'
 import { adherenceService } from '@services/api/adherenceService'
+import { DEFAULT_TIMEZONE, getTodayLocal } from '@utils/dateUtils'
 
 // CACHE_KEYS importado de @dosiq/shared-data (fonte canônica)
 // Re-exportado para compatibilidade com importadores existentes deste módulo
@@ -81,7 +82,7 @@ export const cachedProtocolService = {
   },
 
   async getActive() {
-    return cachedQuery(CACHE_KEYS.PROTOCOLS_ACTIVE, () => protocolService.getActive())
+    return cachedQuery(CACHE_KEYS.PROTOCOLS_ACTIVE, () => protocolService.getActive(getTodayLocal(DEFAULT_TIMEZONE)))
   },
 
   async getById(id) {

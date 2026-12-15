@@ -9,15 +9,15 @@
 //   - todo alerta elegível que não aparece — suprimido pela régua OU dispensado — volta em
 //     `suppressed` com a casa que recebe o sinal discreto (D-6). Sem casa ⇒ não entra (OTA).
 
-export type AlertKind = 'stock_zero' | 'push' | 'stock_urgent' | 'supply' | 'stock_low' | 'oem' | 'ota'
+export type AlertKind = 'stock_zero' | 'push' | 'stock_urgent' | 'supply' | 'timezone' | 'stock_low' | 'oem' | 'ota'
 export type AlertNature = 'technical' | 'operational'
 /** Casa permanente do alerta — onde o sinal discreto aparece (proposta §4.3). */
-export type AlertHome = 'stock_tab' | 'profile_notifications' | 'profile_battery'
+export type AlertHome = 'stock_tab' | 'profile_notifications' | 'profile_battery' | 'profile_timezone'
 export type PromoKind = 'stock_upsell' | 'nudge'
 
 /** Régua de relevância (proposta §4.2): o primeiro elegível vence. */
 export const ALERT_RANK: readonly AlertKind[] = [
-  'stock_zero', 'push', 'stock_urgent', 'supply', 'stock_low', 'oem', 'ota',
+  'stock_zero', 'push', 'stock_urgent', 'supply', 'timezone', 'stock_low', 'oem', 'ota',
 ]
 
 const NATURE: Record<AlertKind, AlertNature> = {
@@ -25,6 +25,7 @@ const NATURE: Record<AlertKind, AlertNature> = {
   push: 'technical',
   stock_urgent: 'operational',
   supply: 'operational',
+  timezone: 'technical',
   stock_low: 'operational',
   oem: 'technical',
   ota: 'technical',
@@ -35,6 +36,7 @@ export const ALERT_HOME: Record<AlertKind, AlertHome | null> = {
   push: 'profile_notifications',
   stock_urgent: 'stock_tab',
   supply: 'stock_tab',
+  timezone: 'profile_timezone',
   stock_low: 'stock_tab',
   oem: 'profile_battery',
   // OTA não tem casa: aplica sozinho no próximo início frio. Suprimido ⇒ sem sinal (não é "sumir em
@@ -105,6 +107,7 @@ const ALERT_TIER: Record<AlertKind, CardTier> = {
   push: 2,
   stock_urgent: 4,
   supply: 4,
+  timezone: 4,
   stock_low: 7,
   oem: 7,
   ota: 7,

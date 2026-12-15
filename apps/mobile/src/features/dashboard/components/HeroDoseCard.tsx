@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
 const { BellRing, Check, AlertCircle } = LucideIcons as any
-import { getNow, parseISO, getUserTime } from '@dosiq/core'
+import { getNow, parseISO, getUserTime, getRawNow } from '@dosiq/core'
+import { useDisplayTimezone, DoseTimeText } from '@shared/timezone'
 import { colors, spacing, borderRadius } from '../../../shared/styles/tokens'
 
 /**
@@ -36,6 +37,7 @@ function _getHeroCardTheme(isDelayed: boolean) {
 }
 
 export default function HeroDoseCard({ doses = [], onPress }: any) {
+  const scheduleTz = useDisplayTimezone()
   if (!doses || doses.length === 0) return null
 
   const firstDose = doses[0]
@@ -44,12 +46,13 @@ export default function HeroDoseCard({ doses = [], onPress }: any) {
 
   const nextTime = firstDose.scheduledTime || ''
   const scheduledFor = firstDose.scheduledFor
-  const now = getNow()
+  // Diferença entre instantes reais; comparação de dia entre relógios de parede da agenda.
+  const nowRaw = getRawNow()
+  const now = getNow(scheduleTz)
   const scheduledDate = scheduledFor ? parseISO(scheduledFor) : null
-  const diffMin = scheduledDate ? Math.round((scheduledDate.getTime() - now.getTime()) / 60000) : 0
+  const diffMin = scheduledDate ? Math.round((scheduledDate.getTime() - nowRaw.getTime()) / 60000) : 0
 
-  const TZ = 'America/Sao_Paulo'
-  const scheduledLocal = scheduledFor ? getUserTime(parseISO(scheduledFor), TZ) : null
+  const scheduledLocal = scheduledFor ? getUserTime(parseISO(scheduledFor), scheduleTz) : null
   const isCarryOver =
     !!scheduledLocal &&
     (scheduledLocal.getFullYear() !== now.getFullYear() ||
@@ -77,9 +80,14 @@ export default function HeroDoseCard({ doses = [], onPress }: any) {
         <Text style={[styles.medicineName, { color: theme.textColor }]} numberOfLines={2}>
           {isMultiple ? `${medicineName} e mais ${doses.length - 1}` : medicineName}
         </Text>
-        <Text style={[styles.timeInfo, { color: theme.timeColor }]}>
-          {timeLabel}
-        </Text>
+        <DoseTimeText
+          time={nextTime}
+          text={timeLabel}
+          withCaption
+          style={[styles.timeInfo, { color: theme.timeColor }]}
+          captionStyle={{ color: theme.timeColor }}
+          containerStyle={styles.timeBlock}
+        />
 
         <TouchableOpacity
           style={[styles.actionButton, { backgroundColor: theme.buttonBgColor }]}
@@ -135,9 +143,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginBottom: spacing[1],
   },
+  timeBlock: {
+    marginBottom: spacing[6],
+  },
   timeInfo: {
     fontSize: 15,
-    marginBottom: spacing[6],
   },
   actionButton: {
     borderRadius: borderRadius.md,

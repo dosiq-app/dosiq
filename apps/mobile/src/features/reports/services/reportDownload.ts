@@ -12,7 +12,7 @@
 import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import * as IntentLauncher from 'expo-intent-launcher'
-import { formatLocalDate, getNow } from '@dosiq/core'
+import { getTodayLocal } from '@dosiq/core'
 import {
   reportSizeBucket,
   toReportEventPayload,
@@ -23,6 +23,7 @@ import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { nativeApiBaseUrl, nativeApiExtraHeaders } from '@platform/config/nativePublicAppConfig'
 import { logEvent } from '@platform/analytics/productAnalytics'
 import { EVENTS, SURFACES } from '@platform/analytics/analyticsEvents'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 const ENDPOINT = `${nativeApiBaseUrl}/api/report`
 const SAFE_FILENAME = /^dosiq-relatorio-[A-Za-z0-9-]+\.pdf$/
@@ -95,7 +96,7 @@ function codeForStatus(status: number, body: { error?: string; error_code?: stri
 /** Pede o PDF de `days` dias terminando hoje (dia local, R-020) e grava no cache. */
 export async function fetchReportPdf(days: ReportPeriodDays): Promise<ReportPdf> {
   const started = Date.now()
-  const to = formatLocalDate(getNow())
+  const to = getTodayLocal(getScheduleTimezoneNow())
   try {
     const token = await accessToken()
     if (!token) throw new ReportDownloadError('auth')

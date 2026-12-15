@@ -4,11 +4,12 @@
 import { useCallback, useMemo, useState } from 'react'
 import { anchorFromApplication, getTodayLocal } from '@dosiq/core'
 import { asksApplicationDay } from '@features/onboarding/utils/treatmentStepModel'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 /** Dia da aplicação do injetável não diário, na criação (AC5.3); nada marcado por omissão. */
 export function useApplicationDay({ form, presentation, disabled = false }: { form: any; presentation: string | null | undefined; disabled?: boolean }) {
   const [date, setDate] = useState<string | null>(null)
-  const today = useMemo(() => getTodayLocal(), [])
+  const today = useMemo(() => getTodayLocal(getScheduleTimezoneNow()), [])
   const asks = !disabled && asksApplicationDay(presentation, form.values.frequency)
   const anchorFor = useCallback(
     (d: string | null, frequency, intervalDays) =>

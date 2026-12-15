@@ -27,6 +27,7 @@ import {
   type StockPreferenceSource,
 } from '@features/settings/services/stockPreferenceService'
 import './InitialBalanceForm.css'
+import { DEFAULT_TIMEZONE, getTodayLocal } from '@utils/dateUtils'
 
 const stockRepo = createStockRepository({ client: supabase, getUserId })
 
@@ -179,7 +180,7 @@ export default function InitialBalanceForm({ source, onDone, onCancel }: Initial
   useEffect(() => {
     let cancelled = false
     stockRepo
-      .getMedicinesWithStockOrActiveProtocol()
+      .getMedicinesWithStockOrActiveProtocol(getTodayLocal(DEFAULT_TIMEZONE))
       .then((list) => {
         if (cancelled) return
         setMedicines(Array.isArray(list) ? list : [])

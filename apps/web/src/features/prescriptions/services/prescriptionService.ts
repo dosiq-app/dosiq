@@ -8,7 +8,7 @@
  * @module prescriptionService
  */
 
-import { parseLocalDate, getTodayLocal, daysDifference } from '@utils/dateUtils'
+import { DEFAULT_TIMEZONE, daysDifference, getNow, getTodayLocal, parseLocalDate } from '@utils/dateUtils'
 import { derivePrescriptionStatus, PRESCRIPTION_STATUS } from '@dosiq/core'
 
 /**
@@ -49,7 +49,7 @@ export function getExpiringPrescriptions(protocols) {
   return protocols
     .map((protocol) => ({
       protocol,
-      status: derivePrescriptionStatus(protocol),
+      status: derivePrescriptionStatus(protocol, getNow(DEFAULT_TIMEZONE)),
       daysRemaining: _daysRemaining(protocol),
     }))
     .filter(

@@ -4,7 +4,9 @@ import {
   computeAdherenceFromInstances,
   computeStreakFromInstances,
   parseISO,
+  getScheduleTimezone,
 } from '@dosiq/core'
+import { getScheduleTimezoneNow, setScheduleTimezoneFromSettings } from '@shared/timezone'
 import { supabase } from '../../../platform/supabase/nativeSupabaseClient'
 import { getHistoryTimeline, HISTORY_PAST_DAYS, HISTORY_FUTURE_DAYS } from '../services/historyTimelineService'
 
@@ -22,8 +24,8 @@ export function useHistoryData({ initialDay }: { initialDay?: string } = {}) {
   const [allItems, setAllItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [selectedDay, setSelectedDay] = useState(() => (initialDay && DAY_KEY.test(initialDay) ? initialDay : getTodayLocal()))
-  const [timezone, setTimezone] = useState('America/Sao_Paulo')
+  const [selectedDay, setSelectedDay] = useState(() => (initialDay && DAY_KEY.test(initialDay) ? initialDay : getTodayLocal(getScheduleTimezoneNow())))
+  const [timezone, setTimezone] = useState(() => getScheduleTimezoneNow())
 
   // ADR-054: KPIs usam apenas eventos de dose (nunca biomarkers)
   const doseItems = useMemo(() => allItems.filter(ev => ev.type === 'dose'), [allItems])
@@ -42,9 +44,9 @@ export function useHistoryData({ initialDay }: { initialDay?: string } = {}) {
     const streak = computeStreakFromInstances(doseItems.map(ev => ({
       status: ev.status,
       scheduled_for: ev.scheduled_for,
-    })))
+    })), { tz: timezone })
 
-    const monthPrefix = getTodayLocal().slice(0, 7)
+    const monthPrefix = getTodayLocal(timezone).slice(0, 7)
     // Conta taken de doses no mês corrente (ADR-054: biomarkers excluídos)
     const dosesThisMonth = doseItems.filter(ev => {
       if (ev.status !== 'taken') return false
@@ -52,9 +54,9 @@ export function useHistoryData({ initialDay }: { initialDay?: string } = {}) {
     }).length
 
     return { adherence30d, streak, dosesThisMonth }
-  }, [doseItems])
+  }, [doseItems, timezone])
 
-  const today = getTodayLocal()
+  const today = getTodayLocal(timezone)
   const minDay = shiftDateStr(today, -(HISTORY_PAST_DAYS - 1))
   const maxDay = shiftDateStr(today, HISTORY_FUTURE_DAYS)
 
@@ -90,7 +92,10 @@ export function useHistoryData({ initialDay }: { initialDay?: string } = {}) {
         .select('timezone')
         .eq('user_id', userId)
         .single()
-        .then(({ data }) => data?.timezone || 'America/Sao_Paulo', () => 'America/Sao_Paulo')
+        .then(({ data }) => {
+          setScheduleTimezoneFromSettings(data)
+          return getScheduleTimezone(data)
+        }, () => getScheduleTimezoneNow())
 
       const items = await getHistoryTimeline(userId, {
         pastDays: HISTORY_PAST_DAYS,

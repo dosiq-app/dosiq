@@ -10,6 +10,7 @@ import {
 } from '@shared/services'
 import Modal from './Modal'
 import LogForm from '@shared/components/log/LogForm'
+import { DEFAULT_TIMEZONE, getTodayLocal } from '@utils/dateUtils'
 
 /**
  * Modal global de registro de dose.
@@ -28,11 +29,11 @@ export default function GlobalDoseModal({ isOpen, onClose, initialValues = null 
   // Só tratamentos elegíveis para dose HOJE (ativos + hoje dentro de [start_date, end_date]).
   // `p.active` sozinho deixava vazar prescrições encerradas/futuras (end/start fora de hoje).
   const activeProtocols = useMemo(
-    () => (protocols || []).filter(Boolean).filter((p) => isTreatmentSchedulableOn(p)),
+    () => (protocols || []).filter(Boolean).filter((p) => isTreatmentSchedulableOn(p, getTodayLocal(DEFAULT_TIMEZONE))),
     [protocols]
   )
   const activeTreatmentPlans = useMemo(
-    () => (treatmentPlans || []).filter(Boolean).filter((plan) => plan.protocols?.some((p) => isTreatmentSchedulableOn(p))),
+    () => (treatmentPlans || []).filter(Boolean).filter((plan) => plan.protocols?.some((p) => isTreatmentSchedulableOn(p, getTodayLocal(DEFAULT_TIMEZONE)))),
     [treatmentPlans]
   )
 

@@ -364,14 +364,14 @@ export function createTimelineService({ client }: { client: SupabaseClient<Datab
       userId,
       fromTs,
       toTs,
-      tz = 'America/Sao_Paulo',
+      tz,
       order = TIMELINE_ORDER.DESC,
       protocolsById = {},
     }: {
       userId: string
       fromTs: Date | string
       toTs: Date | string
-      tz?: string
+      tz: string
       order?: 'asc' | 'desc'
       protocolsById?: ProtocolsById
     }) {

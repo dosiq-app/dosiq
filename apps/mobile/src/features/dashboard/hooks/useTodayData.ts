@@ -3,13 +3,22 @@ import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
   getTodayLocal,
-  getNow,
   getRawNow,
   parseISO,
   formatLocalDate,
   getUserTime,
+  getScheduleTimezone,
   describeLoadFailure
 } from '@dosiq/core'
+import {
+  displayTimezoneFor,
+  getDisplayTimezoneNow,
+  getScheduleTimezoneNow,
+  isScheduleTimezoneLoaded,
+  loadTravelMode,
+  setScheduleTimezoneFromSettings,
+  useDisplayTimezone,
+} from '@shared/timezone'
 import { supabase } from '../../../platform/supabase/nativeSupabaseClient'
 import {
   getActiveProtocols,
@@ -39,6 +48,7 @@ export function useTodayData() {
   const [isDaySegregated, setIsDaySegregated] = useState(false)
   // 103 A (FR-A2): "agora" do Hoje. Antes congelava na última carga (getRawNow dentro do memo de `data`).
   const [now, setNow] = useState(() => getRawNow())
+  const displayTz = useDisplayTimezone()
   const dataRef = useRef(null)
   const lastLoadAtRef = useRef(0)
   // RC5 103 A: só a carga mais recente aplica estado. Foreground, foco, pull e o evento de escrita
@@ -59,15 +69,17 @@ export function useTodayData() {
       logs,
       doseInstances: doseInstances ?? [],
       medicines,
-      // F4.3f.1: fuso do perfil propagado p/ _useTodayDerived (timeline/carry-over no tz). SP fallback.
-      timezone: userSettings?.timezone || 'America/Sao_Paulo',
+      // Fuso de EXIBIÇÃO (viagem em vigor, senão o da agenda) p/ _useTodayDerived (timeline/carry-over).
+      timezone: displayTimezoneFor(getScheduleTimezone(userSettings)),
+      // Fuso da agenda (banco), para o arranque offline não tomar a viagem por agenda.
+      scheduleTimezone: getScheduleTimezone(userSettings),
       user: {
         id: user.id,
         email: user.email,
         name: userSettings?.display_name || null,
         complexity_override: userSettings?.complexity_override || null
       },
-      capturedAt: getNow().toISOString(),
+      capturedAt: getRawNow().toISOString(),
       localDay: today
     }
     // RC6 #880: estado ANTES do await — o guard de geração (load) é checado logo antes desta chamada;
@@ -93,12 +105,14 @@ export function useTodayData() {
     if (!expectedUserId || parsed?.user?.id !== expectedUserId) {
       throw new Error('Não identificamos conexão com a Internet, nem dados salvos neste aparelho. Conecte-se a rede para continuar.')
     }
-    const diffHours = (getNow().getTime() - parseISO(parsed.capturedAt).getTime()) / (1000 * 60 * 60)
+    const diffHours = (getRawNow().getTime() - parseISO(parsed.capturedAt).getTime()) / (1000 * 60 * 60)
     // "Cache expirado" é jargão técnico — Dona Maria não sabe o que é cache (achado no smoke 055).
     if (diffHours >= 24) throw new Error('Não identificamos conexão com a Internet e seus dados no app estão desatualizados (mais de 24h). Conecte-se à rede para atualizar.')
 
     // F4.3f.1: virada de dia no fuso do snapshot (não SP fixo) — segregação correta p/ expat.
-    const tz = parsed.timezone || 'America/Sao_Paulo'
+    const tz = getScheduleTimezone({ timezone: parsed.timezone })
+    // Offline no arranque: o fuso do snapshot é o último conhecido da agenda.
+    if (!isScheduleTimezoneLoaded()) setScheduleTimezoneFromSettings({ timezone: parsed.scheduleTimezone ?? parsed.timezone })
     const today = getTodayLocal(tz)
     // Sem localDay (snapshot antigo): dia do capturedAt no fuso do snapshot — o corte do ISO dava o
     // dia UTC e segregava à noite (AP-342, spec 077). Sem capturedAt → '' (não segrega), como antes.
@@ -118,6 +132,7 @@ export function useTodayData() {
       doseInstances: Array.isArray(parsed.doseInstances) ? parsed.doseInstances : [],
       medicines: parsed.medicines || {},
       timezone: tz,
+      scheduleTimezone: parsed.scheduleTimezone ?? null,
       user: parsed.user || null,
       capturedAt: parsed.capturedAt
     }
@@ -138,9 +153,13 @@ export function useTodayData() {
       sessionUserId = session?.user?.id ?? null
       const user = session?.user || (await supabase.auth.getUser()).data.user
       if (!user) throw new Error('Sessão expirada')
+      await loadTravelMode(user.id)
 
-      const today = getTodayLocal()
-      const [protocols, logs, userSettings, doseInstances, scheduledProtocols] = await Promise.all([
+      // O dia da busca sai do fuso da agenda conhecido; os settings chegam no mesmo lote. Se o fuso
+      // lido mudar o dia (1ª carga de quem não está em SP, perto da meia-noite), refaz as duas buscas
+      // que dependem do dia.
+      const today = getTodayLocal(getScheduleTimezoneNow())
+      const [firstProtocols, logs, userSettings, doseInstances, firstScheduled] = await Promise.all([
         getActiveProtocols(user.id, today),
         getLogsForPeriod(user.id, 14),
         getUserSettings(user.id),
@@ -148,6 +167,13 @@ export function useTodayData() {
         // Best-effort: falhar aqui não pode derrubar a agenda do dia — sem ela, cai no estado atual.
         getScheduledProtocols(user.id, today).catch(() => []),
       ])
+      const settingsDay = getTodayLocal(getScheduleTimezone(userSettings))
+      const [protocols, scheduledProtocols] = settingsDay === today
+        ? [firstProtocols, firstScheduled]
+        : await Promise.all([
+          getActiveProtocols(user.id, settingsDay),
+          getScheduledProtocols(user.id, settingsDay).catch(() => []),
+        ])
 
       // 065/US4: `mode` como super property nasce AQUI, e não só no `useProfile`. Medido no
       // PostHog com o app de dev rodando: `mode` saía `(null)` em todo evento, porque o
@@ -157,9 +183,8 @@ export function useTodayData() {
       // o valor existe. Fail-silent por contrato (CON-021).
       void setMode(userSettings?.complexity_override)
 
-      // F4.3f.1: localDay no fuso do perfil (segregação de cache cross-dia correta p/ expat).
-      const tz = userSettings?.timezone || 'America/Sao_Paulo'
-      const localDay = getTodayLocal(tz)
+      // localDay no fuso de exibição (segregação de cache cross-dia correta p/ expat e viagem).
+      const localDay = getTodayLocal(displayTimezoneFor(getScheduleTimezone(userSettings)))
       // 092 FR-002: persona por volume de tratamentos, no mesmo ponto do `mode`. Fire-and-forget e
       // fora do caminho da agenda: `getAll` traz TODOS os protocolos do dono (pausados e futuros
       // inclusive — a regra filtra no core). Falha ⇒ não registra (AC-2.2), o Hoje segue igual.
@@ -202,6 +227,12 @@ export function useTodayData() {
     })
   }, [load])
 
+  // Troca do fuso de exibição (agenda ou modo viagem) ⇒ o dia e a agenda mudam: recarrega.
+  useEffect(() => {
+    const d = dataRef.current
+    if (d && d.timezone !== displayTz) load()
+  }, [displayTz, load])
+
   // 103 A — relógio + foreground + escrita fora do Hoje. Um listener de AppState só (RC3 A-5).
   useEffect(() => {
     let timeoutId = null
@@ -210,7 +241,7 @@ export function useTodayData() {
     // Virada de dia no fuso do snapshot ⇒ dados de ontem não servem (RC3 A-4).
     const dayChanged = () => {
       const d = dataRef.current
-      return !!d?.localDay && d.localDay !== getTodayLocal(d.timezone || 'America/Sao_Paulo')
+      return !!d?.localDay && d.localDay !== getTodayLocal(d.timezone ?? getDisplayTimezoneNow())
     }
 
     // Tick só recalcula as zonas — sem rede (INV-2), exceto quando o dia vira.

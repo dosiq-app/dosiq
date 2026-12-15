@@ -14,7 +14,7 @@ import {
 } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
-import { parseISO, getNow, cloneDate, formatActiveIngredientFormula, formatIntakeDose, formatConcentration, isLiquidMedicine, formatDose, isInjectable, getInjectionSiteLabel } from '@dosiq/core'
+import { parseISO, getRawNow, cloneDate, formatActiveIngredientFormula, formatIntakeDose, formatConcentration, isLiquidMedicine, formatDose, isInjectable, getInjectionSiteLabel } from '@dosiq/core'
 import InjectionSitePicker from '@shared/components/form/InjectionSitePicker'
 import { buildSiteEventProps, buildEditChangeKind, EMPTY_SITE_META } from '@dose/utils/siteEventProps'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
@@ -24,7 +24,6 @@ import { getLastInjectionSite } from '@dose/services/doseService'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
 import { useStockTracking } from '@shared/hooks/useStockTracking'
 
-const DEFAULT_TZ = 'America/Sao_Paulo'
 
 const STATUS_META = {
   taken:        { label: 'Tomada',   color: colors.brand.primary,  bg: colors.primary[100] },
@@ -379,7 +378,7 @@ function DoseIOSDatePickerModal({ visible, tempDate, setTempDate, onCancel, onCo
           <DateTimePicker
             mode="datetime"
             display="spinner"
-            value={tempDate || getNow()}
+            value={tempDate || getRawNow()}
             onChange={(_, date) => { if (date) setTempDate(date) }}
             locale="pt-BR"
             textColor={colors.text.primary}
@@ -429,7 +428,7 @@ function useDoseActionSheetState({
         setView('main')
         setShowDatePicker(false)
         const src = taken_at || scheduled_for
-        setTakenAtDate(src ? parseISO(src) : getNow())
+        setTakenAtDate(src ? parseISO(src) : getRawNow())
         setQuantityTaken(String(quantity_taken ?? dosage_per_intake ?? 1))
         setInjectionSite(injection_site ?? null)
         setSiteMeta(EMPTY_SITE_META)
@@ -449,9 +448,9 @@ function useDoseActionSheetState({
 
   function handleOpenPicker() {
     if (Platform.OS === 'android') {
-      openAndroidPicker(takenAtDate || getNow(), setTakenAtDate)
+      openAndroidPicker(takenAtDate || getRawNow(), setTakenAtDate)
     } else {
-      setTempDate(takenAtDate || getNow())
+      setTempDate(takenAtDate || getRawNow())
       setShowDatePicker(true)
     }
   }
@@ -530,7 +529,7 @@ function useDoseActionSheetState({
 export default function DoseActionSheet({
   visible,
   instance,
-  timezone = DEFAULT_TZ,
+  timezone,
   onClose,
   onRegisterRetro,
   onUndo,

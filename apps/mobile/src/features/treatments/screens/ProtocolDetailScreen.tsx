@@ -17,8 +17,6 @@ import MedicineIcon from '@shared/components/ui/MedicineIcon'
 import {
   formatDatePtBR,
   formatEndDate,
-  getNow,
-  parseLocalDate,
   resolveTreatmentStatus,
   TREATMENT_STATUS,
   getProtocolDays,
@@ -27,6 +25,8 @@ import {
   frequencyRequiresWeekdays,
   formatFrequencyLabel,
   consumptionLabel,
+  getTodayLocal,
+  daysDifference,
 } from '@dosiq/core'
 import ScreenContainer from '@shared/components/ui/ScreenContainer'
 import SectionCard from '@shared/components/ui/SectionCard'
@@ -52,6 +52,7 @@ import { EVENTS, SURFACES, PLACEMENTS } from '@platform/analytics/analyticsEvent
 import { lightTap, selectionTap } from '@shared/utils/haptics'
 import { colors, spacing, typography } from '@shared/styles/tokens'
 import { ROUTES } from '@navigation/routes'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 const FREQUENCY_LABEL = {
   'diário': 'Todos os dias',
@@ -85,12 +86,9 @@ function stockRevisionOf(protocol) {
   ].join('|')
 }
 
-function daysInUse(startDate) {
+function daysInUse(startDate, todayLocal: string) {
   if (!startDate) return null
-  const start = parseLocalDate(startDate)
-  if (!start) return null
-  const diffMs = getNow().getTime() - start.getTime()
-  return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)))
+  return Math.max(0, daysDifference(startDate, todayLocal))
 }
 
 function useProtocolDetailState() {
@@ -125,7 +123,7 @@ function useProtocolDetailState() {
     return perIntake * times
   }, [protocol])
 
-  const inUseDays = useMemo(() => daysInUse(protocol?.start_date), [protocol])
+  const inUseDays = useMemo(() => daysInUse(protocol?.start_date, getTodayLocal(getScheduleTimezoneNow())), [protocol])
 
   const routeSuggestion = useMemo(
     () => (proposedTime && proposedFrom ? { from: proposedFrom, to: proposedTime } : null),
@@ -147,7 +145,7 @@ function useProtocolDetailState() {
   const effectiveActive = activeOverride !== null ? activeOverride : (protocol?.active !== false)
   const treatmentStatus = useMemo(() => {
     if (!protocol) return TREATMENT_STATUS.ATIVO
-    return resolveTreatmentStatus({ ...protocol, active: effectiveActive })
+    return resolveTreatmentStatus({ ...protocol, active: effectiveActive }, getTodayLocal(getScheduleTimezoneNow()))
   }, [protocol, effectiveActive])
   const isFinished = treatmentStatus === TREATMENT_STATUS.FINALIZADO
 

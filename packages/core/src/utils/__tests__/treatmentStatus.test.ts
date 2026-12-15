@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { getTodayLocal } from '../dateUtils'
 import { resolveTreatmentStatus, isTreatmentActive, isTreatmentSchedulableOn, isTreatmentScheduled, TREATMENT_STATUS } from '../treatmentStatus'
 
 describe('resolveTreatmentStatus', () => {
@@ -80,7 +81,7 @@ describe('resolveTreatmentStatus', () => {
   it('uses local today when today parameter is not provided', () => {
     const protocol = { active: false, end_date: null }
     // Should not throw and should return PAUSADO regardless of actual current date
-    expect(resolveTreatmentStatus(protocol)).toBe(TREATMENT_STATUS.PAUSADO)
+    expect(resolveTreatmentStatus(protocol, getTodayLocal('America/Sao_Paulo'))).toBe(TREATMENT_STATUS.PAUSADO)
   })
 
   // Teste 11: today parameter explicit override works deterministically

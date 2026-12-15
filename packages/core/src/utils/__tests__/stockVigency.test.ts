@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import { getTodayLocal } from '../dateUtils'
 import { calculateDailyIntake } from '../adherenceLogic'
 import type { AdherenceProtocol } from '../adherenceLogic'
 import { stockDoseMetrics } from '../stock'
@@ -58,7 +59,7 @@ describe('calculateDailyIntake — vigência (064)', () => {
 
   it('asOf é opcional: os chamadores existentes herdam "hoje" sem mudar assinatura', () => {
     const vigenteHoje = proto({ start_date: '2020-01-01', end_date: null })
-    expect(calculateDailyIntake('med-1', [vigenteHoje], null)).toBe(1)
+    expect(calculateDailyIntake('med-1', [vigenteHoje], null, getTodayLocal('America/Sao_Paulo'))).toBe(1)
   })
 
   it('asOf no PASSADO conta o protocolo que estava vigente naquela data (R-299)', () => {

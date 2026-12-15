@@ -9,7 +9,9 @@ jest.mock('@platform/consent/deletionNoticeService', () => ({
 
 import ConsentPrompt from '../ConsentPrompt'
 
-const PRAZO = '2027-01-20T15:00:00.000Z'
+// Meio-dia LOCAL (AP-270): o prazo é um instante mostrado no relógio do aparelho; um instante UTC
+// fixo cai em outro dia civil conforme o fuso de quem roda o teste.
+const PRAZO = new Date(2027, 0, 20, 12, 0).toISOString()
 
 async function renderBlocking(extra = {}) {
   const onDeleteAccount = jest.fn()

@@ -23,7 +23,7 @@
  *     [protocols, today])
  */
 import { useState, useEffect } from 'react'
-import { getTodayLocal } from '@dosiq/core'
+import { getTodayLocal } from '@utils/dateUtils'
 
 export function useLocalToday(): string {
   const [today, setToday] = useState(() => getTodayLocal())

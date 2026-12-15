@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import {
-  getNow,
   fetchJson,
   shouldRefreshCache,
   resolveDataUrl,
   decodeCmedIndex,
   type CmedIndex,
+  getRawNow,
 } from '@dosiq/core'
 import { createFileSystemStorageAdapter, type StorageReadTimings } from '@shared/services/_fileSystemStorageAdapter'
 import { ANVISA_BASE_URL } from '@shared/hooks/useMedicineDatabase'
@@ -225,7 +225,7 @@ export function useCmedIndex({
         // Pronto = estado na tela; a gravação em disco vem depois e não segura a busca.
         const durationMs = performance.now() - t0
         if (nextState.status === 'ready') {
-          const manifest = { ...remoteManifest, cachedAt: getNow().toISOString() }
+          const manifest = { ...remoteManifest, cachedAt: getRawNow().toISOString() }
           memory = { state: nextState, manifest }
           const writeAt = performance.now()
           try {

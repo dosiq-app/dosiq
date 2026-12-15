@@ -6,7 +6,7 @@
  */
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { parseISO, getNow } from '@dosiq/core'
+import { parseISO, getRawNow } from '@dosiq/core'
 
 interface NotificationLike {
   sent_at?: string | null
@@ -48,7 +48,7 @@ export function useUnreadNotificationCount(
   }, [userId])
 
   const markAllRead = useCallback(() => {
-    const now = getNow().toISOString()
+    const now = getRawNow().toISOString()
     AsyncStorage.setItem(getStorageKey(userId), now)
       .then(() => setLastSeen(now))
       .catch((err) => {

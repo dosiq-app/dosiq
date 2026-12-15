@@ -13,6 +13,7 @@ import {
 } from '@dosiq/core'
 import { supabase } from '../../../platform/supabase/nativeSupabaseClient'
 import { measuresRepo } from '../../measures/services/measuresRepo'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 
 // Dias padrão da janela de histórico — FONTE ÚNICA (o hook importa daqui).
@@ -142,9 +143,10 @@ export function mapToMobileShape(events, protocolsById = {}) {
 export async function getHistoryTimeline(userId, {
   pastDays = HISTORY_PAST_DAYS,
   futureDays = HISTORY_FUTURE_DAYS,
-  tz: tzInput = 'America/Sao_Paulo',
-}: { pastDays?: number; futureDays?: number; tz?: string | PromiseLike<string> } = {}) {
-  const today = getTodayLocal()
+  tz: tzInput,
+}: { pastDays?: number; futureDays?: number; tz: string | PromiseLike<string> }) {
+  // A janela é larga (±1 dia em UTC): o dia de referência só precisa ser o da agenda quando já conhecido.
+  const today = getTodayLocal(typeof tzInput === 'string' ? tzInput : getScheduleTimezoneNow())
   // Janela expandida ±1 dia em UTC (AP-194: nunca wall-clock local para filtro)
   const fromTs = shiftDateStr(today, -(pastDays + 1)) + 'T00:00:00Z'
   const toTs   = shiftDateStr(today, futureDays + 1)  + 'T23:59:59Z'

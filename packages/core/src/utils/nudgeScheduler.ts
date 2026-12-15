@@ -5,7 +5,7 @@
  */
 
 import { satisfiesSemver } from './semver'
-import { getNow, parseISO } from './dateUtils'
+import { getRawNow, parseISO } from './dateUtils'
 import { resolveNudgeDestination, type NudgeNavigatePayload } from './nudgeDestinations'
 
 export interface Nudge {
@@ -122,7 +122,7 @@ export function buildNudgeList(remoteNudges: Nudge[] | null | undefined, localNu
     platform,
     appVersion = null,
     dismissed = new Set<string>(),
-    now = getNow(),
+    now = getRawNow(),
     stockTrackingEnabled,
   } = opts ?? {}
 

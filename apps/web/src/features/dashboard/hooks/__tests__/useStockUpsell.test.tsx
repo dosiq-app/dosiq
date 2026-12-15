@@ -30,6 +30,7 @@ vi.mock('@dosiq/core', () => ({
 }))
 
 vi.mock('@utils/dateUtils', () => ({
+  DEFAULT_TIMEZONE: 'America/Sao_Paulo',
   formatLocalDate: (d: unknown) => String(d),
   getUserTime: (d: unknown) => d,
   parseISO: (s: string) => s,

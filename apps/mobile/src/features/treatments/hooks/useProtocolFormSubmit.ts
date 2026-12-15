@@ -16,6 +16,7 @@ import { usePushPrimer, type OpenPushPrimerArgs } from '@platform/notifications/
 import { nextDoseReminder } from '@dashboard/utils/nextDoseReminder'
 import { getNow } from '@dosiq/core'
 import { resolveTrackedMeasure } from '../utils/trackedMeasureField'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 // Densidade (units_per_ml) é física do medicamento, capturada no tratamento quando
 // a dose é em gotas/UI (022 Fase C). Persiste no medicamento (RPC lê de lá; fallback 20).
@@ -31,7 +32,7 @@ async function persistDensity(form) {
 
 // 120 US2 / D-4 / D-6: preparo do tratamento recém-salvo — prévia do push da próxima dose dele.
 function buildFormPrimerArgs(payload, medicine): OpenPushPrimerArgs {
-  const reminder = nextDoseReminder([{ ...payload, active: payload?.active ?? true, medicine }], getNow())
+  const reminder = nextDoseReminder([{ ...payload, active: payload?.active ?? true, medicine }], getNow(getScheduleTimezoneNow()))
   return {
     entryPoint: PERMISSION_ENTRY_POINTS.TREATMENT_FORM,
     anchor: 'Tratamento salvo',

@@ -17,6 +17,7 @@ import { View, Text, StyleSheet } from 'react-native'
 import { listUpcomingDoseDates, formatWeekdayDayMonthPtBR, formatLocalDate, parseLocalDate, getNow } from '@dosiq/core'
 import { FormDatePicker } from '@shared/components/form'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
+import { useScheduleTimezone } from '@shared/timezone'
 
 const PREVIEW_COUNT = 3
 
@@ -33,8 +34,9 @@ export default function NextDoseField({
   onDateChange: (name: string, value: Date) => void
   error?: string | null
 }) {
+  const scheduleTz = useScheduleTimezone()
   // Memos
-  const now = useMemo(() => getNow(), [])
+  const now = useMemo(() => getNow(scheduleTz), [scheduleTz])
   const today = useMemo(() => formatLocalDate(now), [now])
   const minimumDate = useMemo(() => parseLocalDate(today), [today])
   const preview = useMemo(

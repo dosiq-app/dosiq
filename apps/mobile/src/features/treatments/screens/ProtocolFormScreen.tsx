@@ -41,6 +41,7 @@ import { useProtocolFormSubmit } from '@treatments/hooks/useProtocolFormSubmit'
 import { usePresetMedicine } from '@treatments/hooks/usePresetMedicine'
 import { useTitrationTimeline } from '@treatments/hooks/useTitrationTimeline'
 import { ROUTES } from '@navigation/routes'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 export default function ProtocolFormScreen() {
   // States (R-010 — States → Memos → Effects → Handlers)
@@ -53,7 +54,7 @@ export default function ProtocolFormScreen() {
   const presetMedicineId = isEdit ? null : (route.params?.medicine_id ?? null)
   const scrollRef = useRef(null)
   const { show } = useToast()
-  const todayIso = useMemo(() => getTodayLocal(), [])
+  const todayIso = useMemo(() => getTodayLocal(getScheduleTimezoneNow()), [])
 
   const {
     form,

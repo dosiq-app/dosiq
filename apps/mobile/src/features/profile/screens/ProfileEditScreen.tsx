@@ -18,7 +18,7 @@ import {
   parseLocalDate,
   formatLocalDate,
   getInitials,
-  getNow,
+  getRawNow,
 } from '@dosiq/core'
 import { useFormState } from '@shared/hooks/useFormState'
 import { useProfile } from '@profile/hooks/useProfile'
@@ -188,7 +188,7 @@ export default function ProfileEditScreen() {
             error={form.touched.birth_date ? form.errors.birth_date : undefined}
             onChange={handleBirthDateChange}
             onBlur={form.handleBlur}
-            maximumDate={getNow()}
+            maximumDate={getRawNow()}
           />
           <Text style={styles.optionalTag}>opcional</Text>
         </View>

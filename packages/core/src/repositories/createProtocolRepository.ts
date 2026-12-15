@@ -17,7 +17,7 @@ import {
   validateProtocolUpdate,
   frequencyRequiresWeekdays,
 } from '../schemas/protocolSchema'
-import { getTodayLocal, getServerTimestamp, parseISO } from '../utils/dateUtils'
+import { getServerTimestamp, parseISO } from '../utils/dateUtils'
 import { createDoseInstanceRepository } from './createDoseInstanceRepository'
 import { planWindow, computeWindowEnd } from '../services/doseInstancePlanner'
 import { resolveUserTz } from '../services/resolveUserTz'
@@ -171,7 +171,7 @@ export function createProtocolRepository({
   detailTransform = identity,
 }: CreateProtocolRepositoryDeps): {
   getAll(): Promise<any>
-  getActive(date?: string): Promise<any>
+  getActive(date: string): Promise<any>
   getById(id: string): Promise<any>
   getByMedicineId(medicineId: string): Promise<any[]>
   create(protocol: Record<string, unknown>): Promise<any>
@@ -208,7 +208,7 @@ export function createProtocolRepository({
      * na direção contrária: uma query não é predicado reusável, e duplicar a semântica aqui
      * transformaria este SELECT no 7º sítio de vigência do repo.
      */
-    async getActive(date: string = getTodayLocal()) {
+    async getActive(date: string) {
       const userId = await getUserId()
       const { data, error } = await client
         .from('protocols')

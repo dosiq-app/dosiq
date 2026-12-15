@@ -23,7 +23,13 @@ import { useProfileMutation } from '@profile/hooks/useProfileMutation'
 import { useStockToggle } from '@profile/hooks/useStockToggle'
 import { useToast } from '@shared/components/feedback/Toast'
 import FormSelect from '@shared/components/form/FormSelect'
-import { TIMEZONE_OPTIONS } from '@dosiq/core'
+import { getRawNow, getScheduleTimezone, timezoneCityLabel, timezoneOptionsWithCurrent } from '@dosiq/core'
+import { useAuth } from '@platform/auth/hooks/useAuth'
+import { getDeviceTimezoneNow, setTravelMode, useTravelMode } from '@shared/timezone'
+import { logTimezoneChoice } from '@shared/timezone/timezoneChoiceEvent'
+import { TIMEZONE_CHOICES, TIMEZONE_ENTRY_POINTS } from '@platform/analytics/analyticsEvents'
+import SignalDot from '@shared/components/ui/SignalDot'
+import { useHomeSignal } from '@dashboard/state/todaySurfaceSignal'
 import TzIntentSheet from '@profile/components/TzIntentSheet'
 import StockFreezeSheet from '@profile/components/StockFreezeSheet'
 import StockReconcileSheet from '@profile/components/StockReconcileSheet'
@@ -239,6 +245,9 @@ export default function SettingsScreen() {
   const { setComplexity, loading: mutating } = useProfileMutation()
   const stock = useStockToggle()
   const toast = useToast()
+  const { user } = useAuth()
+  const userId = user?.id ?? null
+  const travel = useTravelMode()
 
   // 090 D-8: a densidade vem de `user_settings` (R-295); ler de `profile` marcava sempre "Automático".
   const currentComplexity = useMemo(
@@ -251,10 +260,12 @@ export default function SettingsScreen() {
     [currentComplexity],
   )
 
-  const currentTimezone = useMemo(
-    () => settings?.timezone ?? 'America/Sao_Paulo',
-    [settings],
-  )
+  const scheduleTimezone = useMemo(() => getScheduleTimezone(settings), [settings])
+  // Em modo viagem o seletor mostra o fuso da viagem: é nele que os horários aparecem.
+  const currentTimezone = travel?.travelTz ?? scheduleTimezone
+  // Sem memo: o rótulo GMT do fuso fora da lista é do instante atual (horário de verão).
+  const timezoneSignal = useHomeSignal('profile_timezone')
+  const timezoneOptions = timezoneOptionsWithCurrent(currentTimezone, getRawNow())
 
   // Effects — o anúncio da retomada/congelamento é TEXTUAL (leitor de tela), não só visual.
   const { announcement: stockAnnouncement, clearAnnouncement: clearStockAnnouncement } = stock
@@ -294,6 +305,13 @@ export default function SettingsScreen() {
   const handleSelectTimezone = useCallback(
     async (_name, value) => {
       if (!value || value === currentTimezone) return
+      // Em viagem, escolher o fuso de casa só desliga a viagem: a agenda já está nele.
+      if (travel && value === scheduleTimezone) {
+        if (userId) setTravelMode(userId, null)
+        logTimezoneChoice(TIMEZONE_CHOICES.RETURN_HOME, TIMEZONE_ENTRY_POINTS.SETTINGS)
+        toast.show('Modo viagem desligado', { variant: 'success' })
+        return
+      }
       // Sem dose futura, viagem×mudança não muda nada → persiste direto, sem prompt.
       const hasFuture = await checkFuturePendingDoses()
       if (!hasFuture) {
@@ -302,29 +320,33 @@ export default function SettingsScreen() {
       }
       setTzPrompt({ fromTz: currentTimezone, toTz: value })
     },
-    [currentTimezone, checkFuturePendingDoses, persistTimezone],
+    [currentTimezone, scheduleTimezone, travel, userId, toast, checkFuturePendingDoses, persistTimezone],
   )
 
-  // "Estou aqui só de viagem": persiste o tz, sem regenerar.
-  // tzApplying='travel'/'move' → spinner só no botão acionado (TzIntentSheet).
-  const handleTzTravel = useCallback(async () => {
-    if (!tzPrompt) return
-    setTzApplying('travel')
-    await persistTimezone(tzPrompt.toTz, { regen: false })
-    setTzApplying(false)
+  // "Estou aqui só de viagem": só a exibição muda, neste aparelho; a agenda segue no fuso de casa.
+  // tzApplying='move' → spinner só no botão acionado (TzIntentSheet).
+  const handleTzTravel = useCallback(() => {
+    if (!tzPrompt || !userId) return
+    setTravelMode(userId, { homeTz: scheduleTimezone, travelTz: tzPrompt.toTz, startedOnTz: getDeviceTimezoneNow() })
+    logTimezoneChoice(TIMEZONE_CHOICES.TRAVEL, TIMEZONE_ENTRY_POINTS.SETTINGS)
+    toast.show(`Em viagem · horários de ${timezoneCityLabel(tzPrompt.toTz)}`, { variant: 'success' })
     setTzPrompt(null)
-  }, [tzPrompt, persistTimezone])
+  }, [tzPrompt, userId, scheduleTimezone, toast])
 
   // "Me mudei": persiste o tz e re-ancora as doses futuras.
   const handleTzMove = useCallback(async () => {
     if (!tzPrompt) return
     setTzApplying('move')
-    await persistTimezone(tzPrompt.toTz, { regen: true })
+    const ok = await persistTimezone(tzPrompt.toTz, { regen: true })
+    if (ok) logTimezoneChoice(TIMEZONE_CHOICES.MOVE, TIMEZONE_ENTRY_POINTS.SETTINGS)
     setTzApplying(false)
     setTzPrompt(null)
   }, [tzPrompt, persistTimezone])
 
-  const handleTzCancel = useCallback(() => setTzPrompt(null), [])
+  const handleTzCancel = useCallback(() => {
+    logTimezoneChoice(TIMEZONE_CHOICES.CANCEL, TIMEZONE_ENTRY_POINTS.SETTINGS)
+    setTzPrompt(null)
+  }, [])
   const handleSelectDensity = useCallback(
     async (value) => {
       // Não disparar se já selecionado ou mutando
@@ -382,12 +404,13 @@ export default function SettingsScreen() {
         <View style={[styles.sectionLabel, styles.sectionLabelMargin]}>
           <Globe size={12} color={colors.text.muted} />
           <Text style={styles.sectionLabelText}>FUSO HORÁRIO</Text>
+          {timezoneSignal && <SignalDot testID="signal-dot-timezone" />}
         </View>
 
         <TimezoneCard
           loading={profileLoading}
           timezone={currentTimezone}
-          options={TIMEZONE_OPTIONS}
+          options={timezoneOptions}
           onChange={handleSelectTimezone}
         />
 

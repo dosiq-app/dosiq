@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { getTodayLocal, getNow, parseISO, addDays, describeLoadFailure } from '@dosiq/core'
+import { getTodayLocal, getNow, parseISO, addDays, describeLoadFailure, getRawNow } from '@dosiq/core'
 import { supabase } from '../../../platform/supabase/nativeSupabaseClient'
 import { stockService } from '../services/stockService'
 import { debugLog } from '@shared/utils/debugLog'
 import { onStockChanged } from '../state/stockChangedBus'
 import { supplyRunwayService } from '../services/supplyRunwayService'
 import { transformStockData, splitStockItems, attachSupplyRunway, supplyEligibleMedicineIds, supplyBuyIdsMissing, attachSupplyBuyNames } from './_stockDataTransformer'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 const STOCK_CACHE_KEY = '@dosiq/stock-snapshot'
 
@@ -61,8 +62,8 @@ async function _fetchSteps() {
  * 105 Fatia B: anota predicado e data de compra (core). Doses só dos elegíveis (lista curta, quase
  * sempre vazia). Falha nas doses ⇒ sem data (FR-010), mas o silêncio do alerta continua valendo.
  */
-async function _withSupplyRunway(items, steps) {
-  const now = getNow()
+async function _withSupplyRunway(items, steps, tz: string) {
+  const now = getNow(tz)
   let instances = []
   const eligible = supplyEligibleMedicineIds(items, steps)
   if (eligible.length > 0) {
@@ -73,7 +74,7 @@ async function _withSupplyRunway(items, steps) {
       debugLog('useStock', `Doses pendentes indisponíveis (sem data de compra): ${err?.message}`)
     }
   }
-  const annotated = attachSupplyRunway(items, { steps, instances, now })
+  const annotated = attachSupplyRunway(items, { steps, instances, now, tz })
   // Escada: o remédio da próxima etapa pode não estar na lista (cadastro arquivado, etc.).
   let summaries = []
   const missing = supplyBuyIdsMissing(annotated)
@@ -100,11 +101,12 @@ async function _fetchAndPersistStock(setState, dataRef) {
     ...item,
     _latestOpenedAt: openedAtMap[item.id] ?? null,
   }))
-  const today = getTodayLocal()
-  const transformed = transformStockData(rawWithTtl, { steps, today })
-  const { active, scheduled, inactive } = splitStockItems(await _withSupplyRunway(transformed, steps))
+  const tz = getScheduleTimezoneNow()
+  const today = getTodayLocal(tz)
+  const transformed = transformStockData(rawWithTtl, { steps, today, tz })
+  const { active, scheduled, inactive } = splitStockItems(await _withSupplyRunway(transformed, steps, tz))
   const newData = { active, scheduled, inactive, localDay: today }
-  const snapshot = { data: newData, capturedAt: getNow().toISOString(), rawData }
+  const snapshot = { data: newData, capturedAt: getRawNow().toISOString(), rawData }
   await AsyncStorage.setItem(STOCK_CACHE_KEY, JSON.stringify(snapshot))
   dataRef.current = newData
   setState({ data: newData, loading: false, error: null, stale: false, refreshing: false })
@@ -123,7 +125,7 @@ export async function _tryLoadCache(err, setState, dataRef) {
   // previsão canônica — exibir dava selo de nível falso em órfão (RC6 #948). Vale como "sem cache".
   const items = [...(parsed?.data?.active ?? []), ...(parsed?.data?.inactive ?? [])]
   if (items.some((it) => !it?.section)) throw new Error(NO_CACHE_MESSAGE)
-  const diffHours = (getNow().getTime() - parseISO(parsed.capturedAt).getTime()) / (1000 * 60 * 60)
+  const diffHours = (getRawNow().getTime() - parseISO(parsed.capturedAt).getTime()) / (1000 * 60 * 60)
   // "Cache expirado" é jargão técnico — Dona Maria não sabe o que é cache (achado no smoke 055).
   if (diffHours >= 24) throw new Error('Não identificamos conexão com a Internet e seus dados no app estão desatualizados (mais de 24h). Conecte-se à rede para atualizar.')
   dataRef.current = parsed.data
@@ -133,7 +135,8 @@ export async function _tryLoadCache(err, setState, dataRef) {
 function _setupMidnightAndAppState(loadStock, dataRef) {
   let midnightTimer
   const scheduleMidnightRefresh = () => {
-    const now = getNow()
+    // Meia-noite da AGENDA: os dois lados no mesmo relógio de parede deslocado.
+    const now = getNow(getScheduleTimezoneNow())
     const nextMidnight = addDays(now, 1)
     nextMidnight.setHours(0, 0, 0, 0)
     clearTimeout(midnightTimer)
@@ -146,7 +149,7 @@ function _setupMidnightAndAppState(loadStock, dataRef) {
   scheduleMidnightRefresh()
   const handleStateChange = (nextState) => {
     if (nextState === 'active') {
-      const today = getTodayLocal()
+      const today = getTodayLocal(getScheduleTimezoneNow())
       if (dataRef.current?.localDay && dataRef.current.localDay !== today) {
         debugLog('useStock', 'Dia alterado via background: Refreshing...')
         loadStock()

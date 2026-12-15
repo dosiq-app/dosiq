@@ -37,6 +37,8 @@ jest.mock('@notifee/react-native', () => ({
 jest.mock('@dosiq/core', () => ({
   getTodayLocal: () => '2026-11-24',
   getRawNow: () => new Date('2026-11-24T20:00:00Z'),
+  DEFAULT_TIMEZONE: 'America/Sao_Paulo',
+  getScheduleTimezone: () => 'America/Sao_Paulo',
   createCriticalAuditService: () => ({ emit: jest.fn() }),
 }))
 jest.mock('@platform/supabase/nativeSupabaseClient', () => ({ supabase: {} }))

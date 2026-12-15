@@ -44,6 +44,7 @@ import { useKeyboardVisible } from '@shared/hooks/useKeyboardVisible'
 import { useOnboarding } from '../OnboardingContext'
 import OnboardingHeader from '@features/onboarding/components/OnboardingHeader'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 // Segmentos do passo 3 (086 FR-022): "Todo dia" · "Semanal" · "Mensal" (este só sob a trava da 085).
 // "Mensal" é a escolha `mensal_30` → `intervalo_dias`/30; o patch atômico vem do core
@@ -204,7 +205,7 @@ function buildInitialValues(treatment, medicine, medicineIntakeUnit, defaults, d
     frequency: defaults.preselectedFrequency ?? '',
     weekdays: [],
     time_schedule: ['08:00'],
-    start_date: getTodayLocal(),
+    start_date: getTodayLocal(getScheduleTimezoneNow()),
   }
 }
 
@@ -252,7 +253,7 @@ export default function OnboardingTreatmentStep() {
     [treatment, medicine, medicineIntakeUnit, defaults, pen.derived],
   )
   const form = useFormState(protocolCreateSchema, { initialValues })
-  const today = useMemo(() => getTodayLocal(), [])
+  const today = useMemo(() => getTodayLocal(getScheduleTimezoneNow()), [])
   const isWeekly = form.values.frequency === FREQ_WEEKLY
   // No onboarding a única cadência em dias oferecida é "Mensal" (FR-022: "A cada X dias" fica fora).
   const isMonthly = form.values.frequency === 'intervalo_dias'

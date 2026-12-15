@@ -64,6 +64,9 @@ export const EVENTS = {
   // 120 smoke: "Agora não" / "Não mostrar de novo" no card da Hoje (adiamento 7 dias, teto 3).
   // reason (undetermined|denied|channel_blocked), snooze_count (1..3; 3 = não mostra mais), surface.
   PUSH_PERMISSION_CARD_SNOOZED: 'push_permission_card_snoozed',
+  // Escolha diante do fuso do aparelho ≠ horários exibidos. choice (TIMEZONE_CHOICES), entry_point
+  // (today_card|settings), surface. NUNCA o fuso nem a cidade: é quase localização (R-042).
+  TIMEZONE_CHOICE_MADE: 'timezone_choice_made',
   // 120 FR-007: falha ao registrar o token de push. reason = PUSH_TOKEN_FAILURE_REASONS (enum fechado,
   // NUNCA a mensagem do erro — pode carregar URL/token; RC-SEC S-5).
   PUSH_TOKEN_REGISTER_FAILED: 'push_token_register_failed',
@@ -219,3 +222,21 @@ export const STORE_REVIEW_PLACEMENTS = {
   FEEDBACK_SCREEN_TOP: 'feedback_screen_top',
 } as const
 export type StoreReviewPlacement = (typeof STORE_REVIEW_PLACEMENTS)[keyof typeof STORE_REVIEW_PLACEMENTS]
+
+// Escolha no card "Fuso diferente" / folha de intenção / Configurações. `travel` e `return_home` só
+// mudam a exibição no aparelho; `move` grava o fuso e regenera doses futuras (só emite com sucesso).
+export const TIMEZONE_CHOICES = {
+  TRAVEL: 'travel',
+  MOVE: 'move',
+  RETURN_HOME: 'return_home',
+  KEEP: 'keep',
+  NOT_NOW: 'not_now',
+  CANCEL: 'cancel',
+} as const
+export type TimezoneChoice = (typeof TIMEZONE_CHOICES)[keyof typeof TIMEZONE_CHOICES]
+
+export const TIMEZONE_ENTRY_POINTS = {
+  TODAY_CARD: 'today_card',
+  SETTINGS: 'settings',
+} as const
+export type TimezoneEntryPoint = (typeof TIMEZONE_ENTRY_POINTS)[keyof typeof TIMEZONE_ENTRY_POINTS]

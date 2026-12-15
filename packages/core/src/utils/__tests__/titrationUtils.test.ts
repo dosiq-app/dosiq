@@ -48,7 +48,7 @@ describe('resolvePendingSwitch — desde quando o switch aguarda', () => {
       { id: 'vigente', position: 1, status: 'current', started_at: '2026-07-01T03:00:00Z', duration_days: 14 },
       { id: 'pendente', position: 2, status: 'pending_confirmation', duration_days: 28 },
     ]
-    const info = resolvePendingSwitch(corrupted, '2026-07-18')
+    const info = resolvePendingSwitch(corrupted, '2026-07-18', 'America/Sao_Paulo')
     expect(info?.currentStepId).toBe('vigente')
     expect(info?.dueDay).toBe('2026-07-15')
     expect(info?.daysWaiting).toBe(3)
@@ -60,11 +60,11 @@ describe('resolvePendingSwitch — desde quando o switch aguarda', () => {
       { id: 'pendente', position: 1, status: 'pending_confirmation', duration_days: 28 },
       { id: 'futura-current', position: 2, status: 'current', started_at: '2026-07-01T03:00:00Z', duration_days: 7 },
     ]
-    expect(resolvePendingSwitch(weird, '2026-06-24')?.currentStepId).toBe('vigente')
+    expect(resolvePendingSwitch(weird, '2026-06-24', 'America/Sao_Paulo')?.currentStepId).toBe('vigente')
   })
 
   it('no dia do vencimento → 0 dias de espera ("começa hoje")', () => {
-    const info = resolvePendingSwitch(ladder(), '2026-06-24')
+    const info = resolvePendingSwitch(ladder(), '2026-06-24', 'America/Sao_Paulo')
     expect(info).toEqual({
       pendingStepId: 'step-2',
       pendingPosition: 1,
@@ -75,60 +75,60 @@ describe('resolvePendingSwitch — desde quando o switch aguarda', () => {
   })
 
   it('§7.2 — vencida há 12 dias (o caso do banner amber)', () => {
-    expect(resolvePendingSwitch(ladder(), '2026-07-06')?.daysWaiting).toBe(12)
+    expect(resolvePendingSwitch(ladder(), '2026-07-06', 'America/Sao_Paulo')?.daysWaiting).toBe(12)
   })
 
   it('§3.2 — o dia 3 é alcançável (frase de contexto)', () => {
-    expect(resolvePendingSwitch(ladder(), '2026-06-27')?.daysWaiting).toBe(3)
+    expect(resolvePendingSwitch(ladder(), '2026-06-27', 'America/Sao_Paulo')?.daysWaiting).toBe(3)
   })
 
   it('editar a escada NÃO desloca o "desde" (é o que updated_at faria)', () => {
     // A etapa pendente muda de dose/duração; a âncora é a VIGENTE → dueDay estável.
     const editada = ladder([{}, { dose: 1, duration_days: 56 }])
-    expect(resolvePendingSwitch(editada, '2026-07-06')?.dueDay).toBe('2026-06-24')
+    expect(resolvePendingSwitch(editada, '2026-07-06', 'America/Sao_Paulo')?.dueDay).toBe('2026-06-24')
   })
 
   it('[Ajustar duração] na vigente MOVE o "desde" junto (comportamento correto)', () => {
     const esticada = ladder([{ duration_days: 21 }]) // 14 → 21 dias
-    const info = resolvePendingSwitch(esticada, '2026-07-06')
+    const info = resolvePendingSwitch(esticada, '2026-07-06', 'America/Sao_Paulo')
     expect(info?.dueDay).toBe('2026-07-01')
     expect(info?.daysWaiting).toBe(5)
   })
 
   it('sem etapa pendente → null (nada a exibir)', () => {
     const semPendente = ladder([{}, { status: 'upcoming' }])
-    expect(resolvePendingSwitch(semPendente, '2026-07-06')).toBeNull()
+    expect(resolvePendingSwitch(semPendente, '2026-07-06', 'America/Sao_Paulo')).toBeNull()
   })
 
   it('tratamento pausado (sem etapa vigente) → null, não inventa data', () => {
     const pausada = ladder([{ status: 'completed' }])
-    expect(resolvePendingSwitch(pausada, '2026-07-06')).toBeNull()
+    expect(resolvePendingSwitch(pausada, '2026-07-06', 'America/Sao_Paulo')).toBeNull()
   })
 
   it('vigente CONTÍNUA com pendente é incoerente → null', () => {
     const incoerente = ladder([{ duration_days: null }])
-    expect(resolvePendingSwitch(incoerente, '2026-07-06')).toBeNull()
+    expect(resolvePendingSwitch(incoerente, '2026-07-06', 'America/Sao_Paulo')).toBeNull()
   })
 
   it('vigente sem started_at (dormente) → null (sem âncora não há vencimento)', () => {
     const dormente = ladder([{ started_at: null }])
-    expect(resolvePendingSwitch(dormente, '2026-07-06')).toBeNull()
+    expect(resolvePendingSwitch(dormente, '2026-07-06', 'America/Sao_Paulo')).toBeNull()
   })
 
   it('pendência ANTES do vencimento → piso 0, nunca negativo', () => {
-    expect(resolvePendingSwitch(ladder(), '2026-06-20')?.daysWaiting).toBe(0)
+    expect(resolvePendingSwitch(ladder(), '2026-06-20', 'America/Sao_Paulo')?.daysWaiting).toBe(0)
   })
 
   it('degenerados: escada vazia/null/undefined e todayLocal vazio → null', () => {
-    expect(resolvePendingSwitch([], '2026-07-06')).toBeNull()
-    expect(resolvePendingSwitch(null, '2026-07-06')).toBeNull()
-    expect(resolvePendingSwitch(undefined, '2026-07-06')).toBeNull()
-    expect(resolvePendingSwitch(ladder(), '')).toBeNull()
+    expect(resolvePendingSwitch([], '2026-07-06', 'America/Sao_Paulo')).toBeNull()
+    expect(resolvePendingSwitch(null, '2026-07-06', 'America/Sao_Paulo')).toBeNull()
+    expect(resolvePendingSwitch(undefined, '2026-07-06', 'America/Sao_Paulo')).toBeNull()
+    expect(resolvePendingSwitch(ladder(), '', 'America/Sao_Paulo')).toBeNull()
   })
 
   it('ordena por position (escada fora de ordem não confunde a âncora)', () => {
     const fora = [...ladder()].reverse()
-    expect(resolvePendingSwitch(fora, '2026-07-06')?.currentStepId).toBe('step-1')
+    expect(resolvePendingSwitch(fora, '2026-07-06', 'America/Sao_Paulo')?.currentStepId).toBe('step-1')
   })
 })
 
@@ -236,12 +236,12 @@ describe('resolveManualNextStep — pendência SEM PRAZO (vigente contínua)', (
 
   // 🔴 REGRESSÃO — as duas invariantes que o F5.5 não pode quebrar.
   it('o Hoje NÃO ganha card: resolvePendingSwitch segue null com vigente contínua', () => {
-    expect(resolvePendingSwitch(manual(), '2026-07-19')).toBeNull()
+    expect(resolvePendingSwitch(manual(), '2026-07-19', 'America/Sao_Paulo')).toBeNull()
   })
 
   it('a etapa cadastrada é INERTE: o motor não reivindica nem notifica', () => {
     const engineSteps = manual().map((s) => ({ ...s, medicine_id: `med-${s.position}` }))
-    expect(resolveTitrationAdvance(engineSteps, '2027-01-01')).toBeNull()
+    expect(resolveTitrationAdvance(engineSteps, '2027-01-01', 'America/Sao_Paulo')).toBeNull()
   })
 })
 

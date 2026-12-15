@@ -54,7 +54,8 @@ jest.mock('expo-intent-launcher', () => ({
 
 jest.mock('@dosiq/core', () => ({
   ...jest.requireActual('@dosiq/core'),
-  getNow: () => new Date(2026, 9, 3, 23, 30), // 03/10 23h30 local — dia local, não UTC (R-020)
+  // 03/10 23h30 na agenda — o `to` é o dia da agenda, não o dia UTC (R-020)
+  getTodayLocal: () => '2026-10-03',
 }))
 
 import { Platform } from 'react-native'

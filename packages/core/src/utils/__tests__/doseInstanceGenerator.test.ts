@@ -341,13 +341,13 @@ describe('generateInstances — casos de borda', () => {
   })
 
   it('time_schedule vazio → []', () => {
-    expect(generateInstances({ ...baseProtocol, time_schedule: [] }, '2026-05-10T00:00:00-03:00', '2026-05-10T23:59:59-03:00')).toEqual([])
+    expect(generateInstances({ ...baseProtocol, time_schedule: [] }, '2026-05-10T00:00:00-03:00', '2026-05-10T23:59:59-03:00', 'America/Sao_Paulo')).toEqual([])
   })
 
   it('protocolo nulo ou janela invertida → []', () => {
-    expect(generateInstances(null, '2026-05-10', '2026-05-11')).toEqual([])
+    expect(generateInstances(null, '2026-05-10', '2026-05-11', 'America/Sao_Paulo')).toEqual([])
     expect(
-      generateInstances(baseProtocol, '2026-05-12T00:00:00-03:00', '2026-05-10T00:00:00-03:00')
+      generateInstances(baseProtocol, '2026-05-12T00:00:00-03:00', '2026-05-10T00:00:00-03:00', 'America/Sao_Paulo')
     ).toEqual([])
   })
 

@@ -22,7 +22,8 @@ import ScreenContainer from '@shared/components/ui/ScreenContainer'
 import LoadingState from '@shared/components/states/LoadingState'
 import EmptyState from '@shared/components/states/EmptyState'
 import ErrorState from '@shared/components/states/ErrorState'
-import { getPeriodFromTime, getNow, getUserTime, parseISO, getTodayLocal, DEFAULT_TZ, summarizeTrackedProfile, isInjectable } from '@dosiq/core'
+import { getPeriodFromTime, getNow, getUserTime, parseISO, getTodayLocal, summarizeTrackedProfile, isInjectable } from '@dosiq/core'
+import { useDisplayTimezone, useDeviceTimezone, DoseTimezoneListCaption } from '@shared/timezone'
 import { useTodayMeasures } from '@measures/hooks/useTodayMeasures'
 import AdherenceDayCard from '@dashboard/components/AdherenceDayCard'
 import TreatmentWeekModule from '@dashboard/components/TreatmentWeekModule'
@@ -55,6 +56,8 @@ import { navigateCrossTab } from '@navigation/navigateCrossTab'
 import { useStockUpsell } from '@dashboard/hooks/useStockUpsell'
 import { useOemBatteryAssistant } from '@features/oemAssistant/hooks/useOemBatteryAssistant'
 import OemBatteryAssistantCard from '@features/oemAssistant/components/OemBatteryAssistantCard'
+import TimezoneMismatchCard from '@dashboard/components/TimezoneMismatchCard'
+import { useTimezoneMismatch } from '@dashboard/hooks/useTimezoneMismatch'
 import { useTodaySurfaces } from '@dashboard/hooks/useTodaySurfaces'
 import { useTodaySetup } from '@dashboard/hooks/useTodaySetup'
 import TodaySetupSlot from '@dashboard/components/TodaySetupSlot'
@@ -118,8 +121,8 @@ function _groupTimeline(timeline, isComplex) {
 }
 
 // Calcula estado inicial de expansão dos turnos
-function _computeInitialExpanded(shifts, groupedTimeline) {
-  const now = getNow()
+function _computeInitialExpanded(shifts, groupedTimeline, tz: string) {
+  const now = getNow(tz)
   const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   const currentShift = getPeriodFromTime(timeStr)
 
@@ -186,10 +189,11 @@ function _resolveMedicineName(modalProtocol, medicines) {
 }
 
 // Extrai dados do header a partir dos dados do usuário
-function _buildHeaderData(user) {
+// D-1 (spec 139): data e saudação do header seguem o fuso do APARELHO (onde a pessoa está).
+export function _buildHeaderData(user, deviceTz: string) {
   const fullUserName = user?.name || user?.email?.split('@')[0] || 'Usuário'
   const firstName = fullUserName.trim().split(' ')[0]
-  const todayFormatted = getNow().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+  const todayFormatted = getNow(deviceTz).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
   return { greeting: `Olá, ${firstName}`, todayFormatted }
 }
 
@@ -221,6 +225,7 @@ function OptionalDoseSection({ title, subtitle = null, doses = [], onRegister, k
       <View style={styles.agendaHeader}>
         <Text style={styles.agendaTitle}>{title}</Text>
         {subtitle ? <Text style={styles.agendaSubtitle}>{subtitle}</Text> : null}
+        <DoseTimezoneListCaption />
       </View>
       {doses.map((dose) => (
         <DoseTimelineCard key={`${keyPrefix}-${dose.id}`} dose={dose} onRegister={onRegister} isCarryOver={isCarryOver} />
@@ -371,18 +376,19 @@ function TodaySpeedDial({ protocols, speedDialOpen, setSpeedDialOpen, setMeasure
 // dose) relê o estoque. Sem isto os dias congelavam no 1º render (achado no smoke 28/09).
 function TodayStockSource({ refreshKey, onChange, protocols }) {
   const { data: stockData, refresh, loading: stockLoading } = useStock()
+  const scheduleTz = useDisplayTimezone()
   const firstKey = useRef(refreshKey)
   const focusedOnce = useRef(false)
   const alerts = useMemo(() => deriveStockAlerts(stockData?.active), [stockData])
   // 105 G-B5: próxima compra (mensal / etapa de passagem), ≤ 7 dias.
   // 125 FR-034: + início futuro sem estoque para a 1ª dose (mesmo aviso, mesma janela).
   const supplyNotices = useMemo(() => {
-    const today = stockData?.localDay ?? getTodayLocal()
+    const today = stockData?.localDay ?? getTodayLocal(scheduleTz)
     return [
       ...deriveSupplyNotices(stockData?.active, today, protocols),
       ...deriveScheduledStartNotices(stockData?.scheduled, today),
     ]
-  }, [stockData, protocols])
+  }, [stockData, protocols, scheduleTz])
   useEffect(() => {
     if (refreshKey === firstKey.current) return
     refresh(true)
@@ -410,7 +416,7 @@ function TodayStockSource({ refreshKey, onChange, protocols }) {
 
 const EMPTY_STOCK = { alerts: [], supplyNotices: [], ready: false }
 
-function TodayAlertView({ alert, surfaces, pushReach, remindableProtocols, oemReason, onOemAdjust, onOemDismiss, applyUpdate, emphasis = true }: any) {
+function TodayAlertView({ alert, surfaces, pushReach, remindableProtocols, oemReason, onOemAdjust, onOemDismiss, applyUpdate, tzMismatch, emphasis = true }: any) {
   if (!alert) return null
   switch (alert.kind) {
     case 'push':
@@ -419,6 +425,8 @@ function TodayAlertView({ alert, surfaces, pushReach, remindableProtocols, oemRe
       return <OemBatteryAssistantCard reason={oemReason as 'restricted' | 'battery'} onAdjust={onOemAdjust} onDismiss={onOemDismiss} emphasis={emphasis} />
     case 'ota':
       return <TodayOtaCard onApply={applyUpdate} />
+    case 'timezone':
+      return <TimezoneMismatchCard deviceTz={tzMismatch.deviceTz} scheduleTz={tzMismatch.scheduleTz} userId={tzMismatch.userId} returnHomeTz={tzMismatch.returnHomeTz} travelHomeTz={tzMismatch.travelHomeTz} onKeep={tzMismatch.dismiss} emphasis={emphasis} />
     default:
       return (
         <TodayAlertCard
@@ -459,13 +467,15 @@ function TodayPrioritySection({
 }: any) {
   // States
   const [stockSource, setStockSource] = useState(EMPTY_STOCK)
+  const scheduleTz = useDisplayTimezone()
   // Memos
   const unloggedGroups = useMemo(() => groupUnloggedDoses(timeline), [timeline])
   // Hooks de elegibilidade
   const { enabled: stockTrackingEnabled } = useStockTracking()
-  const { visible: stockUpsellVisible, dismiss: dismissStockUpsell } = useStockUpsell(data?.timezone)
+  const { visible: stockUpsellVisible, dismiss: dismissStockUpsell } = useStockUpsell(data?.timezone ?? scheduleTz)
   // 120 E-7: alcance do push — fonte única do card de permissão e do gate do card de bateria (S-2).
   const { reach: pushReach, remindable: remindableProtocols } = useTodayPushPermission({ data, protocols, scheduledProtocols })
+  const tzMismatch = useTimezoneMismatch(data?.user?.id ?? null, protocols ?? [])
   const { eligible: oemEligible, dismissed: oemDismissed, reason: oemReason, dismiss: dismissOem } = useOemBatteryAssistant({ hasTreatment: hasRemindableTreatment(protocols), pushUsable: pushReach.usable })
   const { updateReady, applyUpdate } = useOtaUpdate()
   const surfaces = useTodaySurfaces({
@@ -475,6 +485,7 @@ function TodayPrioritySection({
     oem: { eligible: oemEligible, dismissed: oemDismissed, reason: oemReason ?? null },
     // 120 C (C-4): OTA pronto é alerta TÉCNICO #7 (não mais nudge); espera ocioso como antes (E-8).
     otaReady: !!updateReady && otaIdle,
+    timezone: tzMismatch.candidate,
     stockUpsellVisible,
     nudge: nudgeApi.nudge,
     stockAlerts: stockTrackingEnabled ? stockSource.alerts : [],
@@ -529,6 +540,7 @@ function TodayPrioritySection({
         onOemAdjust={() => navigation?.navigate?.(ROUTES.OEM_BATTERY_ASSISTANT)}
         onOemDismiss={dismissOem}
         applyUpdate={applyUpdate}
+        tzMismatch={tzMismatch}
       />
     )
   }
@@ -576,7 +588,8 @@ function useTreatmentWeekSlot({ wedge, timeline, protocols, data, setBulkModal, 
   // do módulo ⇒ Hoje de sempre (INV-4).
   // 124 B (FR-012/014): com > 1 elegível, o módulo segue a seleção (padrão por regra, manual na sessão);
   // enquanto as leituras não voltam, vale a regra da A (fallback).
-  const timezone = data?.timezone || DEFAULT_TZ
+  const scheduleTz = useDisplayTimezone()
+  const timezone = data?.timezone ?? scheduleTz
   const eligible = wedge?.eligible ?? EMPTY
   const tracked = useTrackedSelection({
     userId: data?.user?.id ?? null,
@@ -608,11 +621,11 @@ function useTreatmentWeekSlot({ wedge, timeline, protocols, data, setBulkModal, 
       profile={profile}
       medicineName={wedgeProtocol?.medicine?.name ?? null}
       treatmentStart={wedge?.wedgeStart ?? null}
-      timezone={data?.timezone || DEFAULT_TZ}
+      timezone={timezone}
       reloadKey={data?.capturedAt}
       nowKey={now instanceof Date ? now.getTime() : 0}
       protocol={wedgeProtocol}
-      onRegisterEarly={(instance: any) => setBulkModal(earlyRegisterModal(instance, wedgeProtocol, data?.timezone || DEFAULT_TZ))}
+      onRegisterEarly={(instance: any) => setBulkModal(earlyRegisterModal(instance, wedgeProtocol, timezone))}
       onOpenTreatment={navigateToTreatmentDetail}
       onAdjustTreatment={openTreatmentEdit}
       isWedge={moduleIsWedge}
@@ -675,7 +688,9 @@ function TodayScreenContent({
     instanceId: d.instanceId,
   })), [priorityDoses])
 
-  const { greeting, todayFormatted } = _buildHeaderData(data?.user)
+  const deviceTz = useDeviceTimezone()
+  const scheduleTz = useDisplayTimezone()
+  const { greeting, todayFormatted } = _buildHeaderData(data?.user, deviceTz)
   const adherenceTrend = stats.hasPreviousData
     ? `${stats.trend >= 0 ? '+' : ''}${stats.trend}% vs semana anterior`
     : ''
@@ -692,12 +707,12 @@ function TodayScreenContent({
     [weekProtocolId, trackedProtocolIds, timeline],
   )
   const setup = useTodaySetup({ data, stale, onScreenProtocolIds })
-  const setupTime = getNow()
+  const setupTime = getNow(data?.timezone ?? scheduleTz)
   const renderSetup = (emphasis: boolean) => (
     <TodaySetupSlot
       setup={setup}
       protocols={[...(protocols ?? []), ...(scheduledProtocols ?? [])]}
-      today={data?.localDay ?? getTodayLocal()}
+      today={data?.localDay ?? getTodayLocal(data?.timezone ?? scheduleTz)}
       nowTime={`${String(setupTime.getHours()).padStart(2, '0')}:${String(setupTime.getMinutes()).padStart(2, '0')}`}
       refresh={refresh}
       emphasis={emphasis}
@@ -755,6 +770,7 @@ function TodayScreenContent({
           <>
             <View style={styles.agendaHeader} onLayout={(e) => { agendaY.current = e.nativeEvent.layout.y }}>
               <Text style={styles.agendaTitle}>Agenda de Hoje</Text>
+              <DoseTimezoneListCaption />
             </View>
             <TodayAgendaContent
               protocols={protocols} hasAnyTreatment={hasAnyTreatment} nextDoseLabel={nextDoseLabel}
@@ -884,7 +900,7 @@ function TodayAgendaContent({ protocols, hasAnyTreatment, nextDoseLabel, isCompl
   })
 }
 
-function _extractTodayScreenData(data) {
+function _extractTodayScreenData(data, scheduleTz: string) {
   const {
     timeline = [],
     carryOver = [],
@@ -895,7 +911,7 @@ function _extractTodayScreenData(data) {
     stats = { expected: 0, taken: 0, score: 0 },
     user = null,
     localDay = null,
-    timezone = 'America/Sao_Paulo',
+    timezone = scheduleTz,
   } = data || {}
 
   return {
@@ -927,6 +943,7 @@ export default function TodayScreen({ route, navigation }) {
   const [deliveredDose, setDeliveredDose] = useState(null)
 
   const { data, loading, error, stale, refresh, now } = useTodayData()
+  const scheduleTz = useDisplayTimezone()
 
   // Pre-resolve optional chains do data para reduzir complexidade ciclomática
   const {
@@ -940,7 +957,7 @@ export default function TodayScreen({ route, navigation }) {
     user,
     currentDay,
     timezone,
-  } = useMemo(() => _extractTodayScreenData(data), [data])
+  } = useMemo(() => _extractTodayScreenData(data, scheduleTz), [data, scheduleTz])
 
   // 086 RC2 D-13: "Nenhuma dose hoje" × "primeiro uso". Agendados = ativos que ainda não começaram.
   const hasAnyTreatment = protocols.length > 0 || scheduledProtocols.length > 0
@@ -952,8 +969,8 @@ export default function TodayScreen({ route, navigation }) {
     Object.fromEntries(protocols.map((p: any) => [p.medicine_id, p.medicine?.therapeutic_class_code ?? null]))
   ), [protocols])
   const nextDoseLabel = useMemo(
-    () => summarizeNextDose([...protocols, ...scheduledProtocols], getNow()),
-    [protocols, scheduledProtocols]
+    () => summarizeNextDose([...protocols, ...scheduledProtocols], getNow(timezone)),
+    [protocols, scheduledProtocols, timezone]
   )
 
   // 1. Lógica de Persona: Threshold de complexidade adaptativa (Wave 10A)
@@ -978,7 +995,7 @@ export default function TodayScreen({ route, navigation }) {
 
   // Heurística de Expansão Inicial - Ajuste de Estado no Render (React 19 Pattern)
   if (currentDay && currentDay !== lastHeuristicDay) {
-    setExpandedShifts(_computeInitialExpanded(shifts, groupedTimeline))
+    setExpandedShifts(_computeInitialExpanded(shifts, groupedTimeline, timezone))
     setLastHeuristicDay(currentDay)
   }
 

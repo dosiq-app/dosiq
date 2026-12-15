@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet } from 'react-native'
 import { colors } from '@shared/styles/tokens'
 import DoseListItem from './DoseListItem'
+import { DoseTimezoneListCaption } from '@shared/timezone'
 
 /**
  * @param {{
@@ -16,6 +17,7 @@ export default function UpcomingDosesList({ zones, onRegister }) {
     return (
       <View style={styles.section} key={title}>
         <Text style={styles.sectionTitle}>{title}</Text>
+        <DoseTimezoneListCaption />
         {doses.map((dose) => (
           <DoseListItem
             key={dose.id}

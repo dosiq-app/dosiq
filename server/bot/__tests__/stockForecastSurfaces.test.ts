@@ -94,7 +94,7 @@ async function chatbotOf(c: (typeof STOCK_FORECAST_CASES)[number]) {
     maybeSingle: () => Promise.resolve({ data: { stock_tracking_enabled: true }, error: null }),
     then: (ok: any) => Promise.resolve(thenQueue.shift() ?? { data: [], error: null }).then(ok),
   };
-  const data: any = await fetchChatbotContextData({ supabase: client, getUserId: async () => 'user-1' });
+  const data: any = await fetchChatbotContextData({ supabase: client, getUserId: async () => 'user-1', timezone: 'America/Sao_Paulo' });
   const entry = data.stockSummary[0];
   if (!entry) return null;
   const { medicine: _m, ...rest } = entry;

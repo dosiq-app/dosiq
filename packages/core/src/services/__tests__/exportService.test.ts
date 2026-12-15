@@ -59,7 +59,7 @@ describe('createExportService.collectBundle', () => {
 
   it('busca todas as seções do escopo completo e identifica o titular', async () => {
     const { client, tables } = makeClient(ROWS)
-    const bundle = await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE)
+    const bundle = await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE, null, 'America/Sao_Paulo')
 
     expect(tables).toEqual(
       expect.arrayContaining(['user_settings', 'medicines', 'protocols', 'medicine_logs', 'biomarkers_log']),
@@ -76,7 +76,7 @@ describe('createExportService.collectBundle', () => {
       includeBiomarkers: false,
       includeProfile: false,
       includeProtocols: false,
-    })
+    }, null, 'America/Sao_Paulo')
 
     expect(tables).not.toContain('biomarkers_log')
     expect(tables).not.toContain('protocols')
@@ -84,7 +84,7 @@ describe('createExportService.collectBundle', () => {
 
   it('perfil é lido pela allowlist — verification_token nunca é selecionado', async () => {
     const { client, calls } = makeClient(ROWS)
-    await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE)
+    await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE, null, 'America/Sao_Paulo')
 
     const profileSelect = calls.find((c) => c.startsWith('user_settings:select:display_name'))
     expect(profileSelect).toBeDefined()
@@ -96,7 +96,7 @@ describe('createExportService.collectBundle', () => {
       ...ROWS,
       user_settings: [{ ...PROFILE_ROW, stock_tracking_enabled: false }],
     })
-    const bundle = await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE)
+    const bundle = await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE, null, 'America/Sao_Paulo')
 
     // `stockTracked` reflete a preferência (metadado), mas NÃO gateia os dados: `stock` traz os
     // medicamentos com lotes/compras congelados — dado do titular, art. 18.
@@ -110,7 +110,7 @@ describe('createExportService.collectBundle', () => {
     await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE, {
       start: new Date(2026, 6, 1),
       end: new Date(2026, 6, 31),
-    })
+    }, 'America/Sao_Paulo')
 
     expect(calls.filter((c) => c.includes(':gte:') || c.includes(':lte:')).every((c) => c.startsWith('medicine_logs:'))).toBe(true)
     expect(calls.some((c) => c.startsWith('medicine_logs:gte:'))).toBe(true)
@@ -121,7 +121,7 @@ describe('createExportService.collectBundle', () => {
     await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE, {
       start: new Date(2026, 6, 1),
       end: null,
-    })
+    }, 'America/Sao_Paulo')
 
     expect(calls.some((c) => c.startsWith('medicine_logs:gte:'))).toBe(true)
     expect(calls.some((c) => c.includes(':lte:'))).toBe(false)
@@ -132,7 +132,7 @@ describe('createExportService.collectBundle', () => {
     await createExportService({ client, getUserId }).collectBundle(FULL_EXPORT_SCOPE, {
       start: null,
       end: new Date(2026, 6, 31),
-    })
+    }, 'America/Sao_Paulo')
 
     expect(calls.some((c) => c.startsWith('medicine_logs:lte:'))).toBe(true)
     expect(calls.some((c) => c.includes(':gte:'))).toBe(false)
@@ -142,7 +142,7 @@ describe('createExportService.collectBundle', () => {
 describe('createExportService.buildExport', () => {
   it('JSON: nome de arquivo com timestamp local + conteúdo parseável', async () => {
     const { client } = makeClient(ROWS)
-    const file = await createExportService({ client, getUserId }).buildExport({
+    const file = await createExportService({ client, getUserId }).buildExport({ timezone: 'America/Sao_Paulo',
       format: 'json',
       scope: FULL_EXPORT_SCOPE,
       now: new Date(2026, 6, 13, 9, 5),
@@ -155,7 +155,7 @@ describe('createExportService.buildExport', () => {
 
   it('CSV: BOM + seção de medidas presente', async () => {
     const { client } = makeClient(ROWS)
-    const file = await createExportService({ client, getUserId }).buildExport({
+    const file = await createExportService({ client, getUserId }).buildExport({ timezone: 'America/Sao_Paulo',
       format: 'csv',
       scope: FULL_EXPORT_SCOPE,
       now: new Date(2026, 6, 13, 9, 5),

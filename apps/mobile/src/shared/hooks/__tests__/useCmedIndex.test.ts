@@ -34,7 +34,7 @@ jest.mock('@dosiq/core', () => {
 
 jest.mock('@dosiq/core/utils/dateUtils', () => {
   const actual = jest.requireActual('@dosiq/core/utils/dateUtils')
-  return { ...actual, getNow: () => new Date('2026-10-13T12:00:00.000Z') }
+  return { ...actual, getNow: () => new Date('2026-10-13T12:00:00.000Z'), getRawNow: () => new Date('2026-10-13T12:00:00.000Z') }
 })
 
 import { renderHook, waitFor } from '@testing-library/react-native'

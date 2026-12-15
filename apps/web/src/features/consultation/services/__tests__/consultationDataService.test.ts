@@ -68,8 +68,10 @@ vi.mock('@utils/titrationUtils', () => ({
 
 // Mock do dateUtils
 vi.mock('@utils/dateUtils', () => ({
+  DEFAULT_TIMEZONE: 'America/Sao_Paulo',
   parseLocalDate: (dateStr) => new Date(dateStr + 'T00:00:00'),
   getNow: () => new Date('2026-02-26T12:00:00'),
+  getTodayLocal: () => '2026-02-26',
   getServerTimestamp: () => '2026-02-26T12:00:00.000Z',
   parseISO: (str) => new Date(str),
   addDays: (date, days) => {

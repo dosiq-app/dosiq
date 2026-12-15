@@ -12,18 +12,23 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import * as LucideIcons from 'lucide-react-native'
 const { Plane, Home } = LucideIcons as any
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
-import { TIMEZONE_OPTIONS } from '@dosiq/core'
+import { timezoneCityLabel } from '@dosiq/core'
 
-/** Nome curto da cidade a partir do label de TIMEZONE_OPTIONS (nunca o IANA cru). */
-function cityLabel(value) {
-  const opt = TIMEZONE_OPTIONS.find((o) => o.value === value)
-  return opt ? opt.label.split(',')[0].trim() : value
-}
-
-export default function TzIntentSheet({ prompt, applying, onTravel, onMove, onCancel }) {
+/**
+ * `context`: 'settings' = a pessoa escolheu outro fuso no Perfil; 'device' = o card da Hoje viu o
+ * aparelho em outro fuso que a agenda (toTz = aparelho, fromTz = agenda).
+ */
+export default function TzIntentSheet({ prompt, applying, onTravel, onMove, onCancel, context = 'settings' }: {
+  prompt: { fromTz: string; toTz: string } | null
+  applying: false | 'travel' | 'move'
+  onTravel: () => void
+  onMove: () => void
+  onCancel: () => void
+  context?: 'settings' | 'device'
+}) {
   if (!prompt) return null
-  const cidadeNova = cityLabel(prompt.toTz)
-  const cidadeAntiga = cityLabel(prompt.fromTz)
+  const cidadeNova = timezoneCityLabel(prompt.toTz)
+  const cidadeAntiga = timezoneCityLabel(prompt.fromTz)
 
   return (
     <Modal
@@ -40,28 +45,40 @@ export default function TzIntentSheet({ prompt, applying, onTravel, onMove, onCa
       <SafeAreaView edges={['bottom']} style={styles.sheet}>
         <View style={styles.handle} />
 
-        <Text style={styles.title}>Seu fuso horário mudou</Text>
-        <Text style={styles.description}>
-          Você alterou para {cidadeNova}, antes era {cidadeAntiga}. O que fazer com os
-          horários das suas doses?
-        </Text>
+        {context === 'device' ? (
+          <>
+            <Text style={styles.title}>Usar o fuso de {cidadeNova}?</Text>
+            <Text style={styles.description}>
+              Suas doses seguem o horário de {cidadeAntiga}. O que fazer com os horários delas?
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.title}>Seu fuso horário mudou</Text>
+            <Text style={styles.description}>
+              Você alterou para {cidadeNova}, antes era {cidadeAntiga}. O que fazer com os
+              horários das suas doses?
+            </Text>
+          </>
+        )}
 
         <Pressable
           onPress={onTravel}
           disabled={!!applying}
-          style={({ pressed }) => [styles.optionPrimary, (pressed || !!applying) && styles.pressed]}
+          style={({ pressed }) => [styles.option, (pressed || !!applying) && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Estou aqui só de viagem"
         >
           {applying === 'travel' ? (
-            <ActivityIndicator size="small" color={colors.text.inverse} />
+            <ActivityIndicator size="small" color={colors.brand.primary} />
           ) : (
             <View style={styles.optionInner}>
-              <Plane size={20} color={colors.text.inverse} strokeWidth={2} />
+              <Plane size={20} color={colors.brand.primary} strokeWidth={2} />
               <View style={styles.optionTextWrap}>
-                <Text style={styles.optionPrimaryLabel}>Estou aqui só de viagem</Text>
-                <Text style={styles.optionPrimaryDesc}>
-                  Mantemos a agenda original das suas doses, mas elas aparecem no fuso horário daqui.
+                <Text style={styles.optionLabel}>Estou aqui só de viagem</Text>
+                <Text style={styles.optionDesc}>
+                  Suas doses continuam na hora de{' '}
+                  <Text style={styles.optionDescStrong}>{cidadeAntiga}</Text>, só que recalculadas pro relógio daqui.
                 </Text>
               </View>
             </View>
@@ -71,19 +88,20 @@ export default function TzIntentSheet({ prompt, applying, onTravel, onMove, onCa
         <Pressable
           onPress={onMove}
           disabled={!!applying}
-          style={({ pressed }) => [styles.optionSecondary, (pressed || !!applying) && styles.pressed]}
+          style={({ pressed }) => [styles.option, (pressed || !!applying) && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={`Me mudei para ${cidadeNova}`}
         >
           {applying === 'move' ? (
-            <ActivityIndicator size="small" color={colors.primary[600]} />
+            <ActivityIndicator size="small" color={colors.brand.primary} />
           ) : (
             <View style={styles.optionInner}>
-              <Home size={20} color={colors.primary[600]} strokeWidth={2} />
+              <Home size={20} color={colors.brand.primary} strokeWidth={2} />
               <View style={styles.optionTextWrap}>
-                <Text style={styles.optionSecondaryLabel}>Me mudei para {cidadeNova}</Text>
-                <Text style={styles.optionSecondaryDesc}>
-                  Alteramos a agenda de todas as suas doses para o horário local daqui.
+                <Text style={styles.optionLabel}>Me mudei para {cidadeNova}</Text>
+                <Text style={styles.optionDesc}>
+                  Suas doses permanecem no horário original, agora no fuso de{' '}
+                  <Text style={styles.optionDescStrong}>{cidadeNova}</Text>.
                 </Text>
               </View>
             </View>
@@ -142,21 +160,12 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: spacing[5],
   },
-  optionPrimary: {
+  option: {
     minHeight: 64,
     borderRadius: borderRadius.lg,
-    backgroundColor: colors.primary[500],
-    justifyContent: 'center',
-    paddingHorizontal: spacing[4],
-    paddingVertical: spacing[3],
-    marginBottom: spacing[3],
-  },
-  optionSecondary: {
-    minHeight: 64,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.primary[500],
-    backgroundColor: colors.primary[50],
+    borderWidth: 1,
+    borderColor: colors.border.default,
+    backgroundColor: colors.bg.card,
     justifyContent: 'center',
     paddingHorizontal: spacing[4],
     paddingVertical: spacing[3],
@@ -170,41 +179,31 @@ const styles = StyleSheet.create({
   optionTextWrap: {
     flex: 1,
   },
-  optionPrimaryLabel: {
+  optionLabel: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.text.inverse,
+    color: colors.text.primary,
     marginBottom: 2,
   },
-  optionPrimaryDesc: {
-    fontSize: 12,
-    color: colors.text.inverse,
-    opacity: 0.9,
-    lineHeight: 16,
-  },
-  optionSecondaryLabel: {
-    fontSize: 15,
+  optionDescStrong: {
     fontWeight: '700',
-    color: colors.primary[700],
-    marginBottom: 2,
+    color: colors.text.primary,
   },
-  optionSecondaryDesc: {
+  optionDesc: {
     fontSize: 12,
     color: colors.text.secondary,
     lineHeight: 16,
   },
   btnCancel: {
-    height: 52,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: colors.border.default,
+    height: 44,
+    marginTop: spacing[1],
     alignItems: 'center',
     justifyContent: 'center',
   },
   btnCancelText: {
     fontSize: 15,
     fontWeight: '600',
-    color: colors.text.primary,
+    color: colors.text.secondary,
   },
   pressed: {
     opacity: 0.85,

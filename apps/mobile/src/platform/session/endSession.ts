@@ -30,6 +30,8 @@ import { EVENTS, SURFACES } from '@platform/analytics/analyticsEvents'
 import { wipeLocalUserData, SESSION_ENDED_REASON_KEY, LIVE_ACTIVITY_PUSH_TOKEN_KEY } from './localDataWipe'
 // 120 C: o sinal das casas (ponto nas abas) vive em memória — limpa junto do storage.
 import { setSignalHomes } from '@dashboard/state/todaySurfaceSignal'
+import { resetScheduleTimezone } from '@shared/timezone/scheduleTimezone'
+import { resetTravelMode } from '@shared/timezone/travelMode'
 
 export type EndSessionReason = 'logout' | 'deleted' | 'invalid'
 
@@ -137,6 +139,8 @@ async function runEndSession(reason: EndSessionReason): Promise<EndSessionResult
 
   await wipeLocalUserData()
   setSignalHomes([])
+  resetScheduleTimezone()
+  resetTravelMode()
   if (auditDiscarded > 0 && __DEV__) {
     console.warn(`[endSession] ${reason}: ${auditDiscarded} evento(s) de auditoria descartado(s)`)
   }
@@ -165,5 +169,7 @@ export async function handleExternalSignOut(): Promise<void> {
   await AsyncStorage.setItem(SESSION_ENDED_REASON_KEY, 'invalid').catch(() => {})
   await wipeLocalUserData()
   setSignalHomes([])
+  resetScheduleTimezone()
+  resetTravelMode()
   await resetUser()
 }

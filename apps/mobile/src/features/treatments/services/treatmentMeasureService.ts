@@ -27,11 +27,11 @@ import {
 } from '@dosiq/core'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { getLadderForProtocol, getUserTimezone } from './titrationService'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 
 export const MEASURE_PAGE_SIZE = 1000
 const BIOMARKER_SELECT = 'id, type, value, measured_at'
-const DEFAULT_TZ = 'America/Sao_Paulo'
 
 export interface TreatmentMeasureProtocol extends MeasureBridgeProtocol {
   medicine?: MeasureBridgeMedicine | null
@@ -77,7 +77,7 @@ export async function loadTreatmentMeasureSeries(
 ): Promise<TreatmentMeasureResult | null> {
   const [ladder, timezone, userId] = await Promise.all([
     getLadderForProtocol(protocol.id),
-    getUserTimezone().catch(() => DEFAULT_TZ),
+    getUserTimezone().catch(() => getScheduleTimezoneNow()),
     getUserId(),
   ])
 
