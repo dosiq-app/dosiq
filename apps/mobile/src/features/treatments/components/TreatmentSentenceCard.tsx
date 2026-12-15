@@ -3,11 +3,14 @@
 
 import { useMemo } from 'react'
 import { View, Text, StyleSheet } from 'react-native'
-import { describeTreatment, getRawNow, getTodayLocal } from '@dosiq/core'
+import { describeTreatment, formatLocalDate } from '@dosiq/core'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
-import { getScheduleTimezoneNow } from '@shared/timezone'
+import { useScheduleTimezone } from '@shared/timezone'
+import { useMinuteClock } from '@shared/hooks/useMinuteClock'
 
 export default function TreatmentSentenceCard({ medicine, values }: { medicine: any; values: any }) {
+  const scheduleTz = useScheduleTimezone()
+  const now = useMinuteClock(scheduleTz)
   const description = useMemo(
     () =>
       describeTreatment({
@@ -22,11 +25,11 @@ export default function TreatmentSentenceCard({ medicine, values }: { medicine: 
         timeSchedule: values.time_schedule,
         intervalDays: values.interval_days,
         startDate: values.start_date,
-        today: getTodayLocal(getScheduleTimezoneNow()),
+        today: formatLocalDate(now),
         // Horário de hoje que já passou não é "próxima" (mesma regra da conferência do onboarding).
-        nowTime: `${String(getRawNow().getHours()).padStart(2, '0')}:${String(getRawNow().getMinutes()).padStart(2, '0')}`,
+        nowTime: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
       }),
-    [medicine, values],
+    [medicine, values, now],
   )
   if (!medicine?.name || !values.frequency) return null
   return (

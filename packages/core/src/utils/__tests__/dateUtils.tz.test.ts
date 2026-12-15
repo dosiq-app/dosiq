@@ -37,12 +37,11 @@ describe('getUserTime — divergência de fuso', () => {
   })
 })
 
-describe('getUserTime — default e retrocompat', () => {
-  it('sem tz → mesmo resultado que America/Sao_Paulo', () => {
-    const dflt = getUserTime(ref, 'America/Sao_Paulo')
+describe('getUserTime — retrocompat SP', () => {
+  it('America/Sao_Paulo → relógio de parede 23:00 do dia 26', () => {
     const sp = getUserTime(ref, 'America/Sao_Paulo')
-    expect(dflt.getHours()).toBe(sp.getHours())
-    expect(dflt.getDate()).toBe(sp.getDate())
+    expect(sp.getHours()).toBe(23)
+    expect(sp.getDate()).toBe(26)
   })
 
   it('getSaoPauloTime é wrapper de getUserTime SP', () => {
@@ -62,12 +61,6 @@ describe('getStartOfDayISO / getEndOfDayISO — multi-fuso', () => {
   it('meia-noite Manaus = 04:00Z', () => {
     expect(getStartOfDayISO('2026-05-27', 'America/Manaus')).toBe(
       '2026-05-27T04:00:00.000Z'
-    )
-  })
-
-  it('default (sem tz) === versão SP', () => {
-    expect(getStartOfDayISO('2026-05-27', 'America/Sao_Paulo')).toBe(
-      getStartOfDayISO('2026-05-27', 'America/Sao_Paulo')
     )
   })
 

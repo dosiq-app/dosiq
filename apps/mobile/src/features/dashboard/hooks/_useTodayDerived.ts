@@ -171,7 +171,8 @@ export function deriveScheduledStartNotices(scheduledItems, today: string) {
 export function useTodayDerived(data, now?: Date) {
   const stats = useMemo(() => {
     if (!data) return null
-    const tz = getScheduleTimezone(data)
+    // Adesão por dia da AGENDA (`scheduleTimezone`), não do fuso exibido em viagem.
+    const tz = getScheduleTimezone({ timezone: data.scheduleTimezone ?? data.timezone })
     const todayStr = getTodayLocal(tz)
     const instances = data.doseInstances || []
 

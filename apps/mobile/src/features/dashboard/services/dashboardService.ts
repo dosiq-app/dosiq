@@ -186,11 +186,10 @@ export async function getUserSettings(userId) {
  * @param {number} days
  * @returns {Promise<Array>}
  */
-export async function getLogsForPeriod(userId, days = 7) {
+export async function getLogsForPeriod(userId, days = 7, tz = getScheduleTimezoneNow()) {
   z.string().uuid().parse(userId)
-  
+
   // Fronteiras pela meia-noite da agenda
-  const tz = getScheduleTimezoneNow()
   const todayStr = getTodayLocal(tz)
   const startUTC = agendaDayStartIso(todayStr, -(days - 1), tz)
   const endUTC = agendaDayStartIso(todayStr, 1, tz)
@@ -219,10 +218,9 @@ export async function getLogsForPeriod(userId, days = 7) {
  * @param {number} lookAheadDays - dias para frente além de amanhã (default 2 = fim de amanhã)
  * @returns {Promise<Array>} linhas de dose_instances (status, scheduled_for, ...)
  */
-export async function getDoseInstancesForPeriod(userId, days = 14, lookAheadDays = 2) {
+export async function getDoseInstancesForPeriod(userId, days = 14, lookAheadDays = 2, tz = getScheduleTimezoneNow()) {
   z.string().uuid().parse(userId)
 
-  const tz = getScheduleTimezoneNow()
   const todayStr = getTodayLocal(tz)
   const startUTC = agendaDayStartIso(todayStr, -(days - 1), tz)
   const endUTC = agendaDayStartIso(todayStr, lookAheadDays, tz)

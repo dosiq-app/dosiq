@@ -14,7 +14,7 @@ import type { Database } from '@dosiq/shared-data'
 import { createDoseInstanceRepository } from '../repositories/createDoseInstanceRepository'
 import { isProtocolVigentOn, type AdherenceProtocol } from '../utils/adherenceLogic'
 import { deriveStockForecast, type StockForecastProtocol } from '../utils/stockForecast'
-import { getRawNow, getTodayLocal, parseLocalDate, addDays } from '../utils/dateUtils'
+import { getRawNow, getTodayLocal, parseLocalDate, addDays, formatLocalDate, getStartOfDayISO } from '../utils/dateUtils'
 import { validateChatbotContextData } from './chatbotContextSchema'
 
 /** Janela (dias) de dose_instances ao redor de hoje p/ alimentar splitDayTimeline (carry-over+hoje+look-ahead). */
@@ -126,9 +126,11 @@ export async function fetchChatbotContextData({
   if (!userId) throw new Error('fetchChatbotContextData: usuário não autenticado')
 
   const today = getTodayLocal(timezone)
-  const yesterdayIso = addDays(parseLocalDate(today), -1).toISOString()
-  const windowFrom = addDays(parseLocalDate(today), -DOSE_WINDOW_DAYS)
-  const windowTo = addDays(parseLocalDate(today), DOSE_WINDOW_DAYS)
+  // Fronteiras = meia-noite do dia da AGENDA em `timezone`, não do fuso do runtime.
+  const shiftedDay = (delta: number) => formatLocalDate(addDays(parseLocalDate(today), delta))
+  const yesterdayIso = getStartOfDayISO(shiftedDay(-1), timezone)
+  const windowFrom = getStartOfDayISO(shiftedDay(-DOSE_WINDOW_DAYS), timezone)
+  const windowTo = getStartOfDayISO(shiftedDay(DOSE_WINDOW_DAYS), timezone)
 
   const doseRepo = createDoseInstanceRepository({ client: supabase })
 

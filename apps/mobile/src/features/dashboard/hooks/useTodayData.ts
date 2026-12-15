@@ -155,24 +155,32 @@ export function useTodayData() {
       if (!user) throw new Error('Sessão expirada')
       await loadTravelMode(user.id)
 
-      // O dia da busca sai do fuso da agenda conhecido; os settings chegam no mesmo lote. Se o fuso
-      // lido mudar o dia (1ª carga de quem não está em SP, perto da meia-noite), refaz as duas buscas
-      // que dependem do dia.
-      const today = getTodayLocal(getScheduleTimezoneNow())
-      const [firstProtocols, logs, userSettings, doseInstances, firstScheduled] = await Promise.all([
+      // As buscas saem do fuso da agenda conhecido; os settings chegam no mesmo lote. Se o fuso lido
+      // diferir (1ª carga de quem não está em SP), refaz as janelas de logs/doses nele e, se o dia
+      // também mudou, as duas buscas que dependem do dia.
+      const initialTz = getScheduleTimezoneNow()
+      const today = getTodayLocal(initialTz)
+      const [firstProtocols, firstLogs, userSettings, firstInstances, firstScheduled] = await Promise.all([
         getActiveProtocols(user.id, today),
-        getLogsForPeriod(user.id, 14),
+        getLogsForPeriod(user.id, 14, initialTz),
         getUserSettings(user.id),
-        getDoseInstancesForPeriod(user.id, 14),
+        getDoseInstancesForPeriod(user.id, 14, 2, initialTz),
         // Best-effort: falhar aqui não pode derrubar a agenda do dia — sem ela, cai no estado atual.
         getScheduledProtocols(user.id, today).catch(() => []),
       ])
-      const settingsDay = getTodayLocal(getScheduleTimezone(userSettings))
+      const settingsTz = getScheduleTimezone(userSettings)
+      const settingsDay = getTodayLocal(settingsTz)
       const [protocols, scheduledProtocols] = settingsDay === today
         ? [firstProtocols, firstScheduled]
         : await Promise.all([
           getActiveProtocols(user.id, settingsDay),
           getScheduledProtocols(user.id, settingsDay).catch(() => []),
+        ])
+      const [logs, doseInstances] = settingsTz === initialTz
+        ? [firstLogs, firstInstances]
+        : await Promise.all([
+          getLogsForPeriod(user.id, 14, settingsTz),
+          getDoseInstancesForPeriod(user.id, 14, 2, settingsTz),
         ])
 
       // 065/US4: `mode` como super property nasce AQUI, e não só no `useProfile`. Medido no

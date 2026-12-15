@@ -60,9 +60,11 @@ export function resetScheduleTimezone(): void {
   if (changed) listeners.forEach((l) => l())
 }
 
-/** Só para testes: volta ao estado inicial. */
+/**
+ * Só para testes: volta ao estado inicial. Não apaga assinantes — os de módulo (modo viagem) são
+ * registrados uma vez no import e precisam sobreviver entre testes; os de UI saem no unmount.
+ */
 export function __resetScheduleTimezoneForTests(): void {
   current = DEFAULT_TIMEZONE
   loaded = false
-  listeners.clear()
 }

@@ -32,7 +32,7 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 // apps/mobile/tsconfig.json — ver nota em TreatmentsScreen.tsx
 import * as LucideIcons from 'lucide-react-native'
 const { ChevronLeft, Package, ScanBarcode } = LucideIcons as any
-import { stockCreateSchema, getTodayLocal, parseLocalDate, formatLocalDate, formatActiveIngredientShort, brandDiffers, getRawNow } from '@dosiq/core'
+import { stockCreateSchema, getTodayLocal, parseLocalDate, formatLocalDate, formatActiveIngredientShort, brandDiffers } from '@dosiq/core'
 import CollapsibleSection from '@shared/components/form/CollapsibleSection'
 import { ChoiceChips } from '@medications/components/FormFirstStrength'
 import { protocolService } from '@treatments/services/protocolService'
@@ -475,6 +475,7 @@ function usePurchaseForm(route, navigation) {
   const ctaLabel = isEdit ? 'Salvar alterações' : 'Registrar compra'
 
   return {
+    todayIso,
     mode,
     medicineId,
     medicineName,
@@ -815,7 +816,7 @@ export default function PurchaseFormScreen() {
               error={state.form.touched.purchase_date ? state.form.errors.purchase_date : undefined}
               onChange={state.handlePurchaseDateChange}
               onBlur={state.form.handleBlur}
-              maximumDate={getRawNow()}
+              maximumDate={parseLocalDate(state.todayIso)}
             />
           </FormSection>
 

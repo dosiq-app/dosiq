@@ -187,7 +187,7 @@ describe('buildPatientContext', () => {
 
   // -- Failure modes degenerados (C1.5) --
 
-  it('não lança com argumento totalmente ausente (undefined)', () => {
+  it('não lança quando só o fuso é informado e os demais campos faltam', () => {
     expect(() => buildPatientContextSP()).not.toThrow()
     const result = buildPatientContextSP()
     expect(result).toContain('Tratamentos ativos: 0')

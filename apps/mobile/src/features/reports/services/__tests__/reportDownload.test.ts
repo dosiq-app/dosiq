@@ -52,10 +52,15 @@ jest.mock('expo-intent-launcher', () => ({
   startActivityAsync: (...a: unknown[]) => mockStartActivity(...a),
 }))
 
+const mockGetTodayLocal = jest.fn((_tz: string) => '2026-10-03')
 jest.mock('@dosiq/core', () => ({
   ...jest.requireActual('@dosiq/core'),
   // 03/10 23h30 na agenda — o `to` é o dia da agenda, não o dia UTC (R-020)
-  getTodayLocal: () => '2026-10-03',
+  getTodayLocal: (tz: string) => mockGetTodayLocal(tz),
+}))
+jest.mock('@shared/timezone', () => ({
+  ...jest.requireActual('@shared/timezone'),
+  getScheduleTimezoneNow: () => 'America/Manaus',
 }))
 
 import { Platform } from 'react-native'
@@ -106,6 +111,7 @@ describe('fetchReportPdf (PO-3)', () => {
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer jwt-123' },
       body: JSON.stringify({ days: 30, to: '2026-10-03' }),
     })
+    expect(mockGetTodayLocal).toHaveBeenCalledWith('America/Manaus')
     expect(report.uri).toBe('file:///cache/dosiq-relatorio-30d-2026-10-03.pdf')
     expect(Array.from(mockDisk.get(report.uri) ?? [])).toEqual(Array.from(PDF))
   })

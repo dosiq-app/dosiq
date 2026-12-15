@@ -13,7 +13,7 @@ import {
   purchaseUrgency,
   addCalendarDays,
   formatMedicineFullName,
-  getNow,
+  getRawNow,
 } from '@dosiq/core'
 import { getScheduleTimezoneNow } from '@shared/timezone'
 
@@ -111,7 +111,7 @@ export function transformStockData(rawData, { steps = null, tz = getScheduleTime
       ...statusOf(cls, forecast),
       hasActiveProtocol: cls.section === 'in_use',
       activeProtocols,
-      ...ttlOf(item, totalQuantity, getNow(tz)),
+      ...ttlOf(item, totalQuantity, getRawNow()),
     }
   })
 }

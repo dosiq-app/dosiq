@@ -91,8 +91,9 @@ export function useHistoryData({ initialDay }: { initialDay?: string } = {}) {
         .from('user_settings')
         .select('timezone')
         .eq('user_id', userId)
-        .single()
-        .then(({ data }) => {
+        .maybeSingle()
+        .then(({ data, error }) => {
+          if (error) return getScheduleTimezoneNow()
           setScheduleTimezoneFromSettings(data)
           return getScheduleTimezone(data)
         }, () => getScheduleTimezoneNow())

@@ -14,6 +14,11 @@ const MINUTE_MS = 60 * 1000
 /** `now` = relógio de parede no fuso `tz` (passe o fuso da superfície — D-1 da spec 139). */
 export function useMinuteClock(tz: string): Date {
   const [now, setNow] = useState<Date>(() => getNow(tz))
+  const [prevTz, setPrevTz] = useState(tz)
+  if (prevTz !== tz) {
+    setPrevTz(tz)
+    setNow(getNow(tz))
+  }
 
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout> | null = null

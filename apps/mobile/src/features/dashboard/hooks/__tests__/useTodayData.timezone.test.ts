@@ -64,6 +64,43 @@ describe('Hoje — dia da agenda × dia do aparelho', () => {
     mockDeviceTz = null;
   });
 
+  it('1ª carga com fuso da agenda = padrão: cada busca roda uma vez', async () => {
+    fixClock('2026-12-10T15:00:00Z');
+    arrangeSettings('America/Sao_Paulo');
+
+    await loadedDay();
+
+    expect(service.getActiveProtocols).toHaveBeenCalledTimes(1);
+    expect(service.getScheduledProtocols).toHaveBeenCalledTimes(1);
+    expect(service.getLogsForPeriod).toHaveBeenCalledTimes(1);
+    expect(service.getDoseInstancesForPeriod).toHaveBeenCalledTimes(1);
+  }, 10000);
+
+  it('1ª carga, fuso diferente e dia diferente: refaz protocolos, agendados e janelas no fuso lido', async () => {
+    fixClock('2026-12-10T12:30:00Z'); // 09:30 de 10/12 em SP; 02:30 de 11/12 em Kiritimati
+    arrangeSettings('Pacific/Kiritimati');
+
+    await loadedDay();
+
+    expect(service.getActiveProtocols).toHaveBeenCalledTimes(2);
+    expect(service.getScheduledProtocols).toHaveBeenCalledTimes(2);
+    expect(service.getScheduledProtocols).toHaveBeenLastCalledWith('u1', '2026-12-11');
+    expect(service.getLogsForPeriod).toHaveBeenLastCalledWith('u1', 14, 'Pacific/Kiritimati');
+    expect(service.getDoseInstancesForPeriod).toHaveBeenLastCalledWith('u1', 14, 2, 'Pacific/Kiritimati');
+  }, 10000);
+
+  it('1ª carga, fuso diferente no mesmo dia: só as janelas de logs/doses são refeitas', async () => {
+    fixClock('2026-12-10T15:00:00Z'); // 12:00 em SP, 11:00 em Manaus
+    arrangeSettings('America/Manaus');
+
+    await loadedDay();
+
+    expect(service.getActiveProtocols).toHaveBeenCalledTimes(1);
+    expect(service.getLogsForPeriod).toHaveBeenCalledTimes(2);
+    expect(service.getLogsForPeriod).toHaveBeenLastCalledWith('u1', 14, 'America/Manaus');
+    expect(service.getDoseInstancesForPeriod).toHaveBeenCalledTimes(2);
+  }, 10000);
+
   it('UTC+14: aparelho e agenda em Kiritimati → header, anel e lista no dia 11/12', async () => {
     fixClock('2026-12-10T12:30:00Z'); // 02:30 de 11/12 em Kiritimati
     mockDeviceTz = 'Pacific/Kiritimati';

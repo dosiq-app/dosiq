@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 import { getDeviceTimezone, isValidIanaTimezone } from '@dosiq/core'
-import { getScheduleTimezoneNow } from './scheduleTimezone'
+import { getScheduleTimezoneNow, useScheduleTimezone } from './scheduleTimezone'
 
 /** Fuso do aparelho agora; sem leitura válida, o da agenda. */
 export function getDeviceTimezoneNow(): string {
@@ -12,16 +12,25 @@ export function getDeviceTimezoneNow(): string {
   return isValidIanaTimezone(tz) ? tz : getScheduleTimezoneNow()
 }
 
-/** Fuso do aparelho como estado React, relido a cada volta ao primeiro plano. */
+function readDeviceTimezone(): string | null {
+  const tz = getDeviceTimezone()
+  return isValidIanaTimezone(tz) ? tz : null
+}
+
+/**
+ * Fuso do aparelho como estado React, relido a cada volta ao primeiro plano. Sem leitura válida,
+ * acompanha o fuso da agenda ao vivo (não congela no fuso padrão de antes da carga dos ajustes).
+ */
 export function useDeviceTimezone(): string {
-  const [tz, setTz] = useState<string>(() => getDeviceTimezoneNow())
+  const scheduleTz = useScheduleTimezone()
+  const [rawTz, setRawTz] = useState<string | null>(readDeviceTimezone)
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') setTz(getDeviceTimezoneNow())
+      if (next === 'active') setRawTz(readDeviceTimezone())
     })
     return () => subscription.remove()
   }, [])
 
-  return tz
+  return rawTz ?? scheduleTz
 }
