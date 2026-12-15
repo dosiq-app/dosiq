@@ -104,7 +104,8 @@ function visibleAnswer(page: string, question: string): string | null {
 const storeHrefs = (src: string, host: string) =>
   [...src.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&')).filter((h) => h.includes(host))
 
-function footerHrefs(src: string, marker: string): Set<string> {
+function footerHrefs(raw: string, marker: string): Set<string> {
+  const src = raw.replace(/<\/nav\s+>/g, '</nav>')
   const start = src.indexOf(marker)
   expect(start, `rodapé ${marker} ausente`).toBeGreaterThan(-1)
   const end = src.indexOf('</nav>', start) > -1 && marker.includes('lp-footer') ? src.indexOf('</nav>', start) : src.indexOf('ft__bottom', start)
