@@ -72,8 +72,10 @@ Qualquer página criada com o molde deve atender estritamente às 6 invariantes 
     <div class="shell hd__in">
       <a class="brand" href="/"><img src="/dosiq-logo-verde.svg" alt="" width="32" height="32"><span>dosiq</span></a>
       <div class="hd__acts">
-        <a class="btn btn--ghost" href="/?login=1">Entrar</a>
-        <a class="btn btn--primary" href="/?signup=1">Criar conta</a>
+        <!-- Computador: entrar/criar conta. Celular (<768px): só "Instalar app" → /baixar com o slug do guia -->
+        <a class="btn btn--ghost hd__web" href="/app?login=1">Entrar</a>
+        <a class="btn btn--primary hd__web" href="/app?signup=1">Criar conta</a>
+        <a class="btn btn--primary hd__install" href="/baixar?ct=header&amp;guia=SLUG">Instalar app</a>
       </div>
     </div>
   </header>
