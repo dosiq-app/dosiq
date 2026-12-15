@@ -48,6 +48,7 @@ describe('PDF — medida por etapa (spec 122)', () => {
     // Eixo sem unidade (a unidade fica no cabeçalho da tabela): não encavala com o rótulo da faixa.
     expect(ladders).not.toMatch(/<text x="0"[^>]*>[^<]*mmHg/)
     // Sistólica = ponto cheio, diastólica = vazado (legenda em P&B).
+    expect(ladders).toContain('<div class="legend" style="justify-content:center">')
     expect(ladders).toContain('sistólica')
     expect(ladders).toContain('diastólica')
   })
