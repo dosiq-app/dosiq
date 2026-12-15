@@ -96,8 +96,7 @@ function _measureSeries(ladder: Ladder, inputs: ReportInputs): ReportLadderMeasu
   })
   // Bloco com qualquer leitura (fato); sem leitura do tipo na escada, nada.
   if (!result || result.readings.points.length === 0) return null
-  const chart = type === 'peso' ? result.state === 'chart' : result.readings.points.length >= 2
-  return { type, series: result.series, readings: result.readings, chart }
+  return { type, series: result.series, readings: result.readings, chart: result.state === 'chart' }
 }
 
 /**

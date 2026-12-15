@@ -244,5 +244,6 @@ export function buildProtocolMeasureSeries({
     to,
   })
   const readings = buildStepReadings({ biomarkerType, measures, steps: series.steps, timezone, from, to })
-  return { series, state: pickMeasureSeriesState(series), readings }
+  // Estado pelas leituras do tipo: no peso coincide com a série (1/dia); PA/glicemia contam cada leitura.
+  return { series, state: pickMeasureSeriesState(readings), readings }
 }

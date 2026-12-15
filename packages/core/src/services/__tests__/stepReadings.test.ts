@@ -108,6 +108,14 @@ describe('buildStepReadings — spec 122', () => {
     expect(r.steps[0]).toMatchObject({ mean: 88.5, stat: { n: 2, min: 88, median: 88.5, max: 89 } })
   })
 
+  it('ordena pelo instante, não pela string (offsets diferentes)', () => {
+    const r = build('glicemia', [
+      { ...gly('2026-03-02', 120, 'jejum'), measured_at: '2026-03-02T11:30:00Z' }, // 08:30 local
+      gly('2026-03-02', 98, 'jejum', '09:00'), // 12:00Z, lexicalmente menor que o anterior
+    ])
+    expect(r.points.map((p) => p.value)).toEqual([120, 98])
+  })
+
   it('ignora outro tipo, valor não finito, fora da janela e sem medidas', () => {
     const r = build('glicemia', [
       pa('2026-03-02', 140, 90),

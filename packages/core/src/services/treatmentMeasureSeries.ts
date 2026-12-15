@@ -169,8 +169,8 @@ export function buildTreatmentMeasureSeries({
   }
 }
 
-/** Estado do gráfico (ADR-125): conta dias locais com pesagem (1 ponto por dia). */
-export function pickMeasureSeriesState(series: TreatmentMeasureSeries): MeasureSeriesState {
+/** Estado do gráfico (ADR-125): conta os pontos — peso 1 por dia; glicemia/pressão, cada leitura. */
+export function pickMeasureSeriesState(series: { points: readonly unknown[] }): MeasureSeriesState {
   const n = series.points.length
   if (n >= 2) return 'chart'
   return n === 1 ? 'single' : 'empty'
@@ -234,7 +234,8 @@ function _readings(measures: MeasureInput[], type: string, tz: string, from: str
       contextLabel: formatBiomarkerContext(context),
     })
   }
-  out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+  // Instante absoluto, não a string: offsets diferentes (-03 × Z) invertem a ordem lexical.
+  out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   if (type !== 'peso') return out
   // Peso segue a régua da série: um ponto por dia, o mais recente (out está em ordem cronológica).
   const byDay = new Map<string, MeasureReading>()
