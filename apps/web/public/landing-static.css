@@ -120,6 +120,17 @@ img {
   align-items: center;
   gap: 10px;
 }
+.hd__acts .hd__install {
+  display: none;
+}
+@media (max-width: 767px) {
+  .hd__acts .hd__web {
+    display: none;
+  }
+  .hd__acts .hd__install {
+    display: inline-flex;
+  }
+}
 .btn {
   display: inline-flex;
   align-items: center;

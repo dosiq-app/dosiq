@@ -161,8 +161,18 @@
         var rawCt = params.get('ct');
         var ct = (rawCt && ALLOWED_POINTS.indexOf(rawCt) !== -1) ? rawCt : 'baixar';
 
-        var appStoreUrl = 'https://apps.apple.com/br/app/id6762740948?pt=128807500&ct=landing_home_' + ct + '&mt=8';
-        var playStoreUrl = 'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&referrer=utm_source%3Dlanding_home%26utm_campaign%3D' + ct;
+        // `guia` só é aceito se for um slug (letras minúsculas, números e hífen); qualquer outra coisa
+        // é descartada. O valor só entra em URL de loja, nunca no DOM.
+        var GUIDE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+        var rawGuide = params.get('guia');
+        var guide = (rawGuide && rawGuide.length <= 48 && GUIDE_SLUG_RE.test(rawGuide)) ? rawGuide : null;
+
+        var appStoreUrl = guide
+          ? 'https://apps.apple.com/br/app/id6762740948?pt=128807500&ct=landing_' + guide + '&mt=8'
+          : 'https://apps.apple.com/br/app/id6762740948?pt=128807500&ct=landing_home_' + ct + '&mt=8';
+        var playStoreUrl = guide
+          ? 'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&referrer=utm_source%3Dguia_' + guide + '%26utm_medium%3Dweb%26utm_campaign%3D' + guide + '_' + ct
+          : 'https://play.google.com/store/apps/details?id=com.coelhotv.dosiq&referrer=utm_source%3Dlanding_home%26utm_campaign%3D' + ct;
 
         var ua = navigator.userAgent || '';
         var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -186,7 +196,7 @@
         if (isIOS || isAndroid) {
           var store = isIOS ? 'ios' : 'android';
           var go = goOnce(isIOS ? appStoreUrl : playStoreUrl);
-          window.va('event', { name: 'store_redirect', data: { store: store, ct: ct } });
+          window.va('event', { name: 'store_redirect', data: { store: store, ct: ct, guia: guide || 'home' } });
           // Teto: rede lenta ou script bloqueado não prendem a pessoa aqui.
           setTimeout(go, REDIRECT_CAP_MS);
           window.addEventListener('DOMContentLoaded', function () { setTimeout(go, FLUSH_MS); });

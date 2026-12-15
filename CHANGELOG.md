@@ -7,9 +7,11 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
-### Fechar o login volta à página de origem (web)
+### Guias no celular levam a instalar o app; fechar o login volta à página de origem (web)
 
-- **Web** (`Fixed`, **patch** `4.45.0 → 4.45.1` — ajuste de navegação; `Store Note Readiness: N/A`):
+- **Web** (`Changed`/`Fixed`, **minor** `4.45.0 → 4.46.0` — comportamento novo no cabeçalho dos guias e no `/baixar`; `Store Note Readiness: N/A`):
+  - No celular, o cabeçalho dos guias mostra só "Instalar app", que leva ao `/baixar`; no computador continuam "Entrar" e "Criar conta".
+  - `/baixar` aceita `guia=<slug>` e repassa às lojas a mesma marca de campanha do guia, para medir instalação por guia. Valor que não seja um slug simples é descartado.
   - "Fechar" na caixa de entrar ou criar conta volta à página do site de onde a pessoa veio (um guia, por exemplo), não mais sempre à home. Sem origem no próprio site, continua indo para a home.
 
 ### Home estática na raiz e app web em `/app` (spec 143 — web)
