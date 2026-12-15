@@ -524,6 +524,7 @@ const PA_LEGEND: [GlyMarker, string][] = [
   ['fill', 'sistólica'],
   ['open', 'diastólica'],
 ]
+const MEDIAN_GAP = 3
 const MEDIAN_STROKE = 'stroke="#9ca3af" stroke-width="1" stroke-dasharray="3 2"'
 const MEDIAN_KEY = `<span class="k"><svg width="12" height="9" viewBox="0 0 12 9"><line x1="0" y1="4.5" x2="12" y2="4.5" ${MEDIAN_STROKE}/></svg>mediana da etapa</span>`
 
@@ -532,7 +533,7 @@ const MEDIAN_KEY = `<span class="k"><svg width="12" height="9" viewBox="0 0 12 9
  * Glicemia: marcador por momento, sem traço. Pressão: sistólica cheia, diastólica vazada e o traço
  * neutro da mediana de cada componente por etapa — sem rótulo, sem ligar etapas (ADR-127).
  */
-function measureStepChart(m: ReportLadderMeasure, period: ReportWindow, title: string, unit: string): string {
+function measureStepChart(m: ReportLadderMeasure, period: ReportWindow, title: string): string {
   const { series, readings } = m
   const first = series.steps[0]?.start
   const window = first && first > period.from ? { ...period, from: first } : period
@@ -549,8 +550,9 @@ function measureStepChart(m: ReportLadderMeasure, period: ReportWindow, title: s
     ? series.steps
         .map((s, i) => {
           const st = readings.steps[i]
-          const x0 = x(s.start).toFixed(1)
-          const x1 = x(s.end ?? window.to).toFixed(1)
+          // Folga nas pontas: traços de etapas vizinhas nunca se encostam (não vira tendência).
+          const x0 = (x(s.start) + MEDIAN_GAP).toFixed(1)
+          const x1 = Math.max(x(s.start) + MEDIAN_GAP, x(s.end ?? window.to) - MEDIAN_GAP).toFixed(1)
           return [st?.stat, st?.secondary]
             .filter((v): v is MeasureStat => v != null)
             .map((v) => `<line class="median" x1="${x0}" y1="${y(v.median).toFixed(1)}" x2="${x1}" y2="${y(v.median).toFixed(1)}" ${MEDIAN_STROKE}/>`)
@@ -566,8 +568,8 @@ function measureStepChart(m: ReportLadderMeasure, period: ReportWindow, title: s
     )
     .join('')
   const axis =
-    `<text x="0" y="12" font-size="9" fill="#6b7280">${num(hi)} ${e(unit)}</text>` +
-    `<text x="0" y="${CHART_H - PAD_B}" font-size="9" fill="#6b7280">${num(lo)} ${e(unit)}</text>` +
+    `<text x="0" y="12" font-size="9" fill="#6b7280">${num(hi)}</text>` +
+    `<text x="0" y="${CHART_H - PAD_B}" font-size="9" fill="#6b7280">${num(lo)}</text>` +
     dateAxis(window.from, window.to, x)
   const svg = `<svg width="100%" viewBox="0 0 ${CHART_W} ${CHART_H}" role="img" aria-label="${e(title)}">${stepBands(series.steps, x, plotH, window.to)}${medians}${dots}${axis}</svg>`
   return svg + (isPa ? markerLegend(PA_LEGEND, MEDIAN_KEY) : markerLegend(GLY_LEGEND))
@@ -608,7 +610,7 @@ function stepTable(ladder: ReportLadder, m: ReportLadderMeasure, unit: string): 
   const rest = out
     ? `<tr><td>Fora das etapas registradas</td><td colspan="5"></td><td class="num">${out.taken} de ${out.expected}</td></tr>`
     : ''
-  const head = `<tr><th>Etapa</th><th>${isPa ? 'Componente' : 'Momento'} (${e(unit)})</th>${STAT_HEAD}<th>Doses tomadas</th></tr>`
+  const head = `<tr><th>Etapa</th><th>${isPa ? 'Componente' : 'Momento'} <span style="text-transform:none">(${e(unit)})</span></th>${STAT_HEAD}<th>Doses tomadas</th></tr>`
   return `<table><thead>${head}</thead><tbody>${rows}${rest}</tbody></table>`
 }
 
@@ -618,7 +620,7 @@ function ladderMeasureBlock(ladder: ReportLadder, period: ReportWindow): string 
   const m = ladder.measureSeries
   if (!m || m.type === 'peso') return ''
   const copy = STEP_MEASURE[m.type]
-  const chart = m.chart ? measureStepChart(m, period, copy.title, copy.unit) : ''
+  const chart = m.chart ? measureStepChart(m, period, copy.title) : ''
   return `<div class="small"><b>${copy.title}</b></div>${chart}${stepTable(ladder, m, copy.unit)}`
 }
 

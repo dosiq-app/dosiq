@@ -34,7 +34,7 @@ describe('PDF — medida por etapa (spec 122)', () => {
     const ladders = laddersOf(render(scenario('pressao_arterial')))
     expect(ladders).toContain('Pressão arterial durante o tratamento')
     expect(ladders).not.toContain('Peso durante o tratamento')
-    expect(ladders).toContain('<th>Componente (mmHg)</th>')
+    expect(ladders).toContain('<th>Componente <span style="text-transform:none">(mmHg)</span></th>')
     expect(ladders).toMatch(/Sistólica<\/td><td class="num">2<\/td><td class="num">146<\/td><td class="num">148<\/td><td class="num">150<\/td>/)
     expect(ladders).toMatch(/Diastólica<\/td><td class="num">2<\/td><td class="num">92<\/td><td class="num">93,5<\/td><td class="num">95<\/td>/)
     expect(ladders).toContain('aria-label="Pressão arterial durante o tratamento"')
@@ -42,6 +42,11 @@ describe('PDF — medida por etapa (spec 122)', () => {
     const medians = ladders.match(/class="median"[^>]*>/g) ?? []
     expect(medians).toHaveLength(4)
     for (const m of medians) expect(m).toMatch(/stroke="#9ca3af".*stroke-dasharray/)
+    // Traços de etapas vizinhas não se encostam: fim de um < início do seguinte.
+    const xs = medians.map((m) => [Number(/x1="([\d.]+)"/.exec(m)?.[1]), Number(/x2="([\d.]+)"/.exec(m)?.[1])])
+    expect(xs[1][1]).toBeLessThan(xs[2][0])
+    // Eixo sem unidade (a unidade fica no cabeçalho da tabela): não encavala com o rótulo da faixa.
+    expect(ladders).not.toMatch(/<text x="0"[^>]*>[^<]*mmHg/)
     // Sistólica = ponto cheio, diastólica = vazado (legenda em P&B).
     expect(ladders).toContain('sistólica')
     expect(ladders).toContain('diastólica')
@@ -50,7 +55,7 @@ describe('PDF — medida por etapa (spec 122)', () => {
   it('glicemia: tabela etapa × momento, marcadores por momento e sem traço de mediana (PO-2)', () => {
     const ladders = laddersOf(render(scenario('glicemia')))
     expect(ladders).toContain('Glicemia durante o tratamento')
-    expect(ladders).toContain('<th>Momento (mg/dL)</th>')
+    expect(ladders).toContain('<th>Momento <span style="text-transform:none">(mg/dL)</span></th>')
     expect(ladders).toMatch(/Jejum<\/td><td class="num">1<\/td>/)
     expect(ladders).toMatch(/Depois de comer<\/td><td class="num">1<\/td>/)
     expect(ladders).toContain('aria-label="Glicemia durante o tratamento"')
