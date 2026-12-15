@@ -53,7 +53,10 @@ const APP_PATH_RE = /^\/(app|auth)(\/|$)/
 export function authCloseDestination(referrer: string, origin: string): string {
   try {
     const url = new URL(referrer)
-    if (url.origin !== origin || APP_PATH_RE.test(url.pathname)) return '/'
+    // Caminho com barra dupla no início (`//host`) vira URL de outro domínio no navegador.
+    if (url.origin !== origin || url.pathname.startsWith('//') || APP_PATH_RE.test(url.pathname)) {
+      return '/'
+    }
     return url.pathname + url.search + url.hash
   } catch {
     return '/'

@@ -86,6 +86,10 @@ describe('authCloseDestination', () => {
     expect(authCloseDestination('https://dosiq.app/app?signup=1', origin)).toBe('/')
     expect(authCloseDestination('https://dosiq.app/auth/callback', origin)).toBe('/')
   })
+  it('não volta para caminho com barra dupla, que o navegador leria como outro domínio', () => {
+    expect(authCloseDestination('https://dosiq.app//evil.com/x', origin)).toBe('/')
+    expect(authCloseDestination('https://dosiq.app/\\\\evil.com', origin)).toBe('/')
+  })
   it('não confunde caminho que só começa com "app"', () => {
     expect(authCloseDestination('https://dosiq.app/apple-guia', origin)).toBe('/apple-guia')
   })
