@@ -1,11 +1,12 @@
 import { getNextOccurrence, describeNextOccurrence } from '@dosiq/core'
+import { DEFAULT_TIMEZONE, getNow } from '@utils/dateUtils'
 
 // 085 (FR-008a): ao religar um tratamento pausado, dizer QUANDO é a próxima dose — em dias
 // alternados a âncora é o início (D-1) e a retomada pode cair num dia sem dose. Calculado sobre o
 // formulário (reflete edição de horário/frequência antes de salvar), pelo mesmo motor do gerador.
 function _resumeHint(formData) {
-  const next = getNextOccurrence(formData)
-  return next ? `Próxima dose: ${describeNextOccurrence(next)}.` : null
+  const next = getNextOccurrence(formData, getNow(DEFAULT_TIMEZONE))
+  return next ? `Próxima dose: ${describeNextOccurrence(next, getNow(DEFAULT_TIMEZONE))}.` : null
 }
 
 export default function ProtocolFormAdvancedSection({

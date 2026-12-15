@@ -14,7 +14,7 @@
 // - Manter o contexto compacto (<2000 tokens) p/ não estourar o free tier do LLM.
 // - dateUtils SEMPRE do core (R-020); zero `new Date()` direto.
 
-import { getTodayLocal, getSaoPauloTime, parseISO, getNow, parseLocalDate } from '../utils/dateUtils'
+import { getTodayLocal, getUserTime, parseISO, getRawNow, parseLocalDate } from '../utils/dateUtils'
 import { splitDayTimeline, type DoseZoneInstance, type DoseZoneProtocol } from '../utils/doseZones'
 import { formatDoseItem, formatStockCount, formatIntakeDose, stockUnitLabel, formatNumberPtBR } from '../utils/doseUnit'
 import { getProtocolDays, isProtocolVigentOn } from '../utils/adherenceLogic'
@@ -239,19 +239,19 @@ function _buildMedLines(medsContext: MedContext[]): string[] {
 }
 
 /** Logs registrados HOJE (no tz local) — filtragem por ano/mês/dia. */
-function _countTodayLogs(logs: LogLike[] | null | undefined, y: number, m: number, d: number) {
+function _countTodayLogs(logs: LogLike[] | null | undefined, y: number, m: number, d: number, timezone: string) {
   return (logs || []).filter((log) => {
-    const logDate = getSaoPauloTime(parseISO(log.taken_at))
+    const logDate = getUserTime(parseISO(log.taken_at), timezone)
     return logDate.getFullYear() === y && logDate.getMonth() + 1 === m && logDate.getDate() === d
   })
 }
 
 /** Filas de doses: pendentes de hoje (ordenadas) + atrasadas actionáveis (carry-over). */
-function _resolveDoseQueues(doseInstances: DoseZoneInstance[] | undefined, validProtocols: DoseZoneProtocol[]) {
+function _resolveDoseQueues(doseInstances: DoseZoneInstance[] | undefined, validProtocols: DoseZoneProtocol[], timezone: string) {
   const { carryOver = [], today: todayDoses = [] } = splitDayTimeline(
     doseInstances || [],
     validProtocols,
-    { now: getNow() }
+    { now: getRawNow(), tz: timezone } // instante real: splitDayTimeline aplica o fuso uma vez só
   )
   const pendingToday = todayDoses
     .filter((dose) => dose.status === 'pending')
@@ -282,14 +282,16 @@ function _resolveDoseQueues(doseInstances: DoseZoneInstance[] | undefined, valid
  */
 export function buildPatientContext({
   medicines, protocols, logs, stockSummary, stats, doseInstances, profile,
-  stockTrackingEnabled = true,
+  stockTrackingEnabled = true, timezone,
 }: {
   medicines?: any[]; protocols?: any[]; logs?: any[]; stockSummary?: any[]; stats?: any; doseInstances?: any[]
   profile?: any
   /** 044: false = dose-only → NENHUMA menção a estoque no contexto. Default true (FR-009). */
   stockTrackingEnabled?: boolean
-} = {}) {
-  const today = getTodayLocal('America/Sao_Paulo') // String YYYY-MM-DD (tz explícito — Hermes/Android)
+  /** Fuso da agenda (IANA): "hoje", filas e horários do contexto. */
+  timezone: string
+}) {
+  const today = getTodayLocal(timezone)
   const [y, m, d] = today.split('-').map(Number)
   // Dia da semana nomeado: permite ao LLM raciocinar sobre semanais/personalizados quando
   // a pergunta é geral (ex.: "o que tomo às quintas?"), já que todo tratamento ativo entra
@@ -314,9 +316,9 @@ export function buildPatientContext({
     .filter((med) => validMedicineIds.has(med.id))
     .map((med) => _toMedContext(med, validProtocols, stockByMedId, stockTrackingEnabled))
 
-  const todayLogs = _countTodayLogs(logs, y, m, d)
+  const todayLogs = _countTodayLogs(logs, y, m, d, timezone)
   const adherence7d = stats?.adherence != null ? Math.round(stats.adherence * 100) : null
-  const { pendingToday, overdue } = _resolveDoseQueues(doseInstances, validProtocols)
+  const { pendingToday, overdue } = _resolveDoseQueues(doseInstances, validProtocols, timezone)
 
   // Alertas de estoque (somente tratamentos válidos) — sem estoque ou baixo.
   // 044: em dose-only o usuário DESLIGOU o recurso — nem alerta, nem "SEM ESTOQUE"

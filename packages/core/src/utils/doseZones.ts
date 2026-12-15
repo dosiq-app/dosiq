@@ -259,13 +259,13 @@ function createDoseItem(
  *
  * @param {Array} instances - dose_instances do dia (já restritas à janela)
  * @param {Array} protocols - protocolos do contexto (com .medicine / .treatment_plan)
- * @param {string} [tz=DEFAULT_TZ]
+ * @param {string} tz - fuso IANA (obrigatório)
  * @returns {DoseItem[]}
  */
 export function buildDoseItemsFromInstances(
   instances: DoseZoneInstance[],
   protocols: DoseZoneProtocol[],
-  tz = DEFAULT_TZ
+  tz: string
 ) {
   if (!Array.isArray(instances) || instances.length === 0) return []
   const protocolsList = Array.isArray(protocols) ? protocols : []
@@ -308,7 +308,7 @@ export function buildDoseItemsFromInstances(
  *
  * @param {Array} instances - dose_instances do contexto (janela cobrindo ontem+hoje+amanhã)
  * @param {Array} protocols - protocolos do contexto (com .medicine / .treatment_plan)
- * @param {{ now: Date, tz?: string }} opts
+ * @param {{ now: Date, tz: string }} opts
  * @returns {{ carryOver: DoseItem[], today: DoseItem[], lookAhead: DoseItem[] }}
  */
 function classifyInstanceDay(
@@ -343,7 +343,7 @@ function classifyInstanceDay(
  * @param {string} [tz]
  * @returns {string|null} null = mesmo dia; 'ontem'; 'há N dias'
  */
-export function daysAgoLabel(scheduledFor: string | Date | null | undefined, now: Date, tz = DEFAULT_TZ) {
+export function daysAgoLabel(scheduledFor: string | Date | null | undefined, now: Date, tz: string) {
   if (!scheduledFor || !(now instanceof Date)) return null
   const sched = scheduledFor instanceof Date ? scheduledFor : parseISO(scheduledFor)
   if (Number.isNaN(sched.getTime()) || Number.isNaN(now.getTime())) return null
@@ -359,7 +359,7 @@ export function daysAgoLabel(scheduledFor: string | Date | null | undefined, now
 export function splitDayTimeline(
   instances: DoseZoneInstance[],
   protocols: DoseZoneProtocol[],
-  { now, tz = DEFAULT_TZ }: { now?: Date | string; tz?: string } = {}
+  { now, tz }: { now: Date | string; tz: string }
 ) {
   const list = Array.isArray(instances) ? instances : []
   // `now` ausente/inválido → fallback p/ getRawNow (respeita offset dev) + guard NaN:

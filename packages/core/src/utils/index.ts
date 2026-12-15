@@ -25,6 +25,7 @@ export {
   getUserTime,
   getStartOfDayISO,
   getEndOfDayISO,
+  getTimezoneOffsetMinutes,
   addMonths,
   mondayOf,
   cloneDate,
@@ -37,6 +38,10 @@ export {
   // diferenciar do strict adherence-aware.
   isProtocolActiveOnDate as isProtocolInPeriod,
 } from './dateUtils'
+
+// Fusos IANA: validação, fuso da agenda, divergência aparelho × agenda, nome de cidade (spec 139)
+export { isValidIanaTimezone, getScheduleTimezone, timezonesDiverge, timezoneCityLabel, timezoneOptionsWithCurrent } from './timezoneUtils'
+export type { TimezoneOption } from './timezoneUtils'
 
 // Adherence logic and calculations
 export {

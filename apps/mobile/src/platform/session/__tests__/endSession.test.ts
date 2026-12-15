@@ -7,6 +7,7 @@ import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { logEvent, resetUser } from '@platform/analytics/productAnalytics'
 import { endSession, drainAuditQueue, handleExternalSignOut, isEndingSession } from '../endSession'
 import { SESSION_ENDED_REASON_KEY } from '../localDataWipe'
+import { setScheduleTimezoneFromSettings, getScheduleTimezoneNow, isScheduleTimezoneLoaded } from '@shared/timezone/scheduleTimezone'
 
 jest.mock('@platform/supabase/nativeSupabaseClient', () => ({
   supabase: { auth: { getSession: jest.fn(), signOut: jest.fn() }, from: jest.fn(), rpc: jest.fn() },
@@ -90,6 +91,18 @@ describe('endSession — ordem e limpeza (spec 091)', () => {
     expect(order(mockedStorage.multiRemove)).toBeLessThan(order(resetUser as jest.Mock))
     expect(store.has('mr_chat_history')).toBe(false)
     expect(store.has('@dosiq/audit/queue')).toBe(false)
+  })
+
+  it('fuso da agenda volta ao padrão e "não carregado": a próxima conta não herda o da anterior', async () => {
+    setScheduleTimezoneFromSettings({ timezone: 'Europe/Lisbon' })
+    await endSession('logout')
+    expect(getScheduleTimezoneNow()).toBe('America/Sao_Paulo')
+    expect(isScheduleTimezoneLoaded()).toBe(false)
+
+    setScheduleTimezoneFromSettings({ timezone: 'Pacific/Kiritimati' })
+    await handleExternalSignOut()
+    expect(getScheduleTimezoneNow()).toBe('America/Sao_Paulo')
+    expect(isScheduleTimezoneLoaded()).toBe(false)
   })
 
   it('PO-SEC-1: aparelho desativado com user_id de quem sai e is_active=false', async () => {

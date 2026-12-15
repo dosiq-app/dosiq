@@ -79,6 +79,8 @@ export interface BuildExportInput {
   dateRange?: ExportDateRange | null
   /** Instante do export (injetado — o core não chama `new Date()`, R-020). */
   now: Date
+  /** Fuso da agenda (IANA): bordas do dia do filtro de período. */
+  timezone: string
 }
 
 interface CreateExportServiceDeps {
@@ -136,7 +138,7 @@ function _createExportFetchers(client: CreateExportServiceDeps['client']) {
     return (data ?? []) as unknown as Row[]
   }
 
-  async function fetchLogs(userId: string, dateRange: ExportDateRange | null): Promise<Row[]> {
+  async function fetchLogs(userId: string, dateRange: ExportDateRange | null, timezone: string): Promise<Row[]> {
     let query = client
       .from('medicine_logs')
       .select(LOG_SELECT)
@@ -148,10 +150,10 @@ function _createExportFetchers(client: CreateExportServiceDeps['client']) {
     // comeria as doses da noite em runner UTC (R-020). Cada borda é INDEPENDENTE: o
     // usuário pode informar só "de" ou só "até" (paridade com o dialog web).
     if (dateRange?.start) {
-      query = query.gte('taken_at', getStartOfDayISO(formatLocalDate(dateRange.start)))
+      query = query.gte('taken_at', getStartOfDayISO(formatLocalDate(dateRange.start), timezone))
     }
     if (dateRange?.end) {
-      query = query.lte('taken_at', getEndOfDayISO(formatLocalDate(dateRange.end)))
+      query = query.lte('taken_at', getEndOfDayISO(formatLocalDate(dateRange.end), timezone))
     }
 
     const { data, error } = await query
@@ -213,7 +215,8 @@ export function createExportService({ client, getUserId }: CreateExportServiceDe
     /** Monta o bundle cru (dados + identificação). Exposto para teste e reuso. */
     async collectBundle(
       scope: ExportScope,
-      dateRange: ExportDateRange | null = null,
+      dateRange: ExportDateRange | null,
+      timezone: string,
     ): Promise<ExportBundle> {
       const userId = await getUserId()
       // 046 Slice D: `stockTracked` é só METADADO informativo agora — NÃO gateia mais os dados.
@@ -231,7 +234,7 @@ export function createExportService({ client, getUserId }: CreateExportServiceDe
         scope.includeProtocols ? fetchProtocols(userId) : Promise.resolve(null),
         // A escada segue o checkbox do tratamento: é a evolução da dose DELE (029 F6).
         scope.includeProtocols ? fetchTitrations(userId) : Promise.resolve(null),
-        scope.includeLogs ? fetchLogs(userId, dateRange) : Promise.resolve(null),
+        scope.includeLogs ? fetchLogs(userId, dateRange, timezone) : Promise.resolve(null),
         scope.includeBiomarkers ? fetchBiomarkers(userId) : Promise.resolve(null),
         fetchEmail(),
       ])
@@ -253,8 +256,8 @@ export function createExportService({ client, getUserId }: CreateExportServiceDe
     },
 
     /** Bundle pronto para gravar/baixar: conteúdo + nome + mime. */
-    async buildExport({ format, scope, dateRange = null, now }: BuildExportInput): Promise<ExportFile> {
-      const bundle = await this.collectBundle(scope, dateRange)
+    async buildExport({ format, scope, dateRange = null, now, timezone }: BuildExportInput): Promise<ExportFile> {
+      const bundle = await this.collectBundle(scope, dateRange, timezone)
 
       if (format === 'csv') {
         return {

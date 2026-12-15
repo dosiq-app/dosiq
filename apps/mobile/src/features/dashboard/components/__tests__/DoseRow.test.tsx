@@ -15,6 +15,11 @@ jest.mock('react-native-svg', () => {
   return { __esModule: true, default: Svg, Svg, Circle: () => null, Path: () => null }
 })
 
+let mockTzCity: string | null = null
+jest.mock('@shared/timezone', () => ({
+  ...jest.requireActual('@shared/timezone'),
+  useDoseTimezoneCity: () => mockTzCity,
+}))
 import DoseRow from '../DoseRow'
 
 const TZ = 'America/Sao_Paulo'
@@ -189,5 +194,28 @@ describe('DoseRow — 124 A (FR-009/FR-010, PO-4)', () => {
     const week = { days: [], taken: 0, due: 0, since: null, todayLast: null }
     const daily = { week, copy: { primary: 'x', secondary: null } }
     expect(render(<DoseRow {...base} open summary={null} daily={daily} onOpenHistory={jest.fn()} />).queryByTestId('dose-row-history')).toBeNull()
+  })
+})
+
+describe('DoseRow — fuso da agenda', () => {
+  const daily = { week: { taken: 1, due: 6, since: null, todayLast: null } as any, copy: { primary: 'Hoje às 13:03', secondary: '1 de 6 doses nos últimos 7 dias' } }
+  afterEach(() => { mockTzCity = null; jest.clearAllMocks(); jest.clearAllTimers() })
+
+  it('fusos divergentes: legenda sob o horário e leitor de tela com o fuso', () => {
+    mockTzCity = 'Brasília'
+    const s = render(<DoseRow {...base} daily={daily} />)
+    expect(s.getByTestId('dose-row-tz').props.children).toBe('horário de Brasília')
+    expect(s.getByTestId('week-row-dose-toggle').props.accessibilityLabel).toContain('Hoje às 13:03. horário de Brasília')
+  })
+
+  it('fusos iguais: nada muda', () => {
+    const s = render(<DoseRow {...base} daily={daily} />)
+    expect(s.queryByTestId('dose-row-tz')).toBeNull()
+  })
+
+  it('linha sem horário não ganha legenda', () => {
+    mockTzCity = 'Brasília'
+    const s = render(<DoseRow {...base} daily={{ ...daily, copy: { primary: '1 de 6 doses nos últimos 7 dias', secondary: null } }} />)
+    expect(s.queryByTestId('dose-row-tz')).toBeNull()
   })
 })

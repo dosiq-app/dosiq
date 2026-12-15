@@ -11,7 +11,7 @@ const base = { hasHero: false, alerts: [] as AlertCandidate[], stockUpsell: fals
 
 describe('pickTodaySurfaces — régua (US7 cenário 1)', () => {
   it('ordem da régua é a acordada (D-3/D-5)', () => {
-    expect(ALERT_RANK).toEqual(['stock_zero', 'push', 'stock_urgent', 'supply', 'stock_low', 'oem', 'ota'])
+    expect(ALERT_RANK).toEqual(['stock_zero', 'push', 'stock_urgent', 'supply', 'timezone', 'stock_low', 'oem', 'ota'])
   })
 
   it.each(ALERT_RANK.map((k, i) => [k, ALERT_RANK.slice(i)] as const))('%s vence todos abaixo dele', (winner, rest) => {
@@ -24,7 +24,7 @@ describe('pickTodaySurfaces — régua (US7 cenário 1)', () => {
     expect(r.alert?.kind).toBe('stock_zero')
     // S-23: sem hero e 1º vermelho ⇒ push vira o 2º aviso (visível, fora do sinal). OTA sem casa.
     expect(r.companion?.kind).toBe('push')
-    expect(r.suppressed.map((s) => s.kind)).toEqual(['stock_urgent', 'supply', 'stock_low', 'oem'])
+    expect(r.suppressed.map((s) => s.kind)).toEqual(['stock_urgent', 'supply', 'timezone', 'stock_low', 'oem'])
     expect(r.suppressed.every((s) => s.reason === 'rank')).toBe(true)
   })
 

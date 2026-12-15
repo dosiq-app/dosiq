@@ -7,6 +7,7 @@
 //
 // Não tocamos no Supabase real — mock builder fluente (espelha createMedicineRepository.test.js).
 
+import { getTodayLocal } from '../../utils/dateUtils'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createProtocolRepository } from '../createProtocolRepository'
 
@@ -102,7 +103,7 @@ describe('createProtocolRepository — parity', () => {
   describe('getActive', () => {
     it('aplica filtros active + lte start_date + or end_date com data padrão (getTodayLocal)', async () => {
       const repo = createProtocolRepository({ client, getUserId })
-      await repo.getActive()
+      await repo.getActive(getTodayLocal('America/Sao_Paulo'))
       const calls = client._builder._calls
       expect(calls).toContainEqual(['eq', ['active', true]])
       const lteCall = calls.find(([m]: any) => m === 'lte')

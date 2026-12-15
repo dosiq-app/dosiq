@@ -80,7 +80,7 @@ function nthOccurrenceDate(protocol: Protocol, baseDate: Date, tz: string): stri
  * @param {Date} baseDate - âncora (normalmente agora)
  * @returns {string} ISO UTC
  */
-export function computeWindowEnd(protocol: Protocol, baseDate: Date, tz = 'America/Sao_Paulo'): string {
+export function computeWindowEnd(protocol: Protocol, baseDate: Date, tz: string): string {
   const daysEnd = parseTimestamp(baseDate.getTime() + WINDOW_DAYS * MS_PER_DAY).toISOString()
   // 085 (F-4): fim = max(base + WINDOW_DAYS, fim do dia da 2ª ocorrência). O `max` nunca encolhe
   // a janela de quem já existe — é o guard do PO-8a.
@@ -109,14 +109,14 @@ export async function planWindow({
   doseInstanceRepo,
   fromTs,
   toTs,
-  tz = 'America/Sao_Paulo',
+  tz,
   titrationSteps,
 }: {
   protocol: Protocol
   doseInstanceRepo: DoseInstanceRepo
   fromTs: Date | string | number
   toTs: Date | string | number
-  tz?: string
+  tz: string
   titrationSteps?: TitrationStepLike[] | null
 }): Promise<number> {
   const instances = generateInstances(protocol, fromTs, toTs, tz, titrationSteps ?? protocol.titration_steps)
@@ -156,11 +156,11 @@ export async function planWindow({
 export async function resyncProtocolWindow({
   protocol,
   doseInstanceRepo,
-  tz = 'America/Sao_Paulo',
+  tz,
 }: {
   protocol: Protocol
   doseInstanceRepo: DoseInstanceRepo
-  tz?: string
+  tz: string
 }): Promise<number> {
   // Apaga só as FUTURAS pending: o passado é histórico e não se reescreve, e `taken`/`missed`
   // futuras não existem. Mesma ordem do write-path (wipe → regen), pelo mesmo motivo: o upsert
@@ -194,12 +194,12 @@ export async function ensureInstancesUpTo({
   protocol,
   doseInstanceRepo,
   ts,
-  tz = 'America/Sao_Paulo',
+  tz,
 }: {
   protocol: Protocol
   doseInstanceRepo: DoseInstanceRepo
   ts: Date | string | number | null | undefined
-  tz?: string
+  tz: string
 }): Promise<number> {
   const nowMs = parseISO(getServerTimestamp()).getTime()
   const requestedMs = parseISO(toIsoLike(ts)).getTime()
@@ -243,13 +243,13 @@ export async function renewProtocolWindow({
   doseInstanceRepo,
   generatedThrough,
   now = parseISO(getServerTimestamp()),
-  tz = 'America/Sao_Paulo',
+  tz,
 }: {
   protocol: Protocol
   doseInstanceRepo: DoseInstanceRepo
   generatedThrough?: string | null
   now?: Date
-  tz?: string
+  tz: string
 }): Promise<number> {
   const targetIso = computeWindowEnd(protocol, now, tz)
   const targetMs = parseISO(targetIso).getTime()

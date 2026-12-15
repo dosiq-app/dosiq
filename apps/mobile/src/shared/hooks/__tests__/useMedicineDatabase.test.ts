@@ -6,15 +6,15 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 // 037 Slice 2: o hook consome os helpers canônicos do core (fetchJson, shouldRefreshCache,
-// resolveDataUrl, normalizeText, matchesPrefix) — usamos os reais. Só fixamos getNow para
+// resolveDataUrl, normalizeText, matchesPrefix) — usamos os reais. Só fixamos getRawNow para
 // tempo determinístico. O mock vai no MÓDULO dateUtils (não no índice do core): o core
-// importa getNow direto de '../utils/dateUtils.js', então um override no '@dosiq/core' não
-// alcançaria o getNow interno usado por shouldRefreshCache.
+// importa getRawNow direto de '../utils/dateUtils.js', então um override no '@dosiq/core' não
+// alcançaria o getRawNow interno usado por shouldRefreshCache.
 jest.mock('@dosiq/core/utils/dateUtils', () => {
   const actual = jest.requireActual('@dosiq/core/utils/dateUtils')
   return {
     ...actual,
-    getNow: () => new Date('2026-05-14T12:00:00.000Z'),
+    getRawNow: () => new Date('2026-05-14T12:00:00.000Z'),
   }
 })
 

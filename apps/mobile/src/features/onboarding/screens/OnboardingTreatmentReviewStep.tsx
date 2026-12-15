@@ -16,6 +16,7 @@ import FinishLaterButton from '@features/onboarding/components/FinishLaterButton
 import OnboardingReminderCard from '@features/onboarding/components/OnboardingReminderCard'
 import OnboardingHeader from '@features/onboarding/components/OnboardingHeader'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 // Instante atual: o horário de hoje que já passou não é "próxima".
 function nowHHMM(): string {
@@ -45,7 +46,7 @@ export default function OnboardingTreatmentReviewStep() {
         timeSchedule: treatment?.time_schedule,
         intervalDays: treatment?.interval_days,
         startDate: treatment?.start_date,
-        today: getTodayLocal(),
+        today: getTodayLocal(getScheduleTimezoneNow()),
         nowTime: nowHHMM(),
       }),
     [medicine, medicineIntakeUnit, treatment],

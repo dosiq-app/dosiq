@@ -8,8 +8,15 @@ import {
   getRawNow,
   splitDayTimeline,
   classifyDose,
-  DEFAULT_TZ,
+  formatLocalDate,
+  getStartOfDayISO,
+  getScheduleTimezone,
 } from '@dosiq/core'
+
+/** Início (ms) do dia `dayStr + offset` no fuso da agenda — fronteira de dia real, não a do aparelho. */
+function dayStartMs(dayStr: string, offset: number, tz: string): number {
+  return parseISO(getStartOfDayISO(formatLocalDate(addDays(dayStr, offset)), tz)).getTime()
+}
 
 /**
  * Mapeia o estado real da ocorrência (`dose_instances.status` + zona temporal) para
@@ -164,15 +171,17 @@ export function deriveScheduledStartNotices(scheduledItems, today: string) {
 export function useTodayDerived(data, now?: Date) {
   const stats = useMemo(() => {
     if (!data) return null
-    const todayStr = getTodayLocal(data.timezone || DEFAULT_TZ)
+    // Adesão por dia da AGENDA (`scheduleTimezone`), não do fuso exibido em viagem.
+    const tz = getScheduleTimezone({ timezone: data.scheduleTimezone ?? data.timezone })
+    const todayStr = getTodayLocal(tz)
     const instances = data.doseInstances || []
 
     // 2. Estatísticas e tendências ← dose_instances (S3.6/ADR-054): adesão =
     // taken/(taken+missed), skipped_* neutro. Janela 7d (atual) vs 7d (anterior).
-    // scheduled_for é instante absoluto; o filtro por dia local usa boundaries via addDays.
-    const curStart = addDays(todayStr, -6).getTime()
-    const curEnd = addDays(todayStr, 1).getTime()
-    const prevStart = addDays(todayStr, -13).getTime()
+    // scheduled_for é instante absoluto; o filtro por dia usa as fronteiras do dia no fuso da agenda.
+    const curStart = dayStartMs(todayStr, -6, tz)
+    const curEnd = dayStartMs(todayStr, 1, tz)
+    const prevStart = dayStartMs(todayStr, -13, tz)
     const prevEnd = curStart
     const inWindow = (inst, start, end) => {
       if (!inst?.scheduled_for) return false
@@ -199,7 +208,7 @@ export function useTodayDerived(data, now?: Date) {
     if (!data) return null
 
     // F4.3f.1: fuso do perfil governa "hoje" + partição cross-dia. Fallback SP.
-    const tz = data.timezone || DEFAULT_TZ
+    const tz = getScheduleTimezone(data)
     const nowRaw = now ?? getRawNow()
     const protocols = data.protocols || []
     const instances = data.doseInstances || []

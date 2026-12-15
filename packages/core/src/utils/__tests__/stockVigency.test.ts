@@ -56,9 +56,9 @@ describe('calculateDailyIntake — vigência (064)', () => {
     expect(calculateDailyIntake('med-1', [encerrado], null, ASOF)).toBe(0)
   })
 
-  it('asOf é opcional: os chamadores existentes herdam "hoje" sem mudar assinatura', () => {
-    const vigenteHoje = proto({ start_date: '2020-01-01', end_date: null })
-    expect(calculateDailyIntake('med-1', [vigenteHoje], null)).toBe(1)
+  it('asOf dentro da vigência de protocolo sem fim ⇒ conta o consumo', () => {
+    const vigente = proto({ start_date: '2020-01-01', end_date: null })
+    expect(calculateDailyIntake('med-1', [vigente], null, '2026-07-15')).toBe(1)
   })
 
   it('asOf no PASSADO conta o protocolo que estava vigente naquela data (R-299)', () => {

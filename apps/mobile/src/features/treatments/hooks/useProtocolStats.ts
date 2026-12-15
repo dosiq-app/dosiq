@@ -11,7 +11,7 @@
 
 import { useState, useEffect, useCallback, useMemo, startTransition } from 'react'
 import { supabase } from '../../../platform/supabase/nativeSupabaseClient'
-import { getNow, addDays } from '@dosiq/core'
+import { addDays, getRawNow } from '@dosiq/core'
 import { debugLog } from '@shared/utils/debugLog'
 
 export function useProtocolStats(protocol) {
@@ -35,7 +35,7 @@ export function useProtocolStats(protocol) {
     setLoading(true)
     setError(null)
     try {
-      const today = getNow()
+      const today = getRawNow()
       const sevenDaysAgo = addDays(today, -7)
 
       const logsResult = await supabase

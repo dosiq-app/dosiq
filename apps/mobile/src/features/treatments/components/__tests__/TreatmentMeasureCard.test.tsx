@@ -4,7 +4,7 @@ import React from 'react'
 import { render, waitFor, fireEvent } from '@testing-library/react-native'
 
 const mockGetNow = jest.fn(() => new Date(2026, 9, 30, 10, 0))
-jest.mock('@dosiq/core', () => ({ ...jest.requireActual('@dosiq/core'), getNow: () => mockGetNow() }))
+jest.mock('@dosiq/core', () => ({ ...jest.requireActual('@dosiq/core'), getNow: () => mockGetNow(), getRawNow: () => mockGetNow() }))
 jest.mock('lucide-react-native', () => ({ Ruler: 'Ruler', AlertCircle: 'AlertCircle', ChevronRight: 'ChevronRight' }))
 const mockNavigate = jest.fn()
 jest.mock('@navigation/navigateCrossTab', () => ({ navigateCrossTab: (...a: unknown[]) => mockNavigate(...a) }))

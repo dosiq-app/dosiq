@@ -4,6 +4,7 @@ import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens
 import type { UnloggedGroup } from '@dashboard/utils/unloggedDoses'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
+import { DoseTimezoneListCaption, doseTimeA11yLabel, useDoseTimezoneCity } from '@shared/timezone'
 
 const { ClipboardCheck } = LucideIcons as any
 
@@ -20,20 +21,24 @@ interface Props {
 }
 
 export default function UnloggedDosesCard({ groups, onSeeAgenda, emphasis = false }: Props) {
+  const tzCity = useDoseTimezoneCity()
   if (!groups || groups.length === 0) return null
   const total = groups.reduce((n, g) => n + g.doses.length, 0)
   const title = total === 1 ? '1 dose de hoje sem registro' : `${total} doses de hoje sem registro`
   const times = groups.map((g) => g.scheduledTime).join(', ')
+  const spokenTimes = groups.map((g) => doseTimeA11yLabel(g.scheduledTime, null)).join(', ')
+  const spokenZone = tzCity ? `, horário de ${tzCity}` : ''
 
   return (
     <View style={styles.card} testID="unlogged-doses-card">
-      <View style={styles.header} accessible accessibilityLabel={`${title}: ${times}`}>
+      <View style={styles.header} accessible accessibilityLabel={`${title}: ${spokenTimes}${spokenZone}`}>
         <View style={styles.iconWrap}>
           <ClipboardCheck size={20} color={colors.text.secondary} />
         </View>
         <View style={styles.text}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.times} numberOfLines={2}>{times}</Text>
+          <DoseTimezoneListCaption />
         </View>
       </View>
       <Pressable

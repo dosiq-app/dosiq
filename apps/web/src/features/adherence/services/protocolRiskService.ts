@@ -1,5 +1,5 @@
 import { calculateExpectedDoses } from '@utils/adherenceLogic'
-import { getNow, addDays, getSaoPauloTime, parseISO } from '@utils/dateUtils'
+import { getNow, addDays, getSaoPauloTime, parseISO, DEFAULT_TIMEZONE } from '@utils/dateUtils'
 
 /**
  * Niveis de risco para protocolos.
@@ -52,7 +52,7 @@ export function calculateProtocolRisk({ protocolId, logs, protocol }) {
 
   // Adesao ultimos 14 dias - usar sum of quantity_taken, nao contagem de logs (fix: Gemini issue #2)
   const logs14d = protocolLogs.filter((log) => getSaoPauloTime(parseISO(log.taken_at)) >= fourteenDaysAgo)
-  const expected14d = calculateExpectedDoses([protocol], 14)
+  const expected14d = calculateExpectedDoses([protocol], 14, getNow(DEFAULT_TIMEZONE))
   const totalTaken14d = logs14d.reduce((sum, log) => sum + (log.quantity_taken ?? 0), 0)
   const adherence14d =
     expected14d > 0 ? Math.min(100, Math.round((totalTaken14d / expected14d) * 100)) : 100
@@ -64,7 +64,7 @@ export function calculateProtocolRisk({ protocolId, logs, protocol }) {
     return logDate >= fourteenDaysAgo && logDate < sevenDaysAgo
   })
 
-  const expected7d = calculateExpectedDoses([protocol], 7)
+  const expected7d = calculateExpectedDoses([protocol], 7, getNow(DEFAULT_TIMEZONE))
   const totalTaken7d = logs7d.reduce((sum, log) => sum + (log.quantity_taken ?? 0), 0)
   const totalTakenPrev7d = logsPrev7d.reduce((sum, log) => sum + (log.quantity_taken ?? 0), 0)
   const adherence7d = expected7d > 0 ? (totalTaken7d / expected7d) * 100 : 100

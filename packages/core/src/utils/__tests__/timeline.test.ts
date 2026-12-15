@@ -27,11 +27,11 @@ describe('deriveLocalDay', () => {
   })
 
   it('default é São Paulo', () => {
-    expect(deriveLocalDay('2026-05-28T02:50:00Z')).toBe('2026-05-27')
+    expect(deriveLocalDay('2026-05-28T02:50:00Z', 'America/Sao_Paulo')).toBe('2026-05-27')
   })
 
   it('retorna null para instante inválido', () => {
-    expect(deriveLocalDay('not-a-date')).toBeNull()
+    expect(deriveLocalDay('not-a-date', 'America/Sao_Paulo')).toBeNull()
   })
 
   it('respeita DST do fuso (NY) — antes vs depois da virada', () => {
@@ -49,7 +49,7 @@ describe('buildTimeline — ordenação por instante absoluto', () => {
       ev('a', '2026-05-20T10:00:00Z'),
       ev('b', '2026-05-22T10:00:00Z'),
       ev('c', '2026-05-21T10:00:00Z'),
-    ])
+    ], { tz: 'America/Sao_Paulo' })
     expect(out.map(e => e.id)).toEqual(['b', 'c', 'a'])
   })
 
@@ -58,21 +58,21 @@ describe('buildTimeline — ordenação por instante absoluto', () => {
       ev('a', '2026-05-20T10:00:00Z'),
       ev('b', '2026-05-22T10:00:00Z'),
       ev('c', '2026-05-21T10:00:00Z'),
-    ], { order: TIMELINE_ORDER.ASC })
+    ], { tz: 'America/Sao_Paulo', order: TIMELINE_ORDER.ASC })
     expect(out.map(e => e.id)).toEqual(['a', 'c', 'b'])
   })
 
   it('desempata por id de forma determinística quando instante coincide', () => {
     const sameTs = '2026-05-20T10:00:00Z'
-    const out1 = buildTimeline([ev('z', sameTs), ev('a', sameTs), ev('m', sameTs)])
-    const out2 = buildTimeline([ev('a', sameTs), ev('m', sameTs), ev('z', sameTs)])
+    const out1 = buildTimeline([ev('z', sameTs), ev('a', sameTs), ev('m', sameTs)], { tz: 'America/Sao_Paulo' })
+    const out2 = buildTimeline([ev('a', sameTs), ev('m', sameTs), ev('z', sameTs)], { tz: 'America/Sao_Paulo' })
     expect(out1.map(e => e.id)).toEqual(out2.map(e => e.id))
     expect(out1.map(e => e.id)).toEqual(['a', 'm', 'z'])
   })
 
   it('não muta os eventos de entrada', () => {
     const input = [ev('a', '2026-05-20T10:00:00Z')]
-    buildTimeline(input)
+    buildTimeline(input, { tz: 'America/Sao_Paulo' })
     expect((input[0] as any).localDay).toBeUndefined()
   })
 
@@ -84,10 +84,10 @@ describe('buildTimeline — ordenação por instante absoluto', () => {
 
 describe('buildTimeline — robustez', () => {
   it('retorna [] para entrada não-array', () => {
-    expect(buildTimeline(null)).toEqual([])
-    expect(buildTimeline(undefined)).toEqual([])
+    expect(buildTimeline(null, { tz: 'America/Sao_Paulo' })).toEqual([])
+    expect(buildTimeline(undefined, { tz: 'America/Sao_Paulo' })).toEqual([])
     // @ts-expect-error entrada inválida proposital — testa a robustez em runtime
-    expect(buildTimeline({})).toEqual([])
+    expect(buildTimeline({}, { tz: 'America/Sao_Paulo' })).toEqual([])
   })
 
   it('descarta eventos sem occurred_at ou com instante inválido', () => {
@@ -97,7 +97,7 @@ describe('buildTimeline — robustez', () => {
       { id: 'no-ts', type: 'dose', payload: {} },
       ev('bad', 'lixo'),
       null,
-    ])
+    ], { tz: 'America/Sao_Paulo' })
     expect(out.map(e => e.id)).toEqual(['ok'])
   })
 })
@@ -108,7 +108,7 @@ describe('buildTimeline — cross-meia-noite e mix de tipos', () => {
     const out = buildTimeline([
       ev('antes', '2026-05-28T02:50:00Z'),
       ev('depois', '2026-05-28T03:10:00Z'),
-    ], { order: TIMELINE_ORDER.ASC })
+    ], { tz: 'America/Sao_Paulo', order: TIMELINE_ORDER.ASC })
     expect(out.map(e => e.id)).toEqual(['antes', 'depois'])
     expect(out[0].localDay).toBe('2026-05-27')
     expect(out[1].localDay).toBe('2026-05-28')
@@ -119,7 +119,7 @@ describe('buildTimeline — cross-meia-noite e mix de tipos', () => {
       ev('d1', '2026-05-20T10:00:00Z', TIMELINE_EVENT_TYPES.DOSE),
       ev('n1', '2026-05-20T11:00:00Z', 'note', { text: 'tipo futuro' }),
       ev('d2', '2026-05-20T09:00:00Z', TIMELINE_EVENT_TYPES.DOSE),
-    ], { order: TIMELINE_ORDER.ASC })
+    ], { tz: 'America/Sao_Paulo', order: TIMELINE_ORDER.ASC })
     expect(out.map(e => e.id)).toEqual(['d2', 'd1', 'n1'])
     expect(out.map(e => e.type)).toEqual(['dose', 'dose', 'note'])
   })
@@ -131,14 +131,14 @@ describe('groupByLocalDay', () => {
       ev('a', '2026-05-28T03:10:00Z'), // 00:10 SP dia 28
       ev('b', '2026-05-28T02:50:00Z'), // 23:50 SP dia 27
       ev('c', '2026-05-27T13:00:00Z'), // 10:00 SP dia 27
-    ], { order: TIMELINE_ORDER.DESC })
-    const groups = groupByLocalDay(built)
+    ], { tz: 'America/Sao_Paulo', order: TIMELINE_ORDER.DESC })
+    const groups = groupByLocalDay(built, 'America/Sao_Paulo')
     expect(groups.map(g => g.localDay)).toEqual(['2026-05-28', '2026-05-27'])
     expect(groups[0].events.map(e => e.id)).toEqual(['a'])
     expect(groups[1].events.map(e => e.id)).toEqual(['b', 'c'])
   })
 
   it('retorna [] para entrada não-array', () => {
-    expect(groupByLocalDay(null)).toEqual([])
+    expect(groupByLocalDay(null, 'America/Sao_Paulo')).toEqual([])
   })
 })

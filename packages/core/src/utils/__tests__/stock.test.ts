@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { getTodayLocal } from '../dateUtils'
 import {
   STOCK_STATUS,
   STOCK_THRESHOLDS,
@@ -13,30 +14,30 @@ import {
 describe('resolveStockStatus', () => {
   it('retorna critico quando daysRemaining < 7', () => {
     // 12 un. / 2 un./dia = 6 dias
-    expect(resolveStockStatus(12, 2)).toBe(STOCK_STATUS.CRITICO)
+    expect(resolveStockStatus(12, 2, null, getTodayLocal('America/Sao_Paulo'))).toBe(STOCK_STATUS.CRITICO)
   })
 
   it('retorna baixo quando 7 <= daysRemaining < 14', () => {
     // 20 / 2 = 10 dias
-    expect(resolveStockStatus(20, 2)).toBe(STOCK_STATUS.BAIXO)
+    expect(resolveStockStatus(20, 2, null, getTodayLocal('America/Sao_Paulo'))).toBe(STOCK_STATUS.BAIXO)
   })
 
   it('retorna normal quando 14 <= daysRemaining < 30', () => {
     // 40 / 2 = 20 dias
-    expect(resolveStockStatus(40, 2)).toBe(STOCK_STATUS.NORMAL)
+    expect(resolveStockStatus(40, 2, null, getTodayLocal('America/Sao_Paulo'))).toBe(STOCK_STATUS.NORMAL)
   })
 
   it('retorna alto quando daysRemaining >= 30', () => {
     // 100 / 2 = 50 dias
-    expect(resolveStockStatus(100, 2)).toBe(STOCK_STATUS.ALTO)
+    expect(resolveStockStatus(100, 2, null, getTodayLocal('America/Sao_Paulo'))).toBe(STOCK_STATUS.ALTO)
   })
 
   it('retorna critico quando qty <= 0 e sem consumo', () => {
-    expect(resolveStockStatus(0, 0)).toBe(STOCK_STATUS.CRITICO)
+    expect(resolveStockStatus(0, 0, null, getTodayLocal('America/Sao_Paulo'))).toBe(STOCK_STATUS.CRITICO)
   })
 
   it('retorna normal quando qty > 0 e sem consumo', () => {
-    expect(resolveStockStatus(50, 0)).toBe(STOCK_STATUS.NORMAL)
+    expect(resolveStockStatus(50, 0, null, getTodayLocal('America/Sao_Paulo'))).toBe(STOCK_STATUS.NORMAL)
   })
 
   it('retorna vencido se validade < hoje (sobrepoe critico)', () => {
@@ -83,10 +84,10 @@ describe('computeAverageUnitPrice', () => {
 
 describe('computeExpiryDays', () => {
   it('retorna null para input invalido', () => {
-    expect(computeExpiryDays(null)).toBe(null)
-    expect(computeExpiryDays('')).toBe(null)
-    expect(computeExpiryDays('foo')).toBe(null)
-    expect(computeExpiryDays('13/2026')).toBe(null)
+    expect(computeExpiryDays(null, getTodayLocal('America/Sao_Paulo'))).toBe(null)
+    expect(computeExpiryDays('', getTodayLocal('America/Sao_Paulo'))).toBe(null)
+    expect(computeExpiryDays('foo', getTodayLocal('America/Sao_Paulo'))).toBe(null)
+    expect(computeExpiryDays('13/2026', getTodayLocal('America/Sao_Paulo'))).toBe(null)
   })
 
   it('calcula dias para MM/YYYY (ultimo dia do mes)', () => {

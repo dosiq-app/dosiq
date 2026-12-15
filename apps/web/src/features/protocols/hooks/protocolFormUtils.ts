@@ -1,11 +1,11 @@
 import {
-  getTodayDateString,
   frequencyRequiresWeekdays,
   getIntervalDaysError,
   parseIntervalDaysInput,
 } from '@schemas/protocolSchema'
 import { getProtocolDays } from '@utils/adherenceLogic'
 import { coerceDecimal } from '@dosiq/core'
+import { getTodayLocal } from '@utils/dateUtils'
 
 function _getMedicineId(protocol, initialValues, preselectedMedicine) {
   return protocol?.medicine_id || initialValues?.medicine_id || preselectedMedicine?.id || ''
@@ -50,7 +50,7 @@ function _getNotes(protocol, initialValues) {
 }
 
 function _getStartDate(protocol, initialValues) {
-  return protocol?.start_date || initialValues?.start_date || getTodayDateString()
+  return protocol?.start_date || initialValues?.start_date || getTodayLocal()
 }
 
 function _getEndDate(protocol, initialValues) {

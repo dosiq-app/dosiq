@@ -15,17 +15,17 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 // apps/mobile/tsconfig.json — ver nota em TreatmentsScreen.tsx
 import * as LucideIcons from 'lucide-react-native'
 const { Clock, X, Plus } = LucideIcons as any
-import { getNow } from '@dosiq/core'
+import { getRawNow } from '@dosiq/core'
 import { selectionTap, lightTap } from '@shared/utils/haptics'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
 
 const MAX_ITEMS_DEFAULT = 10
 const BACKDROP_COLOR = 'rgba(0,0,0,0.4)'
 
-// "HH:MM" → Date (hoje + esses horários) — usa getNow() para R-020 compliance
+// "HH:MM" → Date para o seletor (só hora e minuto importam; o seletor usa o relógio do aparelho)
 function stringToDate(timeStr) {
   const [hh, mm] = (timeStr || '08:00').split(':').map((n) => parseInt(n, 10) || 0)
-  const d = getNow()
+  const d = getRawNow()
   d.setHours(hh, mm, 0, 0)
   return d
 }
@@ -84,7 +84,7 @@ export default function TimeSchedulePicker({
       lightTap()
       // Editar slot existente → semeia o horário dele; novo (+) → hora atual do device
       // (igual à web), em vez de um default fixo 08:00.
-      const seed = idx >= 0 ? stringToDate(value[idx]) : getNow()
+      const seed = idx >= 0 ? stringToDate(value[idx]) : getRawNow()
 
       if (Platform.OS === 'android') {
         // Android: picker imperativo nativo — commit inline via idx do closure

@@ -47,6 +47,8 @@ export const chatbotContextDataSchema = z.object({
   // 044 (aditivo, não-breaking): preferência de controle de estoque. Ausente → true (FR-009:
   // consumidor que ainda não passa o campo mantém o comportamento atual).
   stockTrackingEnabled: z.boolean().default(true),
+  // Fuso da agenda (IANA): define o "hoje", as filas e os horários do contexto.
+  timezone: z.string().min(1),
 })
 
 /**

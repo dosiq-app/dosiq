@@ -10,7 +10,7 @@
  * adherenceLogic.js — REUSAR (nao duplicar). Ver index.js barrel.
  */
 
-import { getNow, formatLocalDate, parseLocalDate, parseISO, daysDifference, getLastDayOfMonth, getTodayLocal } from './dateUtils'
+import { parseLocalDate, parseISO, daysDifference, getLastDayOfMonth } from './dateUtils'
 import { frequencyDailyFactor, calculateDailyIntake, isProtocolVigentOn } from './adherenceLogic'
 import { doseToMl, isLiquidMedicine } from './doseUnit'
 import { cleanFloat } from './formUtils'
@@ -76,9 +76,9 @@ export function resolveStockStatus(
   qty: number,
   dailyConsumption: number,
   nearestExpiryYYYYMM: string | null = null,
-  today: string | null = null
+  today: string
 ): string {
-  const ref = today ?? formatLocalDate(getNow())
+  const ref = today
 
   // Vencido sobrepoe qualquer outra classificacao por seguranca.
   if (nearestExpiryYYYYMM) {
@@ -138,7 +138,7 @@ export function stockDoseMetrics(
   qty: number,
   protocols: StockProtocol[] = [],
   medicine: StockMedicine | null = null,
-  asOf: string = getTodayLocal()
+  asOf: string
 ) {
   // Vigência na data de referência (064/FR-005): tratamento encerrado não entra.
   // `rep`, `dosesPorDia` e `isDaily` DERIVAM desta lista — filtrar só o dailyIntake
@@ -218,9 +218,9 @@ export function computeAverageUnitPrice(purchases: Purchase[]): number {
  * @param {string} [today] - data ref YYYY-MM-DD (default: hoje local)
  * @returns {number|null} dias (negativo se vencido) ou null se invalido
  */
-export function computeExpiryDays(expiry: string, today: string | null = null): number | null {
+export function computeExpiryDays(expiry: string, today: string): number | null {
   if (!expiry || typeof expiry !== 'string') return null
-  const ref = today ?? formatLocalDate(getNow())
+  const ref = today
 
   let expiryDate
   // MM/YYYY -> ultimo dia do mes (getLastDayOfMonth aceita month 0-indexed)
@@ -263,7 +263,7 @@ export function computeExpiryDays(expiry: string, today: string | null = null): 
 export function isBiologicallyExpired(
   stockRow: StockRow | null | undefined,
   medicine: StockMedicine | null | undefined,
-  now: Date | null = null
+  now: Date
 ): boolean {
   const openedAt = stockRow?.opened_at
   const shelfDays = Number(medicine?.shelf_life_days)
@@ -275,7 +275,7 @@ export function isBiologicallyExpired(
   const opened = openedAt instanceof Date ? openedAt : parseISO(String(openedAt))
   if (Number.isNaN(opened.getTime())) return false
 
-  const ref = now instanceof Date ? now : getNow()
+  const ref = now
   const expiresAtMs = opened.getTime() + shelfDays * 24 * 60 * 60 * 1000
   // Clock skew: abertura "no futuro" nunca conta como expirada.
   if (opened.getTime() > ref.getTime()) return false
@@ -294,7 +294,7 @@ export function isBiologicallyExpired(
 export function biologicalExpiryDaysLeft(
   stockRow: StockRow | null | undefined,
   medicine: StockMedicine | null | undefined,
-  now: Date | null = null
+  now: Date
 ): number | null {
   const openedAt = stockRow?.opened_at
   const shelfDays = Number(medicine?.shelf_life_days)
@@ -303,7 +303,7 @@ export function biologicalExpiryDaysLeft(
   const opened = openedAt instanceof Date ? openedAt : parseISO(String(openedAt))
   if (Number.isNaN(opened.getTime())) return null
 
-  const ref = now instanceof Date ? now : getNow()
+  const ref = now
   if (opened.getTime() > ref.getTime()) return null
   const expiresAtMs = opened.getTime() + shelfDays * 24 * 60 * 60 * 1000
   return Math.floor((expiresAtMs - ref.getTime()) / (24 * 60 * 60 * 1000))

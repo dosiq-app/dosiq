@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { buildPatientContext } from '../buildPatientContext'
 import { validateChatbotContextData } from '../chatbotContextSchema'
 
+const buildPatientContextSP = (data: Parameters<typeof buildPatientContext>[0] | Record<string, unknown> = {}) =>
+  buildPatientContext({ timezone: 'America/Sao_Paulo', ...(data as object) } as Parameters<typeof buildPatientContext>[0])
+
 // Trava-drift de paridade (FR-011 / PO-5): com o builder centralizado no core, as 3
 // superfícies (web/Telegram/mobile) consomem a MESMA função. Dado o MESMO ChatbotContextData
 // (saída do fetcher canônico, CON-028), o contexto produzido é idêntico — divergência só
@@ -9,6 +12,7 @@ import { validateChatbotContextData } from '../chatbotContextSchema'
 // determinística (mesmo input → mesma saída), independente da superfície que chamou.
 
 const goldenContextData = {
+  timezone: 'America/Sao_Paulo',
   medicines: [
     {
       id: 'med-1',
@@ -50,13 +54,13 @@ describe('paridade cross-surface do contexto do chatbot', () => {
   })
 
   it('mesmo input → mesma string (determinístico, agnóstico de superfície)', () => {
-    const webPath = buildPatientContext(goldenContextData)
-    const serverPath = buildPatientContext(goldenContextData)
+    const webPath = buildPatientContextSP(goldenContextData)
+    const serverPath = buildPatientContextSP(goldenContextData)
     expect(webPath).toBe(serverPath)
   })
 
   it('produz as seções unificadas esperadas (formato canônico único + grouping)', () => {
-    const ctx = buildPatientContext(goldenContextData)
+    const ctx = buildPatientContextSP(goldenContextData)
     expect(ctx).toContain('Tratamentos ativos: 2')
     expect(ctx).toContain('Metformina')
     expect(ctx).toContain('Losartana')

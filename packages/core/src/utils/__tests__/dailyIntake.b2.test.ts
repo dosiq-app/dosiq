@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { getTodayLocal } from '../dateUtils'
 import { frequencyDailyFactor, calculateDailyIntake, calculateDaysRemaining } from '../adherenceLogic'
 import { doseToMl } from '../doseUnit'
 
@@ -42,12 +43,12 @@ describe('calculateDailyIntake — Mounjaro semanal (caso do smoke PO)', () => {
   ]
 
   it('consumo diário = 0,5 ml ÷ 7 (não 0,125 ml/dia)', () => {
-    const daily = calculateDailyIntake('m1', protocols, medicine)
+    const daily = calculateDailyIntake('m1', protocols, medicine, getTodayLocal('America/Sao_Paulo'))
     expect(daily).toBeCloseTo(0.5 / 7)
   })
 
   it('4 frascos × 0,5 ml = 2 ml → 28 dias (4 aplicações semanais), não 16', () => {
-    const daily = calculateDailyIntake('m1', protocols, medicine)
+    const daily = calculateDailyIntake('m1', protocols, medicine, getTodayLocal('America/Sao_Paulo'))
     expect(calculateDaysRemaining(2, daily)).toBe(28)
   })
 })

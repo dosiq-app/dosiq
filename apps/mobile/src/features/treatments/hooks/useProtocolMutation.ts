@@ -15,7 +15,7 @@
 // ────────────────────────────────────────────────────────────────────────────
 
 import { useCallback } from 'react'
-import { getNextOccurrence, describeNextOccurrence } from '@dosiq/core'
+import { getNextOccurrence, describeNextOccurrence, getNow } from '@dosiq/core'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useNavigation } from '@react-navigation/native'
 import { useMutation } from '@shared/hooks/useMutation'
@@ -23,6 +23,7 @@ import { SURFACES, ENTRY_POINTS } from '@platform/analytics/analyticsEvents'
 import { useToast } from '@shared/components/feedback/Toast'
 import { resyncAlarmsAndWait } from '@platform/alarms/alarmResyncBus'
 import { protocolService } from '../services/protocolService'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 const PROTOCOLS_CACHE_KEY = '@dosiq/protocols-snapshot'
 const TREATMENTS_CACHE_KEY = '@dosiq/treatments-snapshot'
@@ -35,8 +36,8 @@ export const PROTOCOL_UPDATE_INVALIDATE_KEYS = [PROTOCOLS_CACHE_KEY, TREATMENTS_
 // 085 (FR-008a): retomar diz QUANDO é a próxima dose. Em dias alternados a âncora é o início do
 // tratamento (D-1), então retomar num dia sem dose deixaria o app calado — a cópia paga esse custo.
 function resumeMessage(protocol) {
-  const next = getNextOccurrence(protocol)
-  return next ? `Tratamento ativo · próxima dose ${describeNextOccurrence(next)}` : 'Tratamento ativo'
+  const next = getNextOccurrence(protocol, getNow(getScheduleTimezoneNow()))
+  return next ? `Tratamento ativo · próxima dose ${describeNextOccurrence(next, getNow(getScheduleTimezoneNow()))}` : 'Tratamento ativo'
 }
 
 

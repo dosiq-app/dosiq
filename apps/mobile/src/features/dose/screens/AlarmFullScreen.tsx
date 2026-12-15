@@ -19,6 +19,7 @@ import { SURFACES, REMINDER_SOURCES } from '@platform/analytics/analyticsEvents'
 import { scheduleSnooze, cancelAlarm } from '@platform/alarms/alarmService'
 import { onDoseChanged } from '@platform/alarms/doseChangedBus'
 import { getSnoozeAnchors } from '@platform/alarms/snoozeAnchorStore'
+import { AlarmTimeText } from '@shared/timezone'
 
 const SNOOZE_CLOSE_MARGIN_MS = 60 * 1000
 
@@ -144,7 +145,9 @@ function DoseHeadline({ data, isGrouped, medicineName }) {
   // Ordem (item 3→5): horário → nome + concentração → "Dose:" + quantidade na unidade certa.
   return (
     <>
-      {!!data.scheduledTime && <Text style={styles.timeTop}>{data.scheduledTime}</Text>}
+      {!!data.scheduledTime && (
+        <AlarmTimeText time={data.scheduledTime} scheduledFor={data.scheduledFor} style={styles.timeTop} captionStyle={styles.tzCaption} captionColor={colors.opacity.white90} />
+      )}
       <Text style={styles.medicine} accessibilityRole="header">
         {medicineName || 'Sua dose'}
         {!!concentration && ' '}
@@ -277,7 +280,9 @@ export default function AlarmFullScreen({ navigation, route }) {
           <DoseHeadline data={data} isGrouped={isGrouped} medicineName={medicineName} />
 
           {/* Grupo mantém o horário ao final; single renderiza no topo (DoseHeadline). */}
-          {isGrouped && !!scheduledTime && <Text style={styles.time}>{scheduledTime}</Text>}
+          {isGrouped && !!scheduledTime && (
+            <AlarmTimeText time={scheduledTime} scheduledFor={data.scheduledFor} style={styles.time} captionStyle={styles.tzCaption} captionColor={colors.opacity.white90} />
+          )}
         </View>
 
         <View style={styles.actions}>
@@ -360,6 +365,11 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     color: colors.opacity.white85,
     marginBottom: spacing[3],
+  },
+  tzCaption: {
+    textAlign: 'center',
+    color: colors.opacity.white90,
+    fontSize: 14,
   },
   timeTop: {
     fontSize: 22,

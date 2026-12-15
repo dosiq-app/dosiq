@@ -4,7 +4,8 @@ import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'rea
 import * as LucideIcons from 'lucide-react-native'
 const { Check, Clock, XCircle } = LucideIcons as any
 import { colors, typography, shadows } from '@shared/styles/tokens'
-import { formatIntakeDose, daysAgoLabel, getRawNow, DEFAULT_TZ } from '@dosiq/core'
+import { formatIntakeDose, daysAgoLabel, getRawNow } from '@dosiq/core'
+import { useDisplayTimezone, DoseTimeText } from '@shared/timezone'
 
 /** Ícone de status da dose (helper de módulo — não conta p/ complexidade do componente). */
 function StatusIcon({ timelineStatus }) {
@@ -21,9 +22,9 @@ function StatusIcon({ timelineStatus }) {
  * Registradas/perdidas retornam apenas o horário simples.
  * @returns {{ displayTime: string, hasLabel: boolean }}
  */
-function resolveDisplayTime(scheduledTime, scheduledFor, isCarryOver, isTaken) {
+function resolveDisplayTime(scheduledTime, scheduledFor, isCarryOver, isTaken, tz: string) {
   if (!isCarryOver || isTaken || !scheduledFor) return { displayTime: scheduledTime, hasLabel: false }
-  const label = daysAgoLabel(scheduledFor, getRawNow(), DEFAULT_TZ)
+  const label = daysAgoLabel(scheduledFor, getRawNow(), tz)
   if (!label) return { displayTime: scheduledTime, hasLabel: false }
   return { displayTime: `${label} · ${scheduledTime}`, hasLabel: true }
 }
@@ -107,7 +108,8 @@ function doseDisplayName(dose) {
 export default function DoseTimelineCard({ dose, onRegister, onSkip = null, busy = false, isCarryOver = false }: any) {
   const { timelineStatus, scheduledTime, scheduledFor, medicine, protocol } = dose
   const { isTaken, isMuted, isInWindow, isActionable } = statusFlags(timelineStatus)
-  const { displayTime, hasLabel } = resolveDisplayTime(scheduledTime, scheduledFor, isCarryOver, isTaken)
+  const scheduleTz = useDisplayTimezone()
+  const { displayTime, hasLabel } = resolveDisplayTime(scheduledTime, scheduledFor, isCarryOver, isTaken, scheduleTz)
   const name = doseDisplayName(dose)
   const register = () => onRegister?.(protocol, scheduledTime, dose.instanceId, dose)
 
@@ -115,7 +117,7 @@ export default function DoseTimelineCard({ dose, onRegister, onSkip = null, busy
     <View style={[styles.card, isMuted && styles.cardMuted]}>
       <View style={styles.row}>
         <View style={[styles.timeLineContainer, hasLabel && styles.timeLineContainerWide]}>
-          <Text style={[styles.timeText, isMuted && styles.mutedText, hasLabel && styles.timeTextSmall]}>{displayTime}</Text>
+          <DoseTimeText time={scheduledTime} text={displayTime} style={[styles.timeText, isMuted && styles.mutedText, hasLabel && styles.timeTextSmall]} />
         </View>
 
         <View style={styles.info}>

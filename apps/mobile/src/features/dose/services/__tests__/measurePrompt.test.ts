@@ -5,6 +5,7 @@ const mockGetNow = jest.fn()
 jest.mock('@dosiq/core', () => ({
   ...jest.requireActual('@dosiq/core'),
   getNow: () => mockGetNow(),
+  getRawNow: () => mockGetNow(),
 }))
 
 jest.mock('@react-native-async-storage/async-storage', () => ({

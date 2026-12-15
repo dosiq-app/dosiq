@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { listUpcomingDoseDates, type TrackedEligible, type WeeklyApplication } from '@dosiq/core'
+import { useMinuteClock } from '@shared/hooks/useMinuteClock'
 import { listRecentApplications } from '@dose/services/doseService'
 import { logEvent } from '@platform/analytics/productAnalytics'
 import { EVENTS, SURFACES } from '@platform/analytics/analyticsEvents'
@@ -48,6 +49,7 @@ export function useTrackedSelection({ userId, eligible, protocols, fallbackId, t
   // RC6 #977: escolha lida da sessão POR usuário a cada render (uid chega depois do 1º render); o state só
   // força a re-renderização após a troca.
   const [, setChoiceTick] = useState(0)
+  const now = useMinuteClock(timezone)
   const manual = session.choice[uid] ?? null
   // Memos
   const multi = eligible.length > 1
@@ -64,14 +66,14 @@ export function useTrackedSelection({ userId, eligible, protocols, fallbackId, t
         status: trackedStatus({
           cadence: e.cadence,
           latest: ready ? latest?.byId[e.id] : undefined,
-          upcomingDates: p ? listUpcomingDoseDates(p, 2).dates : [],
+          upcomingDates: p ? listUpcomingDoseDates(p, 2, now).dates : [],
           todayLocal,
           tz: timezone,
         }),
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reloadKey reavalia "hoje" no calendário
-  }, [multi, eligible, byId, ready, latest, todayLocal, timezone, reloadKey])
+  }, [multi, eligible, byId, ready, latest, todayLocal, timezone, now, reloadKey])
   const autoId = useMemo(() => (ready ? pickTrackedDefault(candidates) : null), [ready, candidates])
   const manualValid = manual && eligible.some((e) => e.id === manual) ? manual : null
   const selectedId = multi ? (manualValid ?? autoId ?? fallbackId) : (eligible[0]?.id ?? fallbackId)

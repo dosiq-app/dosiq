@@ -92,12 +92,13 @@ pelo módulo; com dose hoje a Agenda fica, porque é o caminho da correção do 
 | 4 | **Próxima compra** | alerta op · 105 | data de compra em 0..7 dias (a 1–2 dias âmbar); **início futuro sem estoque para a 1ª dose** (125 FR-034) | Registrar compra | X · 7 d | abaixo | ponto no Estoque |
 | 5 | **Falta 1 passo** | setup · 125 | remédio criado ≤ 14 d sem **nenhum** tratamento (pausado conta) | Definir agora | **não** | abaixo | espera na fila |
 | 6 | **Confira o tratamento** ("Tratamento cadastrado" até 20/11) | setup · 125 | tratamento ativo criado ≤ 14 d, sem registro de dose, **fora da tela** (não é o do widget nem tem dose na Agenda de hoje) | Sim / Mudar · Ajustar | **não** | abaixo | espera na fila |
+| 4 | **Fuso diferente** | alerta téc · 139 A | fuso do aparelho com offset diferente do da agenda (já lido do banco) **e** tratamento que gera lembrete; Recife × Fortaleza não dispara | "Usar o fuso daqui" → folha viagem/mudança | "Manter {cidade}" · até o aparelho mudar de fuso (sem prazo) | abaixo | ponto no Perfil |
 | 7 | **Estoque baixo** | alerta op · 072/117 | limiar canônico (`forecast.alertExpected`) — na prática diário 4–7 dias | Registrar compra | X · 7 d | abaixo | ponto no Estoque |
 | 3 · 4 · 7 | **Bateria do aparelho** | alerta téc · 068 | regra da 068 (push utilizável). Degrau pelo motivo (PO smoke 125, 20/11): **2º plano restrito = 3** (alarme local e push podem não chegar — acima do widget, sem abrir a 2ª vaga); **"Otimizado" em Xiaomi/Samsung = 4** (atraso); sem motivo = 7 | assistente da 068 | "Não mostrar de novo" | acima (3) · abaixo (4, 7) | ponto no Perfil |
 | 7 | **Atualização pronta** | alerta téc · OTA | OTA baixado e app ocioso | reinicia o app | não | abaixo | — (aplica sozinha) |
 
-No mesmo degrau, o árbitro decide entre alertas pela ordem da linha (acabando antes de compra antes de bateria
-otimizada; baixo antes de OTA) e, entre remédios, o de menos dias. Alerta e setup no mesmo degrau (3: Confira,
+No mesmo degrau, o árbitro decide entre alertas pela ordem da linha (acabando antes de compra antes de fuso
+antes de bateria otimizada; baixo antes de OTA) e, entre remédios, o de menos dias. Alerta e setup no mesmo degrau (3: Confira,
 Confira a forma ou Confira o remédio × 2º plano restrito): o alerta vem antes. Só um setup aparece por vez (§2.2),
 então os três setups do degrau 3 nunca disputam entre si.
 
@@ -153,7 +154,7 @@ obrigatória (`app_version_gate`, tela própria).
 
 | Tipo | Significado | Itens |
 |---|---|---|
-| **Técnico** | o app não consegue chegar à pessoa — corrige no aparelho | lembretes desligados/bloqueados; bateria do aparelho (OEM); atualização pronta (OTA) |
+| **Técnico** | o app não consegue chegar à pessoa — corrige no aparelho | lembretes desligados/bloqueados; bateria do aparelho (OEM); fuso diferente (139 A); atualização pronta (OTA) |
 | **Operacional** | o tratamento no mundo real — corrige na farmácia | sem estoque; estoque acabando; próxima compra; estoque baixo |
 
 O árbitro (`pickTodaySurfaces`) ordena os elegíveis e entrega **dois candidatos**: o 1º (`alert`) e o
@@ -162,7 +163,7 @@ que só mandava o 2º atrás de um vermelho; o aviso do Ozivy "acabando" sumia a
 Os demais ficam suprimidos e acendem a casa. Quem decide se o 2º aparece é a régua da §2.1
 (`composeTodayCards`): o que ela não mostra também acende a casa. Na espera da sessão (`quiet`) passam sem
 estoque e o que já estava na tela, inclusive como 2º (128 D). Ordem: degrau da §2.1 (`tierOfCandidate`) e, no mesmo degrau, sem estoque ›
-lembretes › acabando › próxima compra › baixo › bateria › atualização.
+lembretes › acabando › próxima compra › fuso › baixo › bateria › atualização.
 
 - Na 1ª carga, o espaço do alerta espera o estoque carregar (senão o técnico aparece e é trocado).
 - Vários remédios no mesmo **nível de estoque** (sem estoque · acabando · baixo): **um card de grupo** (smoke 125 2a, 22/11) — título com a contagem ("Sem estoque de 2 remédios"), nomes numa linha ("A, B e mais N" a partir de 4) e só a dose mais cedo; o botão abre a aba Estoque (não há um remédio para travar o form). A dispensa vale para o conjunto: volta quando outro remédio entra no grupo. Antes, vencia o de menos dias e os outros ficavam escondidos — dois "Sem estoque" ocupavam os 2 lugares de cima. Compra (105) não agrupa.
@@ -213,6 +214,7 @@ nunca neutro, mesmo com a dose a dias: o saldo zero já é o problema.
 - Lembretes desligados: "Agora não" adia 7 dias (spec 120 A).
 - Alerta operacional: X no canto. Vale por remédio **e** degrau, por 7 dias. Se o degrau sobe
   (baixo → acabando → sem estoque), o alerta volta na hora.
+- Fuso diferente: "Manter {cidade}" guarda o fuso do aparelho; volta quando o aparelho muda de fuso, sem prazo.
 - Bateria: "Não mostrar de novo" (spec 068). Atualização: não dispensável.
 - Setup: não dispensável, exceto Confira o remédio ("Não é") e Confira a forma ("Está certo") — §2.2.
 
@@ -224,6 +226,7 @@ nunca neutro, mesmo com a dose a dias: o saldo zero já é o problema.
 | Sem estoque / acabando / baixo | registro de compra **daquele** remédio; grupo ⇒ aba Estoque | aba Estoque |
 | Próxima compra | registro de compra do remédio da próxima etapa | aba Estoque |
 | Bateria do aparelho | assistente da spec 068 | Perfil › Alarme e bateria (e a aba Perfil) |
+| Fuso diferente | folha viagem (só troca o fuso) / mudança (refaz doses futuras), reagenda alarmes | Perfil › engrenagem › Configurações › Fuso horário |
 | Atualização pronta | reinicia o app | — (aplica sozinha no próximo início) |
 
 **Sinal discreto:** ponto de 8 dp na cor de aviso, sem número, sem animação. Aparece enquanto o

@@ -10,7 +10,7 @@ describe('DoseHistoryList — hora exibida', () => {
 
   it('dose tomada mostra a hora efetiva do registro, não a prevista', () => {
     const { getByText, queryByText } = render(
-      <DoseHistoryList onItemPress={jest.fn()}
+      <DoseHistoryList timezone="America/Sao_Paulo" onItemPress={jest.fn()}
         instances={[{ ...base, id: '1', status: 'taken', scheduled_for: '2026-11-14T03:15:00Z', occurred_at: '2026-11-15T00:50:00Z' }]}
       />,
     )
@@ -20,7 +20,7 @@ describe('DoseHistoryList — hora exibida', () => {
 
   it('dose sem registro cai no horário previsto', () => {
     const { getByText } = render(
-      <DoseHistoryList onItemPress={jest.fn()} instances={[{ ...base, id: '2', status: 'pending', scheduled_for: '2026-11-14T09:30:00Z' }]} />,
+      <DoseHistoryList timezone="America/Sao_Paulo" onItemPress={jest.fn()} instances={[{ ...base, id: '2', status: 'pending', scheduled_for: '2026-11-14T09:30:00Z' }]} />,
     )
     expect(getByText('06:30')).toBeTruthy()
   })

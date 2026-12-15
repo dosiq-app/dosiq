@@ -60,7 +60,7 @@ describe('PrivacyConsentSection', () => {
     mockGetStatus.mockResolvedValue({
       status: 'granted',
       policyVersion: '0.3',
-      updatedAt: '2026-07-01T12:00:00-03:00',
+      updatedAt: new Date(2026, 6, 1, 12, 0).toISOString(), // meio-dia LOCAL (AP-270)
       stale: false,
     })
 

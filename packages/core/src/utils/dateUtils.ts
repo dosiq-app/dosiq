@@ -70,7 +70,7 @@ export function isProtocolActiveOnDate(protocol: ProtocolDateRange, date: string
  * @param {string} [tz='America/Sao_Paulo'] - Timezone IANA opcional (default São Paulo)
  * @returns {string} Data de hoje no formato YYYY-MM-DD
  */
-export function getTodayLocal(tz = 'America/Sao_Paulo'): string {
+export function getTodayLocal(tz: string): string {
   return formatLocalDate(getUserTime(new Date(), tz))
 }
 
@@ -79,7 +79,7 @@ export function getTodayLocal(tz = 'America/Sao_Paulo'): string {
  * @param {string} [tz='America/Sao_Paulo'] - Timezone IANA opcional (default São Paulo)
  * @returns {string} Data de ontem no formato YYYY-MM-DD
  */
-export function getYesterdayLocal(tz = 'America/Sao_Paulo'): string {
+export function getYesterdayLocal(tz: string): string {
   const yesterday = getUserTime(new Date(), tz)
   yesterday.setDate(yesterday.getDate() - 1)
   return formatLocalDate(yesterday)
@@ -120,8 +120,14 @@ export function mondayOf(date: Date): Date {
 export function daysDifference(date1: Date | string, date2: Date | string): number {
   const d1 = typeof date1 === 'string' ? parseLocalDate(date1) : date1
   const d2 = typeof date2 === 'string' ? parseLocalDate(date2) : date2
-  const diffTime = d2.getTime() - d1.getTime()
+  // Diferença em horário de PAREDE (componentes locais lidos como UTC): um dia com troca de
+  // horário de verão dura 23h/25h em ms reais e distorceria a contagem de dias.
+  const diffTime = wallClockMs(d2) - wallClockMs(d1)
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+}
+
+function wallClockMs(d: Date): number {
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds())
 }
 /**
  * Retorna o nome do período/turno baseado no horário HH:mm
@@ -142,7 +148,7 @@ export function getPeriodFromTime(timeStr: string): 'Madrugada' | 'Manhã' | 'Ta
  * @param {string} [tz='America/Sao_Paulo'] - Timezone IANA opcional (default São Paulo)
  * @returns {Date}
  */
-export function getNow(tz = 'America/Sao_Paulo'): Date {
+export function getNow(tz: string): Date {
   return getUserTime(new Date(), tz)
 }
 
@@ -195,7 +201,7 @@ export function parseISOOrNull(value: string | number | Date | null | undefined)
  * @param {string} [tz='America/Sao_Paulo'] - Timezone IANA opcional (default São Paulo)
  * @returns {string} ISO 8601 string (UTC)
  */
-export function getStartOfDayISO(dateStr: string, tz = 'America/Sao_Paulo'): string {
+export function getStartOfDayISO(dateStr: string, tz: string): string {
   const [y, m, d] = dateStr.split('-').map(Number)
   const wallMidnight = Date.UTC(y, m - 1, d)
   // Duas passadas: o offset de "meia-noite local" pode diferir do offset no palpite UTC.
@@ -208,6 +214,17 @@ export function getStartOfDayISO(dateStr: string, tz = 'America/Sao_Paulo'): str
   }
   while (localDayKey(instant - 60 * 60 * 1000, tz) === dateStr) instant -= 60 * 60 * 1000
   return new Date(instant).toISOString()
+}
+
+/**
+ * Offset do fuso (relógio de parede − UTC) em minutos no instante dado.
+ * Cobre meia hora e 45 min (Kolkata, Kathmandu, Chatham) e o DST vigente naquele instante.
+ * @param {Date} at - instante real
+ * @param {string} tz - fuso IANA
+ * @returns {number} minutos (ex.: −180 para São Paulo, +840 para Kiritimati)
+ */
+export function getTimezoneOffsetMinutes(at: Date, tz: string): number {
+  return Math.round(tzOffsetMs(at.getTime(), tz) / 60000)
 }
 
 /** Offset do fuso (relógio de parede − UTC) em ms no instante dado; cobre meia hora e 45 min. */
@@ -244,7 +261,7 @@ function localDayKey(epochMs: number, tz: string): string {
  * @param {string} [tz='America/Sao_Paulo'] - Timezone IANA opcional (default São Paulo)
  * @returns {string} ISO 8601 string (UTC)
  */
-export function getEndOfDayISO(dateStr: string, tz = 'America/Sao_Paulo'): string {
+export function getEndOfDayISO(dateStr: string, tz: string): string {
   // Dia local tem 23, 24 ou 25 h em DST: o fim é o início do dia seguinte − 1 ms.
   const [y, m, d] = dateStr.split('-').map(Number)
   const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
@@ -262,7 +279,7 @@ export function getEndOfDayISO(dateStr: string, tz = 'America/Sao_Paulo'): strin
  * @param {string} [tz='America/Sao_Paulo'] - Timezone IANA (ex: 'America/New_York')
  * @returns {Date}
  */
-export function getUserTime(date: Date = new Date(), tz = 'America/Sao_Paulo'): Date {
+export function getUserTime(date: Date, tz: string): Date {
   const formatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: tz,
     year: 'numeric',
@@ -346,7 +363,7 @@ export function getLastDayOfMonth(year: number, month: number): number {
  * @returns {Date}
  */
 export function parseLocalDatetime(datetimeStr: string): Date {
-  if (!datetimeStr) return getNow()
+  if (!datetimeStr) return getRawNow()
   // Adiciona segundos e offset de Brasília se não houver
   const fullStr = datetimeStr.length === 16 ? `${datetimeStr}:00-03:00` : datetimeStr
   return new Date(fullStr)
@@ -358,6 +375,6 @@ export function parseLocalDatetime(datetimeStr: string): Date {
  * @returns {Date}
  */
 export function parseTimestamp(timestamp: number | string): Date {
-  if (!timestamp) return getNow()
+  if (!timestamp) return getRawNow()
   return new Date(Number(timestamp))
 }

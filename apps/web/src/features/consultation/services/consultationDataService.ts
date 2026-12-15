@@ -24,9 +24,8 @@ import {
   formatStockQuantity,
   FREQUENCY_LABELS,
   formatFrequencyLabel,
-  getTodayLocal,
 } from '@dosiq/core'
-import { addDays, getServerTimestamp, parseISO } from '@utils/dateUtils'
+import { addDays, getServerTimestamp, parseISO, DEFAULT_TIMEZONE, getNow, getTodayLocal } from '@utils/dateUtils'
 
 /**
  * Agrega todos os dados clínicos para o Modo Consulta Médica
@@ -555,7 +554,7 @@ function _buildTitrationRow(protocol, medicines) {
     stageNote: null,
   }
 
-  const titrationData = calculateTitrationData(ordered)
+  const titrationData = calculateTitrationData(ordered, getNow(DEFAULT_TIMEZONE))
   if (titrationData) return _progressRow(base, ordered, ladder, titrationData)
 
   // Sem progresso a exibir. Só vira linha se houver etapa vigente CONTÍNUA — ou seja, manutenção

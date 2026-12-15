@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react'
 import { isTreatmentSchedulableOn, getTodayLocal } from '@dosiq/core'
 import { getActiveTreatments } from '../../treatments/services/treatmentsService'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 /**
  * Converte "HH:MM" para minutos desde meia-noite.
@@ -68,7 +69,7 @@ export function usePlanProtocols({ mode, planId, protocolIds, scheduledTime, use
           // Só tratamentos elegíveis HOJE (ativos + dentro do período start/end) entram
           // na modal bulk do plano; senão prescrições encerradas/futuras do mesmo
           // treatment_plan vazam (bug prod 039).
-          const todayStr = getTodayLocal()
+          const todayStr = getTodayLocal(getScheduleTimezoneNow())
           setProtocols(
             all
               .filter(p => (p.treatment_plan as any)?.id === planId)
@@ -78,7 +79,7 @@ export function usePlanProtocols({ mode, planId, protocolIds, scheduledTime, use
         } else if (mode === 'misc') {
           setProtocols(all.filter(p => protocolIds.includes(p.id)))
         } else if (mode === 'active') {
-          const todayStr = getTodayLocal()
+          const todayStr = getTodayLocal(getScheduleTimezoneNow())
           setProtocols(
             all.filter(p => isTreatmentSchedulableOn(p, todayStr))
           )

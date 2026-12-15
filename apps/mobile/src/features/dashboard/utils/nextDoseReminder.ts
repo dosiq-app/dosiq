@@ -6,7 +6,8 @@
 // ler `medicine_logs` só para isto — analysis-A, Correções #1).
 // Só tratamentos que geram lembrete (`hasRemindableTreatment`); a data vem de `getNextOccurrence`, a
 // mesma recorrência do gerador (086 INV-3).
-import { getNextOccurrence, doseVerb, formatDoseAmount, DOSE_DETAIL_SEP } from '@dosiq/core'
+import { getNextOccurrence, doseVerb, formatDoseAmount, DOSE_DETAIL_SEP, getNow } from '@dosiq/core'
+import { shiftWallClock } from '@shared/timezone/shiftWallClock'
 import { hasRemindableTreatment } from './hasRemindableTreatment'
 import { whenLabel } from './nextDoseSummary'
 
@@ -42,14 +43,21 @@ function _pushTitle(p: any, medicine: any, medicineName: string): string {
   return `Hora de ${verb} ${medicineName}`
 }
 
-export function nextDoseReminder(protocols: any[] | null | undefined, now: Date): NextDoseReminder | null {
+/** `now` no fuso da agenda (o de `time_schedule`); `display` converte o texto para o fuso exibido. */
+export function nextDoseReminder(
+  protocols: any[] | null | undefined,
+  now: Date,
+  display?: { scheduleTz: string; displayTz: string },
+): NextDoseReminder | null {
   const best = _earliest(protocols, now)
   if (!best) return null
-  const { p, date, time } = best
+  const { p } = best
+  const { date, time } = display ? shiftWallClock(best, display.scheduleTz, display.displayTz) : best
+  const shownNow = display ? getNow(display.displayTz) : now
   const medicine = p?.medicine ?? null
   const medicineName = medicine?.name || p?.name || ''
   if (!medicineName) return null
   const amount = formatDoseAmount(p?.dosage_per_intake, medicine?.dosage_per_pill, medicine?.dosage_unit, p?.intake_unit)
   const body = [amount, time].filter(Boolean).join(DOSE_DETAIL_SEP)
-  return { medicineName, verb: doseVerb(medicine?.presentation), when: whenLabel(date, now), time, title: _pushTitle(p, medicine, medicineName), body }
+  return { medicineName, verb: doseVerb(medicine?.presentation), when: whenLabel(date, shownNow), time, title: _pushTitle(p, medicine, medicineName), body }
 }

@@ -152,7 +152,7 @@ describe('protocolService', () => {
         }),
       })
 
-      const result = await protocolService.getActive()
+      const result = await protocolService.getActive('2026-05-16')
       expect(result).toEqual(mockProtocols)
     })
   })

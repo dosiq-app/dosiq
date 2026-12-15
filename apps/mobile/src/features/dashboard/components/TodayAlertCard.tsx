@@ -8,6 +8,8 @@ import { navigateCrossTab } from '@navigation/navigateCrossTab'
 import { ROUTES } from '@navigation/routes'
 import type { StockAlertPayload, StockLevel } from '@dashboard/utils/todayStockCandidates'
 import { stockAlertCopy } from '@dashboard/utils/stockAlertCopy'
+import { getNow } from '@dosiq/core'
+import { useDisplayTimezone } from '@shared/timezone'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
 
@@ -46,7 +48,8 @@ export default function TodayAlertCard({ payload, stockCount = 1, onDismiss, emp
   const urgency = payload.type === 'supply' ? payload.urgency : null
   const lookKey = urgency === 'due' ? 'stock_zero' : urgency === 'soon' ? 'stock_urgent' : level
   const { tone, Icon, color } = LOOK[lookKey]
-  const copy = stockAlertCopy(payload)
+  const scheduleTz = useDisplayTimezone()
+  const copy = stockAlertCopy(payload, getNow(scheduleTz))
 
   // 065 C2 — `stock_low_viewed` (evento de visualização, 1×/foco). Nível no vocabulário antigo do
   // evento (critical/low) para não quebrar a série; compra não emite (não é falta).

@@ -9,13 +9,13 @@ import {
   parseLocalDate,
   formatLocalDate,
   isProtocolActiveOnDate as isProtocolInPeriod,
-  getTodayLocal,
   getNow,
   parseISO,
   getSaoPauloTime,
   getUserTime,
   cloneDate,
-  parseTimestamp
+  parseTimestamp,
+  daysDifference
 } from './dateUtils'
 // `doseToMl` mora em doseUnit.ts (junto de `densityFor`, de quem depende): manter os dois
 // separados criava um ciclo doseUnit → adherenceLogic → doseUnit.
@@ -156,12 +156,12 @@ function getEffectiveDays(protocol: AdherenceProtocol, periodStart: Date, period
 
   if (effectiveEnd < effectiveStart) return 0
 
-  // effectiveEnd é T23:59:59, então Math.ceil conta o dia final corretamente
-  const diffTime = effectiveEnd.getTime() - effectiveStart.getTime()
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  // effectiveEnd é T23:59:59, então o ceil de daysDifference conta o dia final; a conta é em
+  // horário de parede, imune ao dia de 23h/25h da troca de horário de verão.
+  return daysDifference(effectiveStart, effectiveEnd)
 }
 
-export function calculateExpectedDoses(protocols: AdherenceProtocol[] | null | undefined, days: number, endDate: Date = getNow()): number {
+export function calculateExpectedDoses(protocols: AdherenceProtocol[] | null | undefined, days: number, endDate: Date): number {
   if (!protocols || protocols.length === 0) return 0
 
   const periodStart = cloneDate(endDate)
@@ -233,12 +233,12 @@ export function isDoseInToleranceWindow(scheduledTime: string | null | undefined
  * @param {Object} protocol
  * @returns {string} HH:mm ou '--:--'
  */
-export function getNextDoseTime(protocol: AdherenceProtocol | null | undefined): string {
+/** `now` = relógio de parede no fuso da agenda (`getNow(tz)`). */
+export function getNextDoseTime(protocol: AdherenceProtocol | null | undefined, now: Date): string {
   if (!protocol || !protocol.time_schedule || protocol.time_schedule.length === 0) {
     return '--:--'
   }
 
-  const now = getNow()
   const currentMinutes = now.getHours() * 60 + now.getMinutes()
 
   // Converte horários do cronograma para minutos e ordena
@@ -294,12 +294,12 @@ export function getNextDoseWindowEnd(nextDoseTime: string | null | undefined): s
  * @param {string} nextDoseTime - Horário da próxima dose no formato HH:mm
  * @returns {boolean} true se estiver dentro da janela de tolerância
  */
-export function isInToleranceWindow(nextDoseTime: string | null | undefined): boolean {
+/** `now` = relógio de parede no fuso da agenda (`getNow(tz)`). */
+export function isInToleranceWindow(nextDoseTime: string | null | undefined, now: Date): boolean {
   if (!nextDoseTime || nextDoseTime === '--:--') {
     return false
   }
 
-  const now = getNow()
   const currentMinutes = now.getHours() * 60 + now.getMinutes()
 
   const [hours, minutes] = nextDoseTime.split(':').map(Number)
@@ -386,7 +386,7 @@ export function isProtocolVigentOn(protocol: AdherenceProtocol | null | undefine
  *   (`end_date` no passado) ou inativo não infla mais o consumo.
  * @returns {number} consumo diário (em unidades de tomada, ou em ml se líquido)
  */
-export function calculateDailyIntake(medicineId: string | null | undefined, protocols: AdherenceProtocol[] | null | undefined, medicine: AdherenceProtocol['medicine'] = null, asOf: string = getTodayLocal()): number {
+export function calculateDailyIntake(medicineId: string | null | undefined, protocols: AdherenceProtocol[] | null | undefined, medicine: AdherenceProtocol['medicine'] = null, asOf: string): number {
   if (!protocols) return 0
 
   const isLiquid = Boolean(medicine?.dosage_unit?.endsWith('/ml'))
@@ -428,7 +428,7 @@ export function calculateDosesByDate(
   date: string,
   logs: AdherenceLog[] | null | undefined,
   protocols: AdherenceProtocol[] | null | undefined,
-  now: Date = getNow()
+  now: Date
 ): { takenDoses: DoseRecord[]; missedDoses: DoseRecord[]; scheduledDoses: DoseRecord[] } {
   if (!date || !protocols || protocols.length === 0) {
     return { takenDoses: [], missedDoses: [], scheduledDoses: [] }
@@ -560,7 +560,7 @@ export function calculateDosesByDate(
 export function evaluateDoseTimelineState(
   date: string,
   dosesObj: { takenDoses?: DoseRecord[]; missedDoses?: DoseRecord[]; scheduledDoses?: DoseRecord[] },
-  now: Date = getNow()
+  now: Date
 ): DoseRecord[] {
   const { takenDoses = [], missedDoses = [], scheduledDoses = [] } = dosesObj
   const nowMs = now.getTime()
@@ -797,7 +797,8 @@ const NEXT_OCCURRENCE_HORIZON_DAYS = 400
  * Hoje só conta horário ainda por vir (>= minuto atual).
  * @returns {NextOccurrence|null} null para PRN, depreciado, sem horários ou fim antes da próxima
  */
-export function getNextOccurrence(protocol: AdherenceProtocol | null | undefined, now: Date = getNow()): NextOccurrence | null {
+/** `now` = relógio de parede no fuso da agenda (`getNow(tz)`). */
+export function getNextOccurrence(protocol: AdherenceProtocol | null | undefined, now: Date): NextOccurrence | null {
   return _walkOccurrences(protocol, now, 1, _horizonDays(protocol, now, 1)).occurrences[0] ?? null
 }
 
@@ -871,7 +872,7 @@ export interface UpcomingDoseDates {
 export function listUpcomingDoseDates(
   protocol: AdherenceProtocol | null | undefined,
   count = 3,
-  now: Date = getNow()
+  now: Date
 ): UpcomingDoseDates {
   const { occurrences, todayDropped } = listUpcomingOccurrences(protocol, count, now)
   return { dates: occurrences.map((o) => o.date), todayDropped }
@@ -884,7 +885,7 @@ export function listUpcomingDoseDates(
 export function listUpcomingOccurrences(
   protocol: AdherenceProtocol | null | undefined,
   count = 3,
-  now: Date = getNow()
+  now: Date
 ): { occurrences: NextOccurrence[]; todayDropped: boolean } {
   return _walkOccurrences(protocol, now, count, _horizonDays(protocol, now, count))
 }
@@ -892,7 +893,8 @@ export function listUpcomingOccurrences(
 /**
  * 085 (FR-008a): frase curta pt-BR — "hoje às 20:00", "amanhã às 08:00", "qua, 13/05 às 08:00".
  */
-export function describeNextOccurrence(occurrence: NextOccurrence, now: Date = getNow()): string {
+/** `now` = relógio de parede no fuso da agenda (`getNow(tz)`). */
+export function describeNextOccurrence(occurrence: NextOccurrence, now: Date): string {
   const target = parseLocalDate(occurrence.date)
   const today = parseLocalDate(formatLocalDate(now))
   const diff = _calendarDaysBetween(today, target)
@@ -1046,7 +1048,7 @@ export function computeAdherenceFromInstances(instances: DoseInstance[] | null |
  */
 export function computeStreakFromInstances(
   instances: DoseInstance[] | null | undefined,
-  { tz = 'America/Sao_Paulo', today, minAdherenceRate = 0.8 }: { tz?: string; today?: string; minAdherenceRate?: number } = {}
+  { tz, today, minAdherenceRate = 0.8 }: { tz: string; today?: string; minAdherenceRate?: number }
 ) {
   const byDay = _buildDayStatusMap(instances, tz)
   const todayKey = today ?? formatLocalDate(getNow(tz))
@@ -1110,7 +1112,7 @@ function _buildDayStatusMap(instances: DoseInstance[] | null | undefined, tz: st
  */
 export function computeLongestStreakFromInstances(
   instances: DoseInstance[] | null | undefined,
-  { tz = 'America/Sao_Paulo', minAdherenceRate = 0.8 } = {}
+  { tz, minAdherenceRate = 0.8 }: { tz: string; minAdherenceRate?: number }
 ) {
   const byDay = _buildDayStatusMap(instances, tz)
   const days = [...byDay.keys()].sort() // cronológico ascendente

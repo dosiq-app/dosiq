@@ -9,6 +9,9 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { buildPatientContext } from '../buildPatientContext'
 
+const buildPatientContextSP = (data: Parameters<typeof buildPatientContext>[0] | Record<string, unknown> = {}) =>
+  buildPatientContext({ timezone: 'America/Sao_Paulo', ...(data as object) } as Parameters<typeof buildPatientContext>[0])
+
 const ACTIVE_MED = { id: 'med-on', name: 'Losartana', dosage_unit: 'mg', dosage_per_pill: 50, stock: [] }
 const ARCHIVED_MED = {
   id: 'med-off', name: 'Fluoxetina', dosage_unit: 'mg', dosage_per_pill: 20, stock: [],
@@ -28,7 +31,7 @@ describe('buildPatientContext — arquivado não sai para o LLM (094)', () => {
   })
 
   it('contexto contém só o ativo; nome do arquivado ausente', () => {
-    const ctx = buildPatientContext({
+    const ctx = buildPatientContextSP({
       medicines: [ACTIVE_MED, ARCHIVED_MED],
       protocols: [
         protocolOf('p-on', 'med-on'),
@@ -47,7 +50,7 @@ describe('buildPatientContext — arquivado não sai para o LLM (094)', () => {
   })
 
   it('tratamento arquivado de medicamento vivo também some', () => {
-    const ctx = buildPatientContext({
+    const ctx = buildPatientContextSP({
       medicines: [ACTIVE_MED],
       protocols: [
         protocolOf('p-on', 'med-on', { name: 'Manhã' }),

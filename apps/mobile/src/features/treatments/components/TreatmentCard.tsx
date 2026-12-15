@@ -5,7 +5,8 @@ import { View, Text, StyleSheet, Pressable } from 'react-native'
 import SectionCard from '@shared/components/ui/SectionCard'
 import EvolutionBadge from './EvolutionBadge'
 import { colors, spacing } from '@shared/styles/tokens'
-import { formatDatePtBR, formatDayMonthPtBR, isTreatmentScheduled, getProtocolDays, formatIntakeDose, formatConcentration, frequencyRequiresWeekdays, formatFrequencyLabel } from '@dosiq/core'
+import { formatDatePtBR, formatDayMonthPtBR, isTreatmentScheduled, getProtocolDays, formatIntakeDose, formatConcentration, frequencyRequiresWeekdays, formatFrequencyLabel, getTodayLocal } from '@dosiq/core'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 const VALID_TAB_STATUSES = ['ativo', 'pausado', 'finalizado']
 
@@ -59,7 +60,7 @@ function getFrequencyLabel(freq, treatment) {
 
 // Fora do componente: mantém a complexidade do TreatmentCard abaixo do teto do lint.
 function scheduledStartOf(treatment, resolvedStatus) {
-  if (resolvedStatus !== 'ativo' || !isTreatmentScheduled(treatment)) return null
+  if (resolvedStatus !== 'ativo' || !isTreatmentScheduled(treatment, getTodayLocal(getScheduleTimezoneNow()))) return null
   return treatment.start_date
 }
 

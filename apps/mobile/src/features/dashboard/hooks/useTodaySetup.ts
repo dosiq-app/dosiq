@@ -19,7 +19,7 @@
 //     dosiq:form-mismatch-dismissed:<id>     ("Está certo")
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { classCodeOrigin, classifyCoherence, coherenceKey, formMismatch, normalizeText, pickSetupCard, strengthEntriesAtPosition, strengthEntriesFor, SETUP_WINDOW_DAYS, getTodayLocal } from '@dosiq/core'
+import { classCodeOrigin, classifyCoherence, coherenceKey, formMismatch, normalizeText, pickSetupCard, strengthEntriesAtPosition, strengthEntriesFor, SETUP_WINDOW_DAYS, getTodayLocal, getScheduleTimezone } from '@dosiq/core'
 import type { CoherenceVerdict, FormMismatch, SetupCardPick, StrengthEntry } from '@dosiq/core'
 import { nativeStorageAdapter } from '@platform/storage/nativeStorageAdapter'
 import { useCmedStrengths } from '@shared/hooks/useCmedStrengths'
@@ -268,7 +268,7 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
       // Fix smoke 124 B (24/11): etapa de escada (passada ou futura) ou com dose registrada ⇒ já foi
       // configurado/usado; parar por indicação clínica não é "falta 1 passo".
       orphanMedicines: recent.filter((m) => !withTreatment.has(m.id) && isNeverUsedMedicine(m)),
-      today: data.localDay ?? getTodayLocal(),
+      today: data.localDay ?? getTodayLocal(getScheduleTimezone(data)),
     }
     const pick = pickSetupCard(input)
     if (pick?.kind !== 'cadastrado' || !onScreen.has(pick.protocolId)) return pick

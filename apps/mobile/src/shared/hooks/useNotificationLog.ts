@@ -8,11 +8,12 @@
 
 import { useState, useEffect, useCallback, useRef, startTransition } from 'react'
 import { AppState } from 'react-native'
-import { getTodayLocal, getNow, parseISOOrNull, addDays } from '@dosiq/core'
+import { getTodayLocal, getNow, parseISOOrNull, addDays, getRawNow } from '@dosiq/core'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createNotificationLogRepository } from '@dosiq/shared-data'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { debugLog } from '@shared/utils/debugLog'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 interface DoseInfo {
   medicineName: string
@@ -166,8 +167,8 @@ export function useNotificationLog(options: UseNotificationLogOptions = {}) {
       const cacheKey = getCacheKey(userId)
       const snapshot = {
         logs,
-        capturedAt: getNow().toISOString(),
-        localDay: getTodayLocal(), // R-114 compat
+        capturedAt: getRawNow().toISOString(),
+        localDay: getTodayLocal(getScheduleTimezoneNow()), // R-114 compat
       }
 
       // Persiste para uso offline
@@ -219,7 +220,8 @@ export function useNotificationLog(options: UseNotificationLogOptions = {}) {
     let midnightTimer: ReturnType<typeof setTimeout>
 
     const scheduleMidnightRefresh = () => {
-      const now = getNow()
+      // Meia-noite da AGENDA: os dois lados no mesmo relógio de parede deslocado.
+      const now = getNow(getScheduleTimezoneNow())
       const nextMidnight = addDays(now, 1)
       nextMidnight.setHours(0, 0, 0, 0)
       

@@ -13,6 +13,7 @@ vi.mock('@features/protocols/services/reminderOptimizerService', () => ({
 }))
 vi.mock('@shared/utils/logger', () => ({ errorLog: vi.fn() }))
 vi.mock('@utils/dateUtils', () => ({
+  DEFAULT_TIMEZONE: 'America/Sao_Paulo',
   getNow: () => new Date('2026-09-30T12:00:00'),
   getServerTimestamp: () => '2026-09-30T15:00:00.000Z',
 }))

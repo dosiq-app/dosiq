@@ -15,7 +15,7 @@ tags:
   - privacy
   - tracking-plan
 created_at: "2026-08-08"
-updated_at: "2026-12-04"
+updated_at: "2026-12-15"
 epic: "analytics-instrumentation"
 ---
 
@@ -406,7 +406,7 @@ escada que termina em manutenção **não encerra**, e marcar `weaning_complete`
 | `notification_permission_primer_dismissed` | ✅ mobile (120) | "Agora não" no preparo antes do diálogo (o SO não foi chamado) | `entry_point`, `surface` | o preparo afasta ou converte? |
 | `push_permission_card_snoozed` | ✅ mobile (120) | "Agora não" (ou "Não mostrar de novo", no 3º) no card de lembretes desligados da Hoje — card some por 7 dias; no 3º, de vez | `reason: undetermined\|denied\|channel_blocked`, `snooze_count: 1\|2\|3` (3 = não mostra mais), `surface` | o card é recusado? e quantos param de ver o aviso de vez (sumiço do card distinguível de bug) |
 | `push_token_register_failed` | ✅ mobile (120) | falha ao registrar o token de push depois da concessão (retry no próximo foreground) | `reason: no_token\|no_user\|network\|server\|unknown` (enum fechado — **nunca** a mensagem do erro), `surface` | permissão concedida e zero push (B5) |
-| `today_surface_shown` | ✅ mobile (120 C) | o árbitro da Hoje escolheu o que mostrar — 1× por foco e quando a escolha muda com a tela focada | `alert: stock_zero\|push\|stock_urgent\|supply\|stock_low\|oem\|ota\|null`, `promo: stock_upsell\|nudge\|null`, `suppressed: [tipo…]`, `suppressed_count`, `surface` — só tipos, nunca nome de remédio | algum alerta passa semanas suprimido sem resolver? (SC-005) a régua esconde o que importa? |
+| `today_surface_shown` | ✅ mobile (120 C) | o árbitro da Hoje escolheu o que mostrar — 1× por foco e quando a escolha muda com a tela focada | `alert: stock_zero\|push\|stock_urgent\|supply\|stock_low\|oem\|ota\|timezone\|null`, `promo: stock_upsell\|nudge\|null`, `suppressed: [tipo…]`, `suppressed_count`, `surface` — só tipos, nunca nome de remédio | algum alerta passa semanas suprimido sem resolver? (SC-005) a régua esconde o que importa? |
 | `critical_alert_permission_granted` | ✅ mobile (iOS) | diálogo de Alertas Críticos respondido com concessão (só quando apareceu; spec 054). O mesmo pedido, com push ainda não perguntado, também emite `notification_permission_*` | `surface` | conversão do sheet do alarme crítico |
 | `critical_alert_permission_denied` | ✅ mobile (iOS) | diálogo de Alertas Críticos respondido com negação | `surface` | alarme crítico em modo normal |
 | `notification_preference_changed` | ✅ mobile | canal (`notification_preference`) muda — só quando difere do gravado | `new_preference: telegram\|mobile_push\|both\|none`, `surface` | **push desligado + uso mantido = gostar alto** (sinal mais forte) |
@@ -484,6 +484,7 @@ escada que termina em manutenção **não encerra**, e marcar `weaning_complete`
 | `profile_updated` | ✅ mobile (#842) | perfil salvo | `{}` — ⚠️ sem `surface`/`field` | investimento/ativação (preencheu perfil?) |
 | `mode_changed` | ✅ mobile (#842) | muda `complexity_override` (densidade) | `mode: simple\|complex\|auto` — ⚠️ sem `surface` | troca de persona; **re-registra a super property `mode`** (§3.2) |
 | `store_review_link_tapped` | ✅ mobile (047 A) | toque em "Avaliar na App Store/Google Play" (Perfil › Sobre o dosiq ou topo de Problema ou sugestão) | `placement: profile_about\|feedback_screen_top`, `surface: mobile` | o atalho permanente gera ida à loja? onde converte mais? (a loja não informa se a pessoa avaliou — cruzar com a contagem de avaliações) |
+| `timezone_choice_made` | 🆕 mobile (139 A) | escolha diante de fuso do aparelho ≠ horários exibidos: no card "Fuso diferente" da Hoje (`keep` "Manter", `not_now` no "Bem-vindo de volta", `cancel` na folha) ou em Configurações › Fuso. `travel`/`return_home` só mudam a exibição no aparelho; `move` emite só com o fuso gravado | `choice: travel\|move\|return_home\|keep\|not_now\|cancel`, `entry_point: today_card\|settings`, `surface` — **nunca** o fuso nem a cidade (quase localização, §6) | viajante usa o modo viagem ou ignora o card? "Me mudei" é escolha rara (como se espera) ou atalho mal-entendido? quem volta pra casa encerra a viagem? (o card exibido já sai em `today_surface_shown{alert:'timezone'}`) |
 
 > **Nunca** nome/data de nascimento/cidade/telefone (§6) — só que a *ação* ocorreu, no máximo o
 > `field` alterado como enum. Settings de notificação já vivem em `notification_preference_changed`

@@ -6,13 +6,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 export const nativeStorageAdapter = {
-  async getItem(key) {
+  async getItem(key: string): Promise<string | null> {
     return AsyncStorage.getItem(key)
   },
-  async setItem(key, value) {
+  async setItem(key: string, value: string): Promise<void> {
     return AsyncStorage.setItem(key, value)
   },
-  async removeItem(key) {
+  async removeItem(key: string): Promise<void> {
     return AsyncStorage.removeItem(key)
   },
 }

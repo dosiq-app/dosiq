@@ -7,6 +7,9 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { buildPatientContext } from '../buildPatientContext'
 
+const buildPatientContextSP = (data: Parameters<typeof buildPatientContext>[0] | Record<string, unknown> = {}) =>
+  buildPatientContext({ timezone: 'America/Sao_Paulo', ...(data as object) } as Parameters<typeof buildPatientContext>[0])
+
 const MED = {
   id: 'med-1',
   name: 'Ozempic',
@@ -37,7 +40,7 @@ describe('buildPatientContext — dose-only (044)', () => {
   })
 
   it('dose-only: nenhuma menção a estoque no contexto', () => {
-    const ctx = buildPatientContext({ ...base, stockTrackingEnabled: false })
+    const ctx = buildPatientContextSP({ ...base, stockTrackingEnabled: false })
 
     expect(ctx).not.toMatch(/estoque/i)
     expect(ctx).not.toMatch(/SEM ESTOQUE/)
@@ -47,12 +50,12 @@ describe('buildPatientContext — dose-only (044)', () => {
   })
 
   it('GUARD: tracking on (default) mantém o bloco de estoque — FR-009', () => {
-    const ctx = buildPatientContext(base)
+    const ctx = buildPatientContextSP(base)
     expect(ctx).toMatch(/estoque/i)
   })
 
   it('GUARD: consumidor legado que não passa o flag continua com estoque (aditivo)', () => {
-    const ctx = buildPatientContext({ ...base, stockTrackingEnabled: undefined as any })
+    const ctx = buildPatientContextSP({ ...base, stockTrackingEnabled: undefined as any })
     expect(ctx).toMatch(/estoque/i)
   })
 })

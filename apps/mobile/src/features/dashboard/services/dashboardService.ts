@@ -4,8 +4,14 @@
 
 import { z } from 'zod'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
-import { parseLocalDate, getTodayLocal, addDays, createDoseInstanceRepository, classifyWedge } from '@dosiq/core'
+import { parseLocalDate, getTodayLocal, addDays, createDoseInstanceRepository, classifyWedge, formatLocalDate, getStartOfDayISO } from '@dosiq/core'
 import { debugLog } from '@shared/utils/debugLog'
+import { getScheduleTimezoneNow, setScheduleTimezoneFromSettings } from '@shared/timezone'
+
+/** ISO do início do dia `todayStr + offset` no fuso da agenda (fronteira de dia real, não a do aparelho). */
+function agendaDayStartIso(todayStr: string, offset: number, tz: string): string {
+  return getStartOfDayISO(formatLocalDate(addDays(todayStr, offset)), tz)
+}
 
 // Repo de instâncias (leitura de adesão ← dose_instances, S3.6). RLS escopa por user_id.
 const doseInstanceRepo = createDoseInstanceRepository({ client: supabase })
@@ -170,6 +176,7 @@ export async function getUserSettings(userId) {
     .maybeSingle()
 
   if (error) throw error
+  setScheduleTimezoneFromSettings(data)
   return data
 }
 
@@ -179,16 +186,13 @@ export async function getUserSettings(userId) {
  * @param {number} days
  * @returns {Promise<Array>}
  */
-export async function getLogsForPeriod(userId, days = 7) {
+export async function getLogsForPeriod(userId, days = 7, tz = getScheduleTimezoneNow()) {
   z.string().uuid().parse(userId)
-  
-  // boundaries UTC baseadas na meia-noite local
-  const todayStr = getTodayLocal()
-  const startLocal = addDays(todayStr, -(days - 1))
-  const startUTC = startLocal.toISOString()
-  
-  const endLocal = addDays(todayStr, 1)
-  const endUTC = endLocal.toISOString()
+
+  // Fronteiras pela meia-noite da agenda
+  const todayStr = getTodayLocal(tz)
+  const startUTC = agendaDayStartIso(todayStr, -(days - 1), tz)
+  const endUTC = agendaDayStartIso(todayStr, 1, tz)
   
   const { data, error } = await supabase
     .from('medicine_logs')
@@ -214,12 +218,12 @@ export async function getLogsForPeriod(userId, days = 7) {
  * @param {number} lookAheadDays - dias para frente além de amanhã (default 2 = fim de amanhã)
  * @returns {Promise<Array>} linhas de dose_instances (status, scheduled_for, ...)
  */
-export async function getDoseInstancesForPeriod(userId, days = 14, lookAheadDays = 2) {
+export async function getDoseInstancesForPeriod(userId, days = 14, lookAheadDays = 2, tz = getScheduleTimezoneNow()) {
   z.string().uuid().parse(userId)
 
-  const todayStr = getTodayLocal()
-  const startUTC = addDays(todayStr, -(days - 1)).toISOString()
-  const endUTC = addDays(todayStr, lookAheadDays).toISOString()
+  const todayStr = getTodayLocal(tz)
+  const startUTC = agendaDayStartIso(todayStr, -(days - 1), tz)
+  const endUTC = agendaDayStartIso(todayStr, lookAheadDays, tz)
 
   return doseInstanceRepo.getWindow(userId, startUTC, endUTC)
 }
@@ -239,9 +243,10 @@ export async function getDoseInstancesForPeriod(userId, days = 14, lookAheadDays
 export async function getDoseLogDatesForPeriod(userId, days = 30) {
   z.string().uuid().parse(userId)
 
-  const todayStr = getTodayLocal()
-  const startUTC = addDays(todayStr, -(days - 1)).toISOString()
-  const endUTC = addDays(todayStr, 1).toISOString()
+  const tz = getScheduleTimezoneNow()
+  const todayStr = getTodayLocal(tz)
+  const startUTC = agendaDayStartIso(todayStr, -(days - 1), tz)
+  const endUTC = agendaDayStartIso(todayStr, 1, tz)
 
   const { data, error } = await supabase
     .from('medicine_logs')
@@ -285,7 +290,8 @@ export async function getGlp1JourneyStart(userId) {
 export async function getRecentMedicines(userId, days) {
   z.string().uuid().parse(userId)
   z.number().int().positive().parse(days)
-  const since = addDays(parseLocalDate(getTodayLocal()), -days).toISOString()
+  const tz = getScheduleTimezoneNow()
+  const since = agendaDayStartIso(getTodayLocal(tz), -days, tz)
   const { data, error } = await supabase
     .from('medicines')
     // Smoke 20/11: tratamento PAUSADO também conta — "Falta 1 passo" é só para remédio sem NENHUM tratamento

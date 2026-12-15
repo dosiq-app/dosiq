@@ -1,6 +1,6 @@
 import { validateUserMessage, addDisclaimerIfNeeded } from './safetyGuard'
 import { buildPatientContext } from '@dosiq/core'
-import { getNow } from '@utils/dateUtils'
+import { DEFAULT_TIMEZONE, getNow } from '@utils/dateUtils'
 import { supabase } from '@shared/utils/supabase'
 import {
   CHATBOT_MAX_HISTORY,
@@ -51,7 +51,7 @@ export async function sendChatMessage({ message, history = [], patientData }) {
   }
 
   // 3. Build context (apenas DADOS — as REGRAS são compostas no servidor, não confiáveis do cliente)
-  const patientContext = buildPatientContext(patientData)
+  const patientContext = buildPatientContext({ ...patientData, timezone: DEFAULT_TIMEZONE })
 
   // 4. Token de sessão — endpoint exige autenticação (sem token = 401, evita abuso anônimo da quota Groq)
   // Destructure defensivo: getSession() pode devolver data nulo sob falha de init do cliente (evita TypeError).

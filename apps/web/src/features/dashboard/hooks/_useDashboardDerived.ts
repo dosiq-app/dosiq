@@ -8,14 +8,7 @@ import {
   isProtocolActiveOnDate,
   isProtocolVigentOn,
 } from '@utils/adherenceLogic'
-import {
-  formatLocalDate,
-  addDays,
-  getSaoPauloTime,
-  getNow,
-  parseISO,
-  getTodayLocal,
-} from '@utils/dateUtils'
+import { formatLocalDate, addDays, getSaoPauloTime, getNow, parseISO, getTodayLocal, DEFAULT_TIMEZONE } from '@utils/dateUtils'
 
 /**
  * Stats de adesão do anel/score/streak a partir do resumo de `dose_instances`
@@ -100,12 +93,12 @@ function _deriveHealthScore(rawStats, stockSummary) {
 
 function _deriveProtocolsWithNextDose(protocols) {
   return protocols.map((p) => {
-    const nextDose = getNextDoseTime(p)
+    const nextDose = getNextDoseTime(p, getNow(DEFAULT_TIMEZONE))
     return {
       ...p,
       next_dose: nextDose,
       next_dose_window_end: getNextDoseWindowEnd(nextDose),
-      is_in_tolerance_window: isInToleranceWindow(nextDose),
+      is_in_tolerance_window: isInToleranceWindow(nextDose, getNow(DEFAULT_TIMEZONE)),
     }
   })
 }

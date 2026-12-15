@@ -3,8 +3,8 @@ import {
   CalculateAvgUnitPriceInputSchema,
   CalculateRealCostsInputSchema,
 } from '@schemas/costAnalysisSchema'
-import { formatLocalDate, getNow, addDays, parseISO } from '@utils/dateUtils'
-import { calculateDailyIntake as coreDailyIntake, doseToMl, isLiquidMedicine, frequencyDailyFactor, cleanFloat, isProtocolVigentOn, getTodayLocal } from '@dosiq/core'
+import { formatLocalDate, getNow, addDays, parseISO, DEFAULT_TIMEZONE, getTodayLocal } from '@utils/dateUtils'
+import { calculateDailyIntake as coreDailyIntake, doseToMl, isLiquidMedicine, frequencyDailyFactor, cleanFloat, isProtocolVigentOn } from '@dosiq/core'
 
 /**
  * doses por dia de um medicamento = Σ (tomadas/dia × cadência da frequência).
@@ -115,7 +115,7 @@ export function calculateMonthlyCosts(medicines = [], protocols = []) {
     .map((medicine) => {
       // Líquidos (022): consumo em ml (UI/gotas ÷ densidade) p/ bater com avgUnitPrice
       // (R$/ml). Sem conversão, custo inflava (ex: insulina 100 UI × R$/ml × 30).
-      const dailyIntake = coreDailyIntake(medicine.id, validatedProtocols, medicine)
+      const dailyIntake = coreDailyIntake(medicine.id, validatedProtocols, medicine, getTodayLocal(DEFAULT_TIMEZONE))
       if (dailyIntake === 0) return null
 
       const avgUnitPrice = calculateAvgUnitPrice(getPriceEntries(medicine))
@@ -256,7 +256,7 @@ export function calculateRealCosts({ medicines = [], protocols = [], logs = [] }
         isRealData = true
       } else {
         // Fallback: consumo teórico liquid-aware (core)
-        dailyConsumption = coreDailyIntake(med.id, validatedProtocols, med)
+        dailyConsumption = coreDailyIntake(med.id, validatedProtocols, med, getTodayLocal(DEFAULT_TIMEZONE))
         isRealData = false
       }
 

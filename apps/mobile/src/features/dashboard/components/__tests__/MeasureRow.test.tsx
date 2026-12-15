@@ -19,7 +19,7 @@ import { biomarkerLastText } from '../BiomarkerRow'
 import { formatLocalDate, getNow, shiftDay } from '@dosiq/core'
 
 const TZ = 'America/Sao_Paulo'
-const TODAY = formatLocalDate(getNow())
+const TODAY = formatLocalDate(getNow('America/Sao_Paulo'))
 const weight: any = {
   open: false, onToggle: () => {}, points: [], last: null, lastDay: null, today: TODAY, yesterday: shiftDay(TODAY, -1),
   windowSel: '30d', onWindow: () => {}, windowFrom: shiftDay(TODAY, -29), loading: false, error: null, onRetry: () => {}, onSaved: () => {},

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Directory, File, Paths } from 'expo-file-system'
-import { getNow } from '@dosiq/core'
+import { getRawNow } from '@dosiq/core'
 
 // Storage adapter em disco para bases grandes demais para o AsyncStorage (066 Slice B,
 // FR-022, ADR-107). Mesma interface { read, write } do CON-027, isolada por fileKey.
@@ -70,7 +70,7 @@ export function createFileSystemStorageAdapter() {
       if (!FILE_KEY_PATTERN.test(fileKey)) throw new Error(`fileKey inválido: ${fileKey}`)
       const dir = anvisaDirectory()
       dir.create({ intermediates: true, idempotent: true })
-      const dataFile = `${fileKey}.${getNow().getTime()}.json`
+      const dataFile = `${fileKey}.${getRawNow().getTime()}.json`
       const file = new File(dir, dataFile)
       file.create({ overwrite: true })
       // write() é síncrono (void) no SDK 54/expo-file-system 19 — ver ExportSheet.tsx.

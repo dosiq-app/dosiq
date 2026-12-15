@@ -1,7 +1,8 @@
-import { attachFullLadders } from '@dosiq/core';
+import { attachFullLadders, getNow } from '@dosiq/core';
 import { supabase } from '../../services/supabase.js';
 import { getUserIdByChatId } from '../../services/userService.js';
 import { formatProtocol } from '../../utils/formatters.js';
+import { fetchUserTimezone } from '../../services/userTimezone.js';
 
 export async function handleStatus(bot, msg) {
   const chatId = msg.chat.id;
@@ -54,9 +55,12 @@ export async function handleStatus(bot, msg) {
       );
     }
 
+    // Etapa vigente da titulação é dia de calendário da usuária, não do servidor.
+    const now = getNow(await fetchUserTimezone(userId));
+
     let message = '📋 *Seus Protocolos Ativos:*\n\n';
     withLadders.forEach(p => {
-      message += formatProtocol(p) + '\n';
+      message += formatProtocol(p, now) + '\n';
     });
 
     await bot.sendMessage(chatId, message, { parse_mode: 'MarkdownV2' });

@@ -1,6 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import {
-  getNow,
   fetchJson,
   shouldRefreshCache,
   resolveDataUrl,
@@ -8,6 +7,7 @@ import {
   isStrengthsAligned,
   indexByRegistration,
   type CmedStrengths,
+  getRawNow,
 } from '@dosiq/core'
 import { createFileSystemStorageAdapter } from '@shared/services/_fileSystemStorageAdapter'
 import { ANVISA_BASE_URL } from '@shared/hooks/useMedicineDatabase'
@@ -140,7 +140,7 @@ async function bootstrap(entry: StoreEntry, baseUrl: string, ttlMs: number) {
       const remoteData = await fetchJson(resolveDataUrl(baseUrl, remoteManifest, FILE_KEY))
       const nextState = toState(remoteData, remoteManifest.version)
       if (nextState.status === 'ready') {
-        const manifestToCache = { ...remoteManifest, cachedAt: getNow().toISOString() }
+        const manifestToCache = { ...remoteManifest, cachedAt: getRawNow().toISOString() }
         publish(entry, nextState, manifestToCache)
         try {
           await storageAdapter.write(FILE_KEY, { manifest: manifestToCache, data: remoteData })

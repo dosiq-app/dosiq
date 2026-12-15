@@ -7,6 +7,7 @@
 //
 // Mock builder fluente (espelha createProtocolRepository.test.js) + suporte a .rpc/.maybeSingle.
 
+import { getTodayLocal } from '../../utils/dateUtils'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createStockRepository } from '../createStockRepository'
 
@@ -77,7 +78,7 @@ describe('createStockRepository — parity', () => {
       ]
       client = makeClient({ data: rows, error: null })
       const repo = createStockRepository({ client, getUserId })
-      const result = await repo.getMedicinesWithStockOrActiveProtocol()
+      const result = await repo.getMedicinesWithStockOrActiveProtocol(getTodayLocal('America/Sao_Paulo'))
       expect(client.from).toHaveBeenCalledWith('medicines')
       const calls = client._builder._calls
       expect(calls).toContainEqual(['eq', ['user_id', FAKE_USER]])
@@ -99,14 +100,14 @@ describe('createStockRepository — parity', () => {
       ]
       client = makeClient({ data: rows, error: null })
       const repo = createStockRepository({ client, getUserId })
-      const ids = (await repo.getMedicinesWithStockOrActiveProtocol()).map((m: any) => m.id)
+      const ids = (await repo.getMedicinesWithStockOrActiveProtocol(getTodayLocal('America/Sao_Paulo'))).map((m: any) => m.id)
       expect(ids).toEqual(['m-future'])
     })
 
     it('valida userId como uuid', async () => {
       const badClient = makeClient({ data: [], error: null })
       const repo = createStockRepository({ client: badClient, getUserId: async () => 'not-a-uuid' })
-      await expect(repo.getMedicinesWithStockOrActiveProtocol()).rejects.toThrow()
+      await expect(repo.getMedicinesWithStockOrActiveProtocol(getTodayLocal('America/Sao_Paulo'))).rejects.toThrow()
     })
   })
 

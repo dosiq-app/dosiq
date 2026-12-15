@@ -25,7 +25,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { usePlanProtocols } from '@dose/hooks/usePlanProtocols'
 import { registerDoseMany } from '../services/doseService'
 import { SURFACES } from '@platform/analytics/analyticsEvents'
-import { getNow, parseISO, cloneDate, formatIntakeDose, formatConcentration, isInjectable } from '@dosiq/core'
+import { parseISO, cloneDate, formatIntakeDose, formatConcentration, isInjectable, getRawNow } from '@dosiq/core'
 import InjectionSitePicker from '@shared/components/form/InjectionSitePicker'
 import { useToast } from '@shared/components/feedback/Toast'
 import { useKeyboardVisible } from '@shared/hooks/useKeyboardVisible'
@@ -244,7 +244,7 @@ function IOSDateTimePickerOverlay({ visible, tempDate, setTempDate, onCancel, on
           <DateTimePicker
             mode="datetime"
             display="spinner"
-            value={tempDate || getNow()}
+            value={tempDate || getRawNow()}
             onChange={(_, date) => { if (date) setTempDate(date) }}
             locale="pt-BR"
             textColor={colors.text.primary}
@@ -296,10 +296,10 @@ function BulkDoseActions({ loading, selectedCount, onCancel, onConfirm }) {
 }
 
 function _initialTakenAtDate(iso) {
-  if (!iso) return getNow()
+  if (!iso) return getRawNow()
   // Instante absoluto (`scheduled_for`, ISO com fuso) — parseISO, não data-só (R-020 não se aplica).
   const d = parseISO(iso)
-  return Number.isNaN(d.getTime()) ? getNow() : d
+  return Number.isNaN(d.getTime()) ? getRawNow() : d
 }
 
 function useBulkDoseModalState({ visible, isComplex, expandedDoseItems, initialTakenAt = null }) {
@@ -450,7 +450,7 @@ export default function BulkDoseRegisterModal({
   }
 
   function handleOpenRetroactivePicker() {
-    const base = takenAtDate || getNow()
+    const base = takenAtDate || getRawNow()
     if (Platform.OS === 'android') {
       openAndroidDateTimePicker(base, setTakenAtDate)
     } else {
@@ -478,7 +478,7 @@ export default function BulkDoseRegisterModal({
     setLoading(true)
     setError(null)
 
-    const now = getNow()
+    const now = getRawNow()
     const finalTakenAt = takenAtDate ? takenAtDate.toISOString() : now.toISOString()
     const isBackdated = !!takenAtDate && takenAtDate.toDateString() !== now.toDateString()
 

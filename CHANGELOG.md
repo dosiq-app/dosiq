@@ -7,6 +7,20 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Agenda no fuso da usuária, mesmo viajando (spec 139, Fatia A — mobile + core)
+
+- **Mobile** (`Added`/`Fixed`, **patch interno** `0.35.3 → 0.35.4` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314: card novo na Hoje e mudança de comportamento de data); `Store Note Readiness: sim`):
+  - Hoje, Histórico, Estoque, formulários, exportação, lembretes e alarmes passam a usar o fuso cadastrado da agenda (antes, o do aparelho ou São Paulo fixo). Saudação e data do topo da Hoje seguem o fuso do aparelho.
+  - Quando o fuso do aparelho tem horário diferente do da agenda, o horário das doses vem acompanhado da cidade da agenda ("horário de Brasília"): uma vez no topo das listas e sob o horário nos cartões de dose única. O leitor de tela fala o fuso junto da hora.
+  - Card "Suas doses seguem o horário de {cidade}" na Hoje quando o aparelho está em outro fuso e há tratamento com horário. "Usar o fuso daqui" pergunta se é viagem ou mudança, em opções de mesmo peso. **Viagem** liga o modo viagem só neste aparelho: a Hoje mostra os horários no relógio daqui, com o chip "Em viagem · horários de {cidade}", e a agenda, os horários dos tratamentos, os lembretes e os alarmes seguem no fuso de casa (ADR-144). **Mudança** grava o fuso novo, refaz os horários das doses futuras e reagenda os alarmes. Com o aparelho de volta ao fuso de casa, o card "A viagem acabou?" oferece "Sair do modo viagem" (sem afirmar onde a pessoa está: a cidade é só o nome do fuso). "Manter {cidade}" esconde o card até o aparelho mudar de fuso de novo, com um ponto discreto no Perfil e na seção Fuso horário das Configurações. Configurações › Fuso segue o mesmo modelo. O modo viagem é apagado ao sair da conta.
+  - Legenda de fuso também no widget de acompanhamento da Hoje e no alarme em tela cheia. Em modo viagem, o alarme mostra a hora no relógio daqui com o aviso "Em viagem · horário de {cidade}", como a Hoje.
+  - Analytics: novo `timezone_choice_made` (`choice`: viagem, mudança, volta, manter, agora não, cancelar; `entry_point`: card da Hoje ou Configurações), sem fuso nem cidade. `today_surface_shown` passa a poder sair com `alert: timezone`.
+  - Fuso da agenda aceita qualquer nome IANA válido (antes, só a lista curada); fuso inválido gravado no banco cai em São Paulo sem derrubar a tela.
+  - Sair da conta limpa o fuso da agenda em memória: a próxima conta no mesmo aparelho não herda o fuso da anterior.
+  - Fuso do aparelho que o banco ainda não conhece (nome novo de fuso) não trava mais o cadastro: grava São Paulo, trocável em Configurações.
+  - Contagem de dias não erra mais em fuso com horário de verão (Europa, EUA…): "há N dias" do histórico de aplicação, aplicação mensal que virava "lacuna" um dia antes e "dias em uso" do tratamento (este agora contado no fuso da agenda).
+- **Core** (`@dosiq/core`, **breaking interno**, ADR-143): funções de data (`getNow`, `getTodayLocal`, `getYesterdayLocal`, `getStartOfDayISO`, `getEndOfDayISO`, `getUserTime`) exigem o fuso; sem padrão implícito. Novos `timezonesDiverge`, `timezoneCityLabel`, `isValidIanaTimezone`, `timezoneOptionsWithCurrent`. Web mantém São Paulo por um shim próprio, sem mudança de comportamento. `daysDifference` conta dias em horário de parede (dia de 23 h/25 h na troca de horário de verão somava ou tirava um dia; vale também para os dias efetivos da adesão). Contexto do assistente: "doses pendentes hoje" aplicava o fuso duas vezes e caía no dia errado quando o relógio do processo estava em outro fuso.
+
 ### Título da home e da 404 com separador simples; HTML da home legível (web)
 
 - **Web** (`Changed`, **patch** `4.46.0 → 4.46.1` — só texto do título e formatação do arquivo; `Store Note Readiness: N/A`):

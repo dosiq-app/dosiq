@@ -293,7 +293,7 @@ export function generateInstances(
   protocol: GeneratorProtocol | null | undefined,
   fromTs: Date | string | number,
   toTs: Date | string | number,
-  tz = 'America/Sao_Paulo',
+  tz: string,
   titrationSteps?: TitrationStepLike[] | null
 ): GeneratedInstance[] {
   if (!protocol || !protocol.id) return []

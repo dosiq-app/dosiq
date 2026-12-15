@@ -4,11 +4,12 @@
 import { useState, useEffect, useCallback, useRef, useMemo, startTransition } from 'react'
 import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { getTodayLocal, getNow, addDays, parseISO, describeLoadFailure } from '@dosiq/core'
+import { getTodayLocal, getNow, addDays, parseISO, describeLoadFailure, getRawNow } from '@dosiq/core'
 import { supabase } from '../../../platform/supabase/nativeSupabaseClient'
 import { getAllTreatments } from '../services/treatmentsService'
 import { debugLog } from '@shared/utils/debugLog'
 import { transformTreatments } from './_treatmentsTransformer'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 const TREATMENTS_CACHE_KEY = '@dosiq/treatments-snapshot'
 
@@ -78,10 +79,10 @@ export function useTreatments() {
       if (!result.success) throw new Error(result.error)
 
       const newData = result.data
-      const today = getTodayLocal()
+      const today = getTodayLocal(getScheduleTimezoneNow())
       const snapshot = {
         data: newData,
-        capturedAt: getNow().toISOString(),
+        capturedAt: getRawNow().toISOString(),
         localDay: today // R-114 fix
       }
 
@@ -98,7 +99,7 @@ export function useTreatments() {
         if (cached) {
           const parsed = JSON.parse(cached)
           const capturedAt = parseISO(parsed.capturedAt)
-          const now = getNow()
+          const now = getRawNow()
           const diffHours = (now.getTime() - capturedAt.getTime()) / (1000 * 60 * 60)
 
           if (diffHours < 24) {
@@ -145,7 +146,8 @@ export function useTreatments() {
     let midnightTimer
 
     const scheduleMidnightRefresh = () => {
-      const now = getNow()
+      // Meia-noite da AGENDA: os dois lados no mesmo relógio de parede deslocado.
+      const now = getNow(getScheduleTimezoneNow())
       const nextMidnight = addDays(now, 1)
       nextMidnight.setHours(0, 0, 0, 0)
       
@@ -163,7 +165,7 @@ export function useTreatments() {
 
     const handleStateChange = (nextState) => {
       if (nextState === 'active') {
-        const today = getTodayLocal()
+        const today = getTodayLocal(getScheduleTimezoneNow())
         if (dataRef.current?.localDay && dataRef.current.localDay !== today) {
           debugLog('useTreatments', 'Dia alterado via background: Refreshing...')
           load()

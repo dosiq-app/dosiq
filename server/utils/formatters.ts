@@ -57,7 +57,10 @@ export function formatStockStatus(medicine, totalQuantity, daysRemaining, doseMe
  * @param {object} protocol - Objeto do protocolo com medicine, time_schedule, etc.
  * @returns {string} Mensagem formatada com escape MarkdownV2
  */
-export function formatProtocol(protocol) {
+/**
+ * @param now - Relógio de parede no fuso da usuária (`getNow(tz)`): define a etapa vigente.
+ */
+export function formatProtocol(protocol, now: Date) {
   const name = escapeMarkdownV2(protocol.medicine?.name || 'Medicamento');
   const times = escapeMarkdownV2(protocol.time_schedule?.join(', ') || '');
   const dosage = escapeMarkdownV2(String(protocol.dosage_per_intake ?? 1));
@@ -77,7 +80,8 @@ export function formatProtocol(protocol) {
   // `calculateTitrationData` devolve null em etapa CONTÍNUA (manutenção/alvo) ou sem etapa
   // vigente: nesse caso não há etapa a numerar e a linha some, o que é o correto.
   const titration = calculateTitrationData(
-    Array.isArray(protocol.titration_steps) ? protocol.titration_steps : []
+    Array.isArray(protocol.titration_steps) ? protocol.titration_steps : [],
+    now
   );
   if (titration) {
     msg += `📈 Em evolução: Etapa ${titration.currentStep}/${titration.totalSteps}\n`;

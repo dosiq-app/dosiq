@@ -1,13 +1,11 @@
 import { z } from 'zod'
-import { getTodayLocal, parseLocalDate } from '../utils/dateUtils'
+import { parseLocalDate } from '../utils/dateUtils'
 
 /**
  * Schema de validação para Protocolos
  * Baseado na tabela 'protocols' do Supabase
  */
 
-// Reexporta getTodayLocal como getTodayDateString para manter a compatibilidade
-export const getTodayDateString = getTodayLocal
 
 // Frequências válidas (valores reais para o banco)
 export const FREQUENCIES = [

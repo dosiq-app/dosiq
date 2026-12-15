@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { getNow } from '../dateUtils'
 import { calculateDosesByDate } from '../adherenceLogic'
 
 describe('calculateDosesByDate', () => {
@@ -18,7 +19,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(2)
@@ -54,7 +55,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, logs, protocols)
+      const result = calculateDosesByDate(baseDate, logs, protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(1)
       expect(result.missedDoses).toHaveLength(0)
@@ -86,7 +87,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, logs, protocols)
+      const result = calculateDosesByDate(baseDate, logs, protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(1)
       expect(result.takenDoses[0].isExtra).toBe(true)
@@ -127,7 +128,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, logs, protocols)
+      const result = calculateDosesByDate(baseDate, logs, protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(2)
       expect(result.missedDoses).toHaveLength(0)
@@ -150,7 +151,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.missedDoses).toHaveLength(1)
       expect(result.missedDoses[0].scheduledTime).toBe('08:00')
@@ -171,7 +172,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(0)
@@ -193,7 +194,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.missedDoses).toHaveLength(1)
     })
@@ -212,7 +213,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(0)
@@ -233,7 +234,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(0)
@@ -242,14 +243,14 @@ describe('calculateDosesByDate', () => {
 
   describe('edge cases', () => {
     it('should handle empty protocols array', () => {
-      const result = calculateDosesByDate(baseDate, [], [])
+      const result = calculateDosesByDate(baseDate, [], [], getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(0)
     })
 
     it('should handle null protocols', () => {
-      const result = calculateDosesByDate(baseDate, [], null)
+      const result = calculateDosesByDate(baseDate, [], null, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(0)
@@ -268,7 +269,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(0)
@@ -288,7 +289,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(0)
@@ -308,7 +309,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.takenDoses).toHaveLength(0)
       expect(result.missedDoses).toHaveLength(0)
@@ -327,7 +328,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       // Doses "quando necessário" não devem ser esperadas
       expect(result.takenDoses).toHaveLength(0)
@@ -347,7 +348,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       // Frequência personalizada não deve gerar doses esperadas por padrão
       expect(result.takenDoses).toHaveLength(0)
@@ -378,7 +379,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.missedDoses).toHaveLength(3)
       expect(result.missedDoses.some((d) => d.scheduledTime === '08:00')).toBe(true)
@@ -401,7 +402,7 @@ describe('calculateDosesByDate', () => {
         },
       ]
 
-      const result = calculateDosesByDate(baseDate, [], protocols)
+      const result = calculateDosesByDate(baseDate, [], protocols, getNow('America/Sao_Paulo'))
 
       expect(result.missedDoses).toHaveLength(1)
 

@@ -2,23 +2,29 @@
 //
 // Mesmo padrão do relógio do Hoje (103 A, `useTodayData`): tick alinhado ao minuto cheio (horários de
 // dose são HH:MM), relógio parado fora do primeiro plano e "agora" atualizado ao voltar. Sem isto, um
-// `getNow()` dentro de `useMemo` congela a tela no instante do último cálculo: dose já passada segue
+// `getNow(tz)` dentro de `useMemo` congela a tela no instante do último cálculo: dose já passada segue
 // como "próxima" e "hoje/amanhã" erram depois da meia-noite (RC6 #947).
 
 import { useEffect, useState } from 'react'
 import { AppState } from 'react-native'
-import { getNow } from '@dosiq/core'
+import { getNow, getRawNow } from '@dosiq/core'
 
 const MINUTE_MS = 60 * 1000
 
-export function useMinuteClock(): Date {
-  const [now, setNow] = useState<Date>(() => getNow())
+/** `now` = relógio de parede no fuso `tz` (passe o fuso da superfície — D-1 da spec 139). */
+export function useMinuteClock(tz: string): Date {
+  const [now, setNow] = useState<Date>(() => getNow(tz))
+  const [prevTz, setPrevTz] = useState(tz)
+  if (prevTz !== tz) {
+    setPrevTz(tz)
+    setNow(getNow(tz))
+  }
 
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout> | null = null
     let intervalId: ReturnType<typeof setInterval> | null = null
 
-    const tick = () => setNow(getNow())
+    const tick = () => setNow(getNow(tz))
 
     const stopClock = () => {
       if (timeoutId) clearTimeout(timeoutId)
@@ -29,7 +35,7 @@ export function useMinuteClock(): Date {
 
     const startClock = () => {
       stopClock()
-      const msToNextMinute = MINUTE_MS - (getNow().getTime() % MINUTE_MS)
+      const msToNextMinute = MINUTE_MS - (getRawNow().getTime() % MINUTE_MS)
       timeoutId = setTimeout(() => {
         tick()
         intervalId = setInterval(tick, MINUTE_MS)
@@ -51,7 +57,7 @@ export function useMinuteClock(): Date {
       subscription.remove()
       stopClock()
     }
-  }, [])
+  }, [tz])
 
   return now
 }

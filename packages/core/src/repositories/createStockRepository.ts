@@ -25,7 +25,7 @@ import {
   validateStockIncrease,
 } from '../schemas/stockSchema'
 import { z } from 'zod'
-import { getTodayLocal, isProtocolActiveOnDate } from '../utils/dateUtils'
+import { isProtocolActiveOnDate } from '../utils/dateUtils'
 import { cleanFloat } from '../utils/formUtils'
 
 interface ValidationError {
@@ -58,7 +58,7 @@ export interface ActiveStockLot {
 }
 
 export function createStockRepository({ client, getUserId }: CreateStockRepositoryDeps): {
-  getMedicinesWithStockOrActiveProtocol(): Promise<any[]>
+  getMedicinesWithStockOrActiveProtocol(today: string): Promise<any[]>
   getStockOverview(): Promise<any[]>
   getByMedicine(medicineId: string): Promise<any[]>
   getActiveLotsByMedicine(medicineId: string): Promise<ActiveStockLot[]>
@@ -97,7 +97,7 @@ export function createStockRepository({ client, getUserId }: CreateStockReposito
      *
      * @returns {Promise<Array>} medicines crus (medicine_stock_summary + protocols)
      */
-    async getMedicinesWithStockOrActiveProtocol() {
+    async getMedicinesWithStockOrActiveProtocol(today: string) {
       const userId = await getUserId()
       z.string().uuid().parse(userId)
       const { data, error } = await client
@@ -135,7 +135,6 @@ export function createStockRepository({ client, getUserId }: CreateStockReposito
 
       if (error) throw error
 
-      const today = getTodayLocal()
       return (data || []).filter((m) => {
         // 125-1a (smoke 18/11): tratamento que COMEÇA depois de hoje (semanal ancorado na
         // próxima aplicação) também conta — a pessoa já tem a caixa e quer informar o saldo.

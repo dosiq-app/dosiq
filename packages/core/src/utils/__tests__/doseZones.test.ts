@@ -102,7 +102,7 @@ describe('buildDoseItemsFromInstances (core)', () => {
     const doses = buildDoseItemsFromInstances(
       [{ id: 'i1', protocol_id: 'p1', medicine_id: 'm1', scheduled_for: iso(-30), status: 'pending', expected_dose: 2, tolerance_minutes: 90 }],
       protocols
-    )
+    , 'America/Sao_Paulo')
     expect(doses).toHaveLength(1)
     expect(doses[0]).toMatchObject({
       instanceId: 'i1',
@@ -121,7 +121,7 @@ describe('buildDoseItemsFromInstances (core)', () => {
     const doses = buildDoseItemsFromInstances(
       [{ id: 'i1', protocol_id: 'p1', scheduled_for: iso(-60), status: 'taken' }],
       protocols
-    )
+    , 'America/Sao_Paulo')
     expect(doses[0].isRegistered).toBe(true)
     expect(doses[0].registeredAt).toBe(iso(-60))
   })
@@ -133,7 +133,7 @@ describe('buildDoseItemsFromInstances (core)', () => {
         { id: 'i2', protocol_id: 'p1', scheduled_for: iso(10), status: 'skipped_user' },
       ],
       protocols
-    )
+    , 'America/Sao_Paulo')
     expect(doses).toHaveLength(0)
   })
 
@@ -141,13 +141,13 @@ describe('buildDoseItemsFromInstances (core)', () => {
     const doses = buildDoseItemsFromInstances(
       [{ id: 'i1', protocol_id: 'fantasma', scheduled_for: iso(0), status: 'pending' }],
       protocols
-    )
+    , 'America/Sao_Paulo')
     expect(doses).toHaveLength(0)
   })
 
   it('lista vazia / não-array → []', () => {
-    expect(buildDoseItemsFromInstances([], protocols)).toEqual([])
-    expect(buildDoseItemsFromInstances(null, protocols)).toEqual([])
+    expect(buildDoseItemsFromInstances([], protocols, 'America/Sao_Paulo')).toEqual([])
+    expect(buildDoseItemsFromInstances(null, protocols, 'America/Sao_Paulo')).toEqual([])
   })
 
   // 052 (US1/PO-5): a razão de existir do snapshot. O protocolo p1 evoluiu para 'm2'
@@ -174,7 +174,7 @@ describe('buildDoseItemsFromInstances (core)', () => {
     const doses = buildDoseItemsFromInstances(
       [{ id: 'i1', protocol_id: 'p1', medicine_id: 'm1', scheduled_for: iso(-60), status: 'taken' }],
       protocolsPosTroca
-    )
+    , 'America/Sao_Paulo')
     expect(doses[0].medicineId).toBe('m1')
     expect(doses[0].medicineName).toBe('Mounjaro 2,5')
   })
@@ -184,7 +184,7 @@ describe('buildDoseItemsFromInstances (core)', () => {
     const doses = buildDoseItemsFromInstances(
       [{ id: 'i1', protocol_id: 'p1', medicine_id: 'm-desconhecido', scheduled_for: iso(-60), status: 'taken' }],
       protocols
-    )
+    , 'America/Sao_Paulo')
     expect(doses[0].medicineId).toBe('m-desconhecido')
     expect(doses[0].medicineName).not.toBe('Losartana')
   })
@@ -193,7 +193,7 @@ describe('buildDoseItemsFromInstances (core)', () => {
     const doses = buildDoseItemsFromInstances(
       [{ id: 'i1', protocol_id: 'p1', scheduled_for: iso(-90), status: 'missed' }],
       protocols
-    )
+    , 'America/Sao_Paulo')
     expect(doses).toHaveLength(1)
     expect(doses[0].isRegistered).toBe(false)
   })
@@ -203,7 +203,7 @@ describe('buildDoseItemsFromInstances (core)', () => {
     const doses = buildDoseItemsFromInstances(
       [{ id: 'i1', protocol_id: 'p1', scheduled_for: iso(0), status: 'pending' }],
       protocols
-    )
+    , 'America/Sao_Paulo')
     expect(doses[0].scheduledTime).toBe('09:30')
   })
 
@@ -220,7 +220,7 @@ describe('buildDoseItemsFromInstances (core)', () => {
     const doses = buildDoseItemsFromInstances(
       [{ id: 'i1', protocol_id: 'p1', scheduled_for: 'lixo', status: 'pending' }],
       protocols
-    )
+    , 'America/Sao_Paulo')
     expect(doses[0].scheduledTime).toBe('--:--')
   })
 
@@ -229,14 +229,14 @@ describe('buildDoseItemsFromInstances (core)', () => {
       buildDoseItemsFromInstances(
         [{ id: 'i1', protocol_id: 'p1', scheduled_for: iso(0), status: 'pending' }],
         [null, undefined, ...protocols]
-      )
+      , 'America/Sao_Paulo')
     ).not.toThrow()
     expect(
       buildDoseItemsFromInstances(
         [{ id: 'i1', protocol_id: 'p1', scheduled_for: iso(0), status: 'pending' }],
         // @ts-expect-error entrada inválida proposital — testa a robustez em runtime
         { not: 'array' }
-      )
+      , 'America/Sao_Paulo')
     ).toEqual([])
   })
 
@@ -276,7 +276,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
     const { carryOver, today } = splitDayTimeline(
       [inst('y1', '2026-03-05T02:30:00.000Z')],
       protocols,
-      { now: NOW }
+      { tz: 'America/Sao_Paulo', now: NOW }
     )
     expect(carryOver).toHaveLength(1)
     expect(carryOver[0].instanceId).toBe('y1')
@@ -288,7 +288,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
     const { carryOver } = splitDayTimeline(
       [inst('y2', '2026-03-05T00:00:00.000Z')],
       protocols,
-      { now: NOW }
+      { tz: 'America/Sao_Paulo', now: NOW }
     )
     expect(carryOver).toHaveLength(0)
   })
@@ -300,7 +300,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
         inst('y4', '2026-03-05T02:30:00.000Z', 'missed'),
       ],
       protocols,
-      { now: NOW }
+      { tz: 'America/Sao_Paulo', now: NOW }
     )
     expect(carryOver).toHaveLength(0)
   })
@@ -310,7 +310,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
     const { carryOver, today } = splitDayTimeline(
       [inst('t1', '2026-03-05T11:00:00.000Z')],
       protocols,
-      { now: NOW }
+      { tz: 'America/Sao_Paulo', now: NOW }
     )
     expect(today).toHaveLength(1)
     expect(today[0].instanceId).toBe('t1')
@@ -325,7 +325,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
         inst('t1', '2026-03-05T11:00:00.000Z'), // hoje → today
       ],
       protocols,
-      { now: NOW }
+      { tz: 'America/Sao_Paulo', now: NOW }
     )
     expect(carryOver.map((d) => d.instanceId)).toEqual(['y1'])
     expect(today.map((d) => d.instanceId)).toEqual(['t1'])
@@ -345,18 +345,19 @@ describe('splitDayTimeline (core / F4.3e)', () => {
   })
 
   it('entrada vazia / não-array → { [], [], [] }', () => {
-    expect(splitDayTimeline([], protocols, { now: NOW })).toEqual({ carryOver: [], today: [], lookAhead: [] })
-    expect(splitDayTimeline(null, protocols, { now: NOW })).toEqual({ carryOver: [], today: [], lookAhead: [] })
+    expect(splitDayTimeline([], protocols, { tz: 'America/Sao_Paulo', now: NOW })).toEqual({ carryOver: [], today: [], lookAhead: [] })
+    expect(splitDayTimeline(null, protocols, { tz: 'America/Sao_Paulo', now: NOW })).toEqual({ carryOver: [], today: [], lookAhead: [] })
   })
 
   it('now inválido → shape vazia (sem RangeError do getUserTime)', () => {
-    expect(() => splitDayTimeline([], protocols, { now: 'lixo' })).not.toThrow()
-    expect(splitDayTimeline([], protocols, { now: 'lixo' })).toEqual({ carryOver: [], today: [], lookAhead: [] })
+    expect(() => splitDayTimeline([], protocols, { tz: 'America/Sao_Paulo', now: 'lixo' })).not.toThrow()
+    expect(splitDayTimeline([], protocols, { tz: 'America/Sao_Paulo', now: 'lixo' })).toEqual({ carryOver: [], today: [], lookAhead: [] })
   })
 
   it('now omitido → fallback getRawNow (sem crash)', () => {
-    expect(() => splitDayTimeline([], protocols, {})).not.toThrow()
-    expect(splitDayTimeline([], protocols)).toEqual({ carryOver: [], today: [], lookAhead: [] })
+    const semNow = { tz: 'America/Sao_Paulo' } as unknown as Parameters<typeof splitDayTimeline>[2]
+    expect(() => splitDayTimeline([], protocols, semNow)).not.toThrow()
+    expect(splitDayTimeline([], protocols, semNow)).toEqual({ carryOver: [], today: [], lookAhead: [] })
   })
 
   // ── lookAhead (espelho do carryOver — janela PARA FRENTE pela tolerância) ──
@@ -369,7 +370,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
       const { lookAhead, today } = splitDayTimeline(
         [inst('a1', '2026-03-06T03:30:00.000Z')],
         protocols,
-        { now: NIGHT }
+        { tz: 'America/Sao_Paulo', now: NIGHT }
       )
       expect(lookAhead).toHaveLength(1)
       expect(lookAhead[0].instanceId).toBe('a1')
@@ -381,7 +382,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
       const { lookAhead } = splitDayTimeline(
         [inst('a2', '2026-03-06T12:00:00.000Z')],
         protocols,
-        { now: NIGHT }
+        { tz: 'America/Sao_Paulo', now: NIGHT }
       )
       expect(lookAhead).toHaveLength(0)
     })
@@ -390,7 +391,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
       const { lookAhead } = splitDayTimeline(
         [inst('a3', '2026-03-06T03:30:00.000Z', 'skipped_user')],
         protocols,
-        { now: NIGHT }
+        { tz: 'America/Sao_Paulo', now: NIGHT }
       )
       expect(lookAhead).toHaveLength(0)
     })
@@ -405,7 +406,7 @@ describe('splitDayTimeline (core / F4.3e)', () => {
           inst('a', '2026-03-06T03:30:00.000Z'), // amanhã 00:30 → lookAhead
         ],
         protocols,
-        { now: NIGHT }
+        { tz: 'America/Sao_Paulo', now: NIGHT }
       )
       expect(lookAhead.map((d) => d.instanceId)).toEqual(['a'])
       expect(carryOver).toHaveLength(0)

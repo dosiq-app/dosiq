@@ -34,6 +34,7 @@ import { useAuth } from '@platform/auth/hooks/useAuth'
 import { computeAverageUnitPrice, getTodayLocal, isProtocolInPeriod, formatConcentration, isLiquidMedicine, doseToMl, deriveStockForecast, isStockRunwayAlertExpected } from '@dosiq/core'
 import { colors, spacing, borderRadius, shadows, typography } from '@shared/styles/tokens'
 import { ROUTES } from '@navigation/routes'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 // Suplemento usa paridade visual laranja (igual web). Demais tipos = medicamento.
 const SUPPLEMENT_TYPES = new Set(['suplemento', 'supplement'])
@@ -208,7 +209,7 @@ function useStockDetailState(route, navigation) {
   const [runwaySteps, setRunwaySteps] = useState(null)
 
   // — Memos (R-010) —
-  const today = useMemo(() => getTodayLocal(), [])
+  const today = useMemo(() => getTodayLocal(getScheduleTimezoneNow()), [])
   const forecast = useMemo(
     () => stockDetailForecast(medicineId, medicine, saldo, runwaySteps, today),
     [medicineId, medicine, saldo, runwaySteps, today],

@@ -248,7 +248,7 @@ describe('deriveStockAlerts (090 D-5)', () => {
   const med = (id: string, name: string, qty: number, protocols?: unknown[]) => ({
     id, name, dosage_unit: 'mg', dosage_per_pill: 10,
     medicine_stock_summary: [{ total_quantity: qty, stock_entries_count: 1 }],
-    protocols: protocols ?? [{ id: `p-${id}`, active: true, start_date: getTodayLocal(), end_date: null,
+    protocols: protocols ?? [{ id: `p-${id}`, active: true, start_date: getTodayLocal('America/Sao_Paulo'), end_date: null,
       frequency: 'diário', time_schedule: ['08:00'], dosage_per_intake: 1 }],
   })
 
@@ -269,7 +269,7 @@ describe('deriveStockAlerts (090 D-5)', () => {
 
   it('dias do Hoje = dias exibidos na aba Estoque (floor da mesma fórmula) (PO-9)', () => {
     // 2 comprimidos/dia, 13 no saldo ⇒ 6,5 dias ⇒ aba Estoque mostra 6 (StockLevelBadge: Math.floor)
-    const stock = transformStockData([med('mx', 'Meio', 13, [{ id: 'px', active: true, start_date: getTodayLocal(),
+    const stock = transformStockData([med('mx', 'Meio', 13, [{ id: 'px', active: true, start_date: getTodayLocal('America/Sao_Paulo'),
       end_date: null, frequency: 'diário', time_schedule: ['08:00', '20:00'], dosage_per_intake: 1 }])])
     const [alert] = deriveStockAlerts(stock)
     expect(stock[0].daysRemaining).toBe(6.5)
@@ -281,7 +281,7 @@ describe('deriveStockAlerts (090 D-5)', () => {
   // 103 G1: semanal (GLP-1) com 1 aplicação no saldo ⇒ runway 7 dias, mas o banner fala em doses,
   // como a aba Estoque (ADR-067). O alerta carrega a métrica de doses da mesma fonte.
   it('plano semanal com 1 dose ⇒ alerta leva isDailyStock=false e dosesRemaining=1 (103 G1)', () => {
-    const stock = transformStockData([med('mw', 'Semanal', 1, [{ id: 'pw', active: true, start_date: getTodayLocal(),
+    const stock = transformStockData([med('mw', 'Semanal', 1, [{ id: 'pw', active: true, start_date: getTodayLocal('America/Sao_Paulo'),
       end_date: null, frequency: 'semanal', weekdays: [3], time_schedule: ['20:00'], dosage_per_intake: 1 }])])
     const [alert] = deriveStockAlerts(stock)
     expect(alert).toEqual({ medicineId: 'mw', medicineName: 'Semanal', daysRemaining: 7, dosesRemaining: 1, isDailyStock: false, isZero: false, isUrgent: true })

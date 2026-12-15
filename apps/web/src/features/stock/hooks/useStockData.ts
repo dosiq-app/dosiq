@@ -10,6 +10,7 @@ import { useState, useEffect, useMemo, useCallback, startTransition } from 'reac
 import { medicineService, stockService, protocolService } from '@shared/services'
 import { purchaseService } from '@stock/services/purchaseService'
 import { transformStockItems } from './_stockDataTransformer'
+import { DEFAULT_TIMEZONE, getTodayLocal } from '@utils/dateUtils'
 
 // ─── Status Helpers (Exportados para testes) ─────────────────────────────────
 
@@ -116,7 +117,7 @@ export function useStockData() {
 
       const [medicinesData, protocolsData] = (await Promise.all([
         medicineService.getAll(),
-        protocolService.getActive(),
+        protocolService.getActive(getTodayLocal(DEFAULT_TIMEZONE)),
       ])) as [any[], any[]]
 
       setMedicines(medicinesData)

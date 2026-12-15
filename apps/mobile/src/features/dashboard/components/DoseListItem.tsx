@@ -2,7 +2,8 @@ import React from 'react'
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
 import { Check, Clock, AlertCircle } from 'lucide-react-native'
 import { colors, spacing, borderRadius } from '../../../shared/styles/tokens'
-import { getNow, parseLocalDate, getUserTime, parseISO, getTodayLocal, formatConcentration } from '@dosiq/core'
+import { parseLocalDate, getUserTime, parseISO, getTodayLocal, formatConcentration, getRawNow } from '@dosiq/core'
+import { useDisplayTimezone, DoseTimeText } from '@shared/timezone'
 
 // Config de status por estado da dose (LOOKUP_TABLE)
 const _STATUS_CONFIG = {
@@ -17,17 +18,18 @@ function _getDoseStatus(isTaken, isMissed) {
   return 'pending'
 }
 
-function _formatTakenTime(takenAt: string): string {
-  const d = getUserTime(parseISO(takenAt))
+function _formatTakenTime(takenAt: string, tz: string): string {
+  const d = getUserTime(parseISO(takenAt), tz)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function _isWithinTwoHours(scheduledTime) {
+// Horário da dose e "agora" no MESMO relógio de parede (o da agenda): os dois lados deslocados igual.
+function _isWithinTwoHours(scheduledTime, tz: string) {
   const [h, m] = scheduledTime.split(':').map(Number)
-  const todayStr = getTodayLocal()
+  const todayStr = getTodayLocal(tz)
   const scheduledDate = parseLocalDate(todayStr)
   scheduledDate.setHours(h, m, 0, 0)
-  const now = getNow()
+  const now = getUserTime(getRawNow(), tz)
   const diffHours = Math.abs(now.getTime() - scheduledDate.getTime()) / (1000 * 60 * 60)
   return diffHours <= 2
 }
@@ -50,6 +52,7 @@ function _buildDisplayName(medicine, protocol) {
 }
 
 export default function DoseListItem({ dose, onRegister }) {
+  const scheduleTz = useDisplayTimezone()
   const medicine = dose.medicine
   const protocol = dose.protocol
   const scheduledTime = dose.scheduledTime
@@ -60,22 +63,22 @@ export default function DoseListItem({ dose, onRegister }) {
   const statusKey = _getDoseStatus(isTaken, isMissed)
   const { cardStyle, iconBg, Icon, iconColor } = _STATUS_CONFIG[statusKey]
 
-  const displayTime = isTaken && takenAt ? _formatTakenTime(takenAt) : (scheduledTime || '--:--')
+  const displayTime = isTaken && takenAt ? _formatTakenTime(takenAt, scheduleTz) : (scheduledTime || '--:--')
   const displayName = _buildDisplayName(medicine, protocol)
   const dosageLabel = _buildDosageLabel(protocol, medicine)
 
   // Verificação de janela para o botão Tomar (+/- 2h)
   const isWithinWindow = React.useMemo(() => {
     if (!scheduledTime || isTaken) return false
-    return _isWithinTwoHours(scheduledTime)
-  }, [scheduledTime, isTaken])
+    return _isWithinTwoHours(scheduledTime, scheduleTz)
+  }, [scheduledTime, isTaken, scheduleTz])
 
   const showCta = !isTaken && (isWithinWindow || isMissed)
 
   return (
     <View style={[styles.card, cardStyle && styles[cardStyle]]}>
       <View style={styles.timeContainer}>
-        <Text style={[styles.timeText, isTaken && styles.textMuted]}>{displayTime}</Text>
+        <DoseTimeText time={displayTime} style={[styles.timeText, isTaken && styles.textMuted]} />
         <View style={[styles.statusIcon, styles[iconBg]]}>
           <Icon size={14} color={iconColor()} />
         </View>

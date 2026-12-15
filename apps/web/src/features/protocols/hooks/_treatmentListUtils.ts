@@ -1,4 +1,4 @@
-import { getNow } from '@utils/dateUtils'
+import { getNow, DEFAULT_TIMEZONE, getTodayLocal } from '@utils/dateUtils'
 import {
   resolveTreatmentStatus,
   getProtocolDays,
@@ -56,7 +56,7 @@ export function getStockStatus(daysRemaining) {
  * Derivar tabStatus de um protocolo
  */
 export function resolveTabStatus(protocol) {
-  return resolveTreatmentStatus(protocol)
+  return resolveTreatmentStatus(protocol, getTodayLocal(DEFAULT_TIMEZONE))
 }
 
 /**
@@ -144,7 +144,7 @@ export function transformProtocolToItem(protocol, adherenceMap, stockMap) {
   const hasTitration = getEvolutionBadge(steps).key === 'em_evolucao'
   // null quando a etapa vigente é CONTÍNUA (manutenção/alvo) ou não há etapa vigente: não há
   // progresso a exibir, e é por isso que o badge some — não porque a escada sumiu.
-  const titSummary = calculateTitrationData(steps)
+  const titSummary = calculateTitrationData(steps, getNow(DEFAULT_TIMEZONE))
 
   const { daysRemaining } = predictRefill({
     medicineId: protocol.medicine_id,
@@ -158,7 +158,7 @@ export function transformProtocolToItem(protocol, adherenceMap, stockMap) {
   // (stockStatus) mede runwayDias — dias corridos, recompra é cronológica. Antes a
   // cor vinha de getStockStatus(daysRemaining do predictRefill); agora usa runwayDias
   // do modelo dose-primário (fonte única, alinhado ao mobile). Rótulo sempre "dose(s)".
-  const { dosesRemaining, isDaily, runwayDias } = stockDoseMetrics(totalStock, [protocol], protocol.medicine)
+  const { dosesRemaining, isDaily, runwayDias } = stockDoseMetrics(totalStock, [protocol], protocol.medicine, getTodayLocal(DEFAULT_TIMEZONE))
 
   const intakeLabel = _computeIntakeLabel(protocol)
   const nextDoseTime = _computeNextDoseTime(protocol.time_schedule)

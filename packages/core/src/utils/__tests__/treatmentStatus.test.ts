@@ -76,13 +76,6 @@ describe('resolveTreatmentStatus', () => {
     )
   })
 
-  // Teste 10: today parameter optional, uses local now by default
-  it('uses local today when today parameter is not provided', () => {
-    const protocol = { active: false, end_date: null }
-    // Should not throw and should return PAUSADO regardless of actual current date
-    expect(resolveTreatmentStatus(protocol)).toBe(TREATMENT_STATUS.PAUSADO)
-  })
-
   // Teste 11: today parameter explicit override works deterministically
   it('allows explicit today override for deterministic testing', () => {
     const protocol = { active: true, end_date: '2026-06-01' }

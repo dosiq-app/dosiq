@@ -1,5 +1,6 @@
 import { supabase } from '../../services/supabase.js';
 import { getUserIdByChatId } from '../../services/userService.js';
+import { fetchUserTimezone } from '../../services/userTimezone.js';
 import { getSession, setSession, clearSession } from '../state.js';
 import { escapeMarkdownV2 } from '../../utils/formatters.js';
 import { createLogger } from '../logger.js';
@@ -380,7 +381,7 @@ async function processDoseRegistration(bot, chatId, protocolId, medicineId, quan
     const instances = await doseInstanceRepo.getWindow(
       userId, addDays(nowIso, -90).toISOString(), nowIso
     );
-    const streak = computeStreakFromInstances(instances);
+    const streak = computeStreakFromInstances(instances, { tz: await fetchUserTimezone(userId) });
     const unit = med?.dosage_unit || 'mg';
     let message = `✅ Dose de *${quantity}${escapeMarkdownV2(unit)} ${escapeMarkdownV2(med?.name || '')}* registrada com sucesso\\!`;
     

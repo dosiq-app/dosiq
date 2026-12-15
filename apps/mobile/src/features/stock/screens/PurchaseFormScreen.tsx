@@ -32,7 +32,7 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 // apps/mobile/tsconfig.json — ver nota em TreatmentsScreen.tsx
 import * as LucideIcons from 'lucide-react-native'
 const { ChevronLeft, Package, ScanBarcode } = LucideIcons as any
-import { stockCreateSchema, getTodayLocal, parseLocalDate, formatLocalDate, getNow, formatActiveIngredientShort, brandDiffers } from '@dosiq/core'
+import { stockCreateSchema, getTodayLocal, parseLocalDate, formatLocalDate, formatActiveIngredientShort, brandDiffers } from '@dosiq/core'
 import CollapsibleSection from '@shared/components/form/CollapsibleSection'
 import { ChoiceChips } from '@medications/components/FormFirstStrength'
 import { protocolService } from '@treatments/services/protocolService'
@@ -50,6 +50,7 @@ import { ROUTES } from '@navigation/routes'
 import { OtherMedicineSheet } from '@stock/components/OtherMedicineSheet'
 import { classifyPurchaseScan, filledNotice, nextScanFields, purchaseScanFill } from '@stock/scan/purchaseScan'
 import { colors, spacing, typography, borderRadius } from '@shared/styles/tokens'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 // Regra de laboratório por categoria regulatória ANVISA:
 //   - Genérico        → NÃO pré-preenche (fabricante varia por lote/compra)
@@ -325,7 +326,7 @@ function usePurchaseForm(route, navigation) {
   const isInjectable = medicine?.presentation === 'injetavel'
   const needsContainer = isInjectable
 
-  const todayIso = useMemo(() => getTodayLocal(), [])
+  const todayIso = useMemo(() => getTodayLocal(getScheduleTimezoneNow()), [])
   const initialValues = useMemo(() => {
     const base = getInitialValues(isEdit, purchase, todayIso)
     return !isEdit && paramLab ? { ...base, laboratory: paramLab } : base
@@ -474,6 +475,7 @@ function usePurchaseForm(route, navigation) {
   const ctaLabel = isEdit ? 'Salvar alterações' : 'Registrar compra'
 
   return {
+    todayIso,
     mode,
     medicineId,
     medicineName,
@@ -814,7 +816,7 @@ export default function PurchaseFormScreen() {
               error={state.form.touched.purchase_date ? state.form.errors.purchase_date : undefined}
               onChange={state.handlePurchaseDateChange}
               onBlur={state.form.handleBlur}
-              maximumDate={getNow()}
+              maximumDate={parseLocalDate(state.todayIso)}
             />
           </FormSection>
 

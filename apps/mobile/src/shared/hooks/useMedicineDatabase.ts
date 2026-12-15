@@ -1,12 +1,12 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import {
-  getNow,
   parseISO,
   fetchJson,
   shouldRefreshCache,
   resolveDataUrl,
   normalizeText,
   matchesPrefix,
+  getRawNow,
 } from '@dosiq/core'
 import { createAsyncStorageAdapter } from '@shared/services/_asyncStorageAdapter'
 import { nativePublicAppConfig } from '@platform/config/nativePublicAppConfig'
@@ -73,7 +73,7 @@ const storageAdapter = createAsyncStorageAdapter()
 async function persistRemote(remoteManifest: CachedManifest, remoteData: unknown) {
   const manifestToCache: CachedManifest = {
     ...remoteManifest,
-    cachedAt: getNow().toISOString(),
+    cachedAt: getRawNow().toISOString(),
   }
   await storageAdapter.write(FILE_KEY, { manifest: manifestToCache, data: remoteData })
   return manifestToCache

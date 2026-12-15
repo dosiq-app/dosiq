@@ -5,7 +5,7 @@
 // `_treatmentListUtils.resolveTabStatus`. Helper canônico permite paridade
 // web↔mobile sem drift. Web adopt como wrapper no mesmo PR (G1 implícito).
 
-import { formatLocalDate, getNow, isProtocolActiveOnDate } from './dateUtils'
+import { isProtocolActiveOnDate } from './dateUtils'
 
 export const TREATMENT_STATUS = Object.freeze({
   ATIVO: 'ativo',
@@ -31,8 +31,8 @@ interface TreatmentStatusProtocol {
   start_date?: string | null
 }
 
-export function resolveTreatmentStatus(protocol: TreatmentStatusProtocol | null | undefined, today?: string): string {
-  const ref = today ?? formatLocalDate(getNow())
+export function resolveTreatmentStatus(protocol: TreatmentStatusProtocol | null | undefined, today: string): string {
+  const ref = today
   if (protocol?.end_date && protocol.end_date < ref) return TREATMENT_STATUS.FINALIZADO
   if (protocol?.active === false) return TREATMENT_STATUS.PAUSADO
   return TREATMENT_STATUS.ATIVO
@@ -48,9 +48,9 @@ export function resolveTreatmentStatus(protocol: TreatmentStatusProtocol | null 
  * @param {string} [today] — YYYY-MM-DD; default = hoje local
  * @returns {boolean}
  */
-export function isTreatmentScheduled(protocol: TreatmentStatusProtocol | null | undefined, today?: string): boolean {
+export function isTreatmentScheduled(protocol: TreatmentStatusProtocol | null | undefined, today: string): boolean {
   if (!protocol?.start_date) return false
-  const ref = today ?? formatLocalDate(getNow())
+  const ref = today
   return resolveTreatmentStatus(protocol, ref) === TREATMENT_STATUS.ATIVO && protocol.start_date > ref
 }
 
@@ -63,7 +63,7 @@ export function isTreatmentScheduled(protocol: TreatmentStatusProtocol | null | 
  * @param {string} [today] — YYYY-MM-DD; default = hoje local
  * @returns {boolean}
  */
-export function isTreatmentActive(protocol: TreatmentStatusProtocol | null | undefined, today?: string): boolean {
+export function isTreatmentActive(protocol: TreatmentStatusProtocol | null | undefined, today: string): boolean {
   if (!protocol) return false
   return resolveTreatmentStatus(protocol, today) === TREATMENT_STATUS.ATIVO
 }
@@ -85,8 +85,8 @@ export function isTreatmentActive(protocol: TreatmentStatusProtocol | null | und
  * @param {string} [today] — YYYY-MM-DD; default = hoje local
  * @returns {boolean}
  */
-export function isTreatmentSchedulableOn(protocol: TreatmentStatusProtocol | null | undefined, today?: string): boolean {
+export function isTreatmentSchedulableOn(protocol: TreatmentStatusProtocol | null | undefined, today: string): boolean {
   if (!protocol) return false
-  const ref = today ?? formatLocalDate(getNow())
+  const ref = today
   return isTreatmentActive(protocol, ref) && isProtocolActiveOnDate(protocol, ref)
 }

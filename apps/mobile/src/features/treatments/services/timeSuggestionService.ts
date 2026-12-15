@@ -4,7 +4,7 @@
 // push: `{ protocolId, proposedTime, scheduleTime }`. O mesmo insight não se repete por 28 dias, então
 // o cartão vale por essa janela — a pessoa reencontra a sugestão navegando, mesmo após dispensar o push.
 
-import { getNow, instantToIso } from '@dosiq/core'
+import { instantToIso, getRawNow } from '@dosiq/core'
 import { supabase } from '../../../platform/supabase/nativeSupabaseClient'
 
 export const TIME_SUGGESTION_WINDOW_DAYS = 28
@@ -26,7 +26,7 @@ export function pairFromLogRow(row: LogRow | null | undefined): TimeSuggestionPa
 }
 
 export async function fetchLatestTimeSuggestion(protocolId: string): Promise<TimeSuggestionPair | null> {
-  const since = instantToIso(getNow().getTime() - TIME_SUGGESTION_WINDOW_DAYS * MS_PER_DAY)
+  const since = instantToIso(getRawNow().getTime() - TIME_SUGGESTION_WINDOW_DAYS * MS_PER_DAY)
   const { data, error } = await supabase
     .from('notification_log')
     .select('provider_metadata')

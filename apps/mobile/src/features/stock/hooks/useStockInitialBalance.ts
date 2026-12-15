@@ -19,6 +19,7 @@ import {
   formatActiveIngredientShort,
   formatStockDoses,
   stockUnitLabel,
+  getTodayLocal,
 } from '@dosiq/core'
 import { stockService } from '../services/stockService'
 import {
@@ -26,6 +27,7 @@ import {
   type StockPreferenceSource,
 } from '@profile/services/stockPreferenceService'
 import { useStockTracking } from '@shared/hooks/useStockTracking'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 export interface StockInitialBalanceMedicine {
   id: string
@@ -153,7 +155,7 @@ export function useStockInitialBalance(
     setLoading(true)
     setLoadError(null)
     try {
-      const raw = await stockService.getMedicinesWithStockOrActiveProtocol()
+      const raw = await stockService.getMedicinesWithStockOrActiveProtocol(getTodayLocal(getScheduleTimezoneNow()))
       const list: StockInitialBalanceMedicine[] = (raw || []).map((m: any) => ({
         id: m.id,
         name: m.name,

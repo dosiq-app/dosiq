@@ -1,4 +1,4 @@
-import { formatLocalDate, addDays, getNow } from '@dosiq/core'
+import { formatLocalDate, addDays } from '@dosiq/core'
 import { supplyNoticeCopy } from '@dashboard/utils/supplyNoticeCopy'
 import type { StockAlertPayload } from '@dashboard/utils/todayStockCandidates'
 
@@ -74,7 +74,8 @@ function groupCopy(payload: Extract<StockAlertPayload, { type: 'stock_group' }>,
 }
 
 /** Texto por situação. Sem possessivo e sem "protocolo" (INV-3). */
-export function stockAlertCopy(payload: StockAlertPayload, now: Date = getNow()): Copy {
+/** `now` = relógio de parede no fuso da agenda (`getNow(tz)`). */
+export function stockAlertCopy(payload: StockAlertPayload, now: Date): Copy {
   if (payload.type === 'supply') return supplyCopy(payload.item)
   if (payload.type === 'stock_group') return groupCopy(payload, now)
   const { item, level, nextDose } = payload

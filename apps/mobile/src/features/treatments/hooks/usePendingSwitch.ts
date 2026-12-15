@@ -80,7 +80,7 @@ export function selectPendingView(
 }
 
 export function usePendingSwitch(
-  timezone: string = 'America/Sao_Paulo',
+  timezone: string,
   /** Bump para forçar releitura — o Hoje passa o contador do pull-to-refresh. */
   refreshToken: number = 0,
 ) {

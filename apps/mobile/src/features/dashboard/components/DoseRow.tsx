@@ -18,6 +18,7 @@ const { Syringe, Pill, ChevronDown, ChevronUp } = LucideIcons as any
 import BodyMapView from '@shared/components/data/BodyMapView'
 import { formatLocalDate, getKnownInjectionSiteLabel, getUserTime, parseISO, type DailyWindowSummary, type WeeklyDoseSummary } from '@dosiq/core'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
+import { useDoseTimezoneCity, doseTimezoneCaption, DoseTimezoneListCaption } from '@shared/timezone'
 import WeekStrip from '@dashboard/components/WeekStrip'
 import LoadingDots from '@shared/components/feedback/LoadingDots'
 import { doseRowCopy, siteShort, weekdayDate } from '@dashboard/utils/treatmentWeek'
@@ -59,6 +60,9 @@ function recentItem(row: RecentApplicationRow, index: number, tz: string): { dat
   const parts = [site ? site.charAt(0).toUpperCase() + site.slice(1) : null, index === 0 ? 'última' : null].filter(Boolean)
   return { date, detail: parts.length ? parts.join(' · ') : null }
 }
+
+/** A linha principal traz um horário de dose ("Hoje às 13:03", "Tomado hoje · 08:00")? */
+const HAS_TIME = /\b\d{1,2}:\d{2}\b/
 
 function rowCopy({ error, daily, summary, nextDoseLabel, injectable }: Pick<Props, 'error' | 'daily' | 'summary' | 'nextDoseLabel'> & { injectable: boolean }) {
   if (error) return null
@@ -104,6 +108,7 @@ function RecentList({ shown, timezone, injectable }: { shown: RecentApplicationR
   return (
     <View style={styles.listWrap}>
       <Text style={styles.listTitle}>{listTitle(shown.length, injectable)}</Text>
+      <DoseTimezoneListCaption />
       <View style={styles.listCard}>
         {shown.map((r, i) => {
           const item = recentItem(r, i, timezone)
@@ -180,6 +185,23 @@ function DoseRowBody({ daily, recent, timezone, injectable, setup, onOpenHistory
   )
 }
 
+function useDoseRowText(primary: string | null | undefined, secondary: string | null | undefined) {
+  const tzCity = useDoseTimezoneCity()
+  const tzCaption = primary && HAS_TIME.test(primary) ? doseTimezoneCaption(tzCity, 'single') : null
+  const spoken = ['Dose', primary, tzCaption, secondary].filter(Boolean).join('. ')
+  return { tzCaption, spoken }
+}
+
+function DoseRowLines({ primary, tzCaption, secondary }: { primary?: string | null; tzCaption: string | null; secondary?: string | null }) {
+  return (
+    <>
+      {primary ? <Text style={styles.value} testID="dose-row-primary">{primary}</Text> : null}
+      {tzCaption ? <Text style={styles.tzCaption} testID="dose-row-tz">{tzCaption}</Text> : null}
+      {secondary ? <Text style={styles.neutral} testID="dose-row-secondary">{secondary}</Text> : null}
+    </>
+  )
+}
+
 export default function DoseRow({
   open, onToggle, summary, recent, nextDoseLabel, timezone, loading, error, onRetry, canRegisterEarly, onRegisterEarly,
   injectable = true, daily = null, setup = null, onOpenHistory = null,
@@ -188,6 +210,7 @@ export default function DoseRow({
   const ready = isDaily || !!summary
   const copy = rowCopy({ error, daily, summary, nextDoseLabel, injectable })
   const Icon = injectable ? Syringe : Pill
+  const { tzCaption, spoken } = useDoseRowText(copy?.primary, copy?.secondary)
 
   return (
     <View style={styles.root} testID="week-row-dose">
@@ -197,7 +220,7 @@ export default function DoseRow({
           style={styles.headMain}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
-          accessibilityLabel="Dose"
+          accessibilityLabel={spoken}
           testID="week-row-dose-toggle"
         >
           <View style={styles.icon}>
@@ -208,8 +231,7 @@ export default function DoseRow({
             {/* 124 A (smoke 23/11): 1ª carga sem cache = "Carregando…" animado, não barra cinza parada. */}
             {loading && !ready ? <LoadingDots testID="dose-row-loading" /> : null}
             {error ? <Text style={styles.neutral}>{`Não foi possível carregar ${injectable ? 'as aplicações' : 'as doses'}.`}</Text> : null}
-            {copy?.primary ? <Text style={styles.value} testID="dose-row-primary">{copy.primary}</Text> : null}
-            {copy?.secondary ? <Text style={styles.neutral} testID="dose-row-secondary">{copy.secondary}</Text> : null}
+            <DoseRowLines primary={copy?.primary} tzCaption={tzCaption} secondary={copy?.secondary} />
           </View>
           {open ? <ChevronUp size={18} color={colors.text.secondary} /> : <ChevronDown size={18} color={colors.text.secondary} />}
         </Pressable>
@@ -229,6 +251,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 13, fontWeight: '700', color: colors.text.secondary },
   value: { fontSize: 16, fontWeight: '700', color: colors.text.primary, marginTop: 2 },
   neutral: { fontSize: 13, color: colors.text.secondary, marginTop: 2 },
+  tzCaption: { fontSize: 12, color: colors.text.secondary, marginTop: 2 },
   action: { minHeight: 40, paddingHorizontal: spacing[3], borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.brand.primary, justifyContent: 'center' },
   actionText: { fontSize: 14, fontWeight: '700', color: colors.brand.primary },
   body: { marginTop: spacing[3], gap: spacing[3] },

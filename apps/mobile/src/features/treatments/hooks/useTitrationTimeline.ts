@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState, startTransition } from 'react'
 import { getLadderForProtocol, getUserTimezone, type LadderStepWithMedicine } from '../services/titrationService'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 export function useTitrationTimeline(protocolId: string | null | undefined) {
   const [steps, setSteps] = useState<LadderStepWithMedicine[]>([])
@@ -13,7 +14,7 @@ export function useTitrationTimeline(protocolId: string | null | undefined) {
   // e o Hoje (usePendingSwitch) já usa o fuso real — sem isto a MESMA pendência renderizaria
   // "aguardando desde" e contagem de dias DIFERENTES nas duas telas para quem não está em SP
   // (achado do RC6). Fallback idêntico ao resolveUserTz.
-  const [timezone, setTimezone] = useState('America/Sao_Paulo')
+  const [timezone, setTimezone] = useState(() => getScheduleTimezoneNow())
   // Guarda de corrida: o refresh-on-focus pode sobrepor o load do mount (ou uma troca de
   // protocolId). Sem isto, a resposta MAIS VELHA pode chegar depois e sobrescrever a mais nova —
   // a timeline mostraria escada obsoleta (dado clínico). Só a requisição corrente aplica estado.
@@ -33,7 +34,7 @@ export function useTitrationTimeline(protocolId: string | null | undefined) {
       // Best-effort: fuso indisponível cai no fallback e a escada ainda carrega (R-245).
       const [data, tz] = await Promise.all([
         getLadderForProtocol(protocolId),
-        getUserTimezone().catch(() => 'America/Sao_Paulo'),
+        getUserTimezone().catch(() => getScheduleTimezoneNow()),
       ])
       if (myReq !== reqIdRef.current) return // resposta obsoleta — descarta
       setSteps(data)

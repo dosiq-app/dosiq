@@ -17,7 +17,7 @@ const COLORS = {
   gray: colors.neutral[400],
 }
 
-export default function BiomarkerHistoryCard({ item, timezone = 'America/Sao_Paulo', onPress, isLast = false }) {
+export default function BiomarkerHistoryCard({ item, timezone, onPress, isLast = false }) {
   const label = BIOMARKER_TYPE_LABELS[item.bioType] ?? item.bioType
   const unit  = item.unit ?? BIOMARKER_TYPE_UNITS[item.bioType] ?? ''
 

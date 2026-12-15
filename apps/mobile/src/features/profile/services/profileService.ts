@@ -2,16 +2,19 @@ import { z } from 'zod'
 import {
   userSettingsNotificationSchema,
   createProfileRepository,
-  TIMEZONES_BR,
   getDeviceTimezone,
-  resolveSupportedTz,
+  getScheduleTimezone,
+  isValidIanaTimezone,
+  DEFAULT_TIMEZONE,
   hasFuturePendingDoses as hasFuturePendingDosesCore,
   regenActiveProtocolsForTz,
+  getTodayLocal,
 } from '@dosiq/core'
 import { supabase } from '../../../platform/supabase/nativeSupabaseClient'
 import { logEvent } from '@platform/analytics/productAnalytics'
 import { endSession } from '@platform/session/endSession'
 import { classifyAuthUserResult } from '@platform/session/useSessionVerification'
+import { setScheduleTimezoneFromSettings, getScheduleTimezoneNow } from '@shared/timezone'
 import { EVENTS, SURFACES } from '@platform/analytics/analyticsEvents'
 
 /**
@@ -105,7 +108,8 @@ export async function getUserSettings() {
     if (error) throw error
     
     const settings = data || { user_id: user.id, telegram_chat_id: null }
-    
+    setScheduleTimezoneFromSettings(data)
+
     const validated = userSettingsNotificationSchema.extend({
       user_id: z.string().uuid(),
       telegram_chat_id: z.string().nullable().optional(),
@@ -174,8 +178,8 @@ export async function updateTimezone(timezone, { regen = false } = {}) {
     if (userError || !user) throw new Error(userError || 'Utilizador não encontrado')
 
     z.string().uuid().parse(user.id)
-    // Valida contra a lista canônica de fusos (rejeita IANA inválido/estrangeiro)
-    z.enum(TIMEZONES_BR).parse(timezone)
+    // Qualquer IANA que o aparelho reconheça; string inválida nunca vira SP em silêncio.
+    if (!isValidIanaTimezone(timezone)) return { success: false, error: 'Fuso horário inválido. Escolha outro da lista.' }
 
     const { error } = await supabase
       .from('user_settings')
@@ -183,6 +187,7 @@ export async function updateTimezone(timezone, { regen = false } = {}) {
       .eq('user_id', user.id)
 
     if (error) throw error
+    setScheduleTimezoneFromSettings({ timezone })
 
     if (regen) {
       await regenActiveProtocolsForTz({ client: supabase, userId: user.id, tz: timezone })
@@ -301,7 +306,7 @@ export async function updateComplexity(value) {
  */
 export async function getDeletionSummary() {
   try {
-    const data = await profileRepo.getDeletionSummary()
+    const data = await profileRepo.getDeletionSummary(getTodayLocal(getScheduleTimezoneNow()))
     return { data, error: null }
   } catch (err) {
     if (__DEV__) console.error('[profileService] erro ao resumir exclusão:', err)
@@ -329,6 +334,21 @@ export async function isOnboardingNeeded() {
  * @returns {Promise<{success: boolean, error: string|null}>}
  */
 /**
+ * Grava o fuso do aparelho. O `Intl` do aparelho e o catálogo do banco (`pg_timezone_names`) podem
+ * divergir num nome novo; se o banco recusar o fuso (22023), grava São Paulo em vez de travar o
+ * cadastro. A pessoa troca depois em Configurações.
+ */
+async function writeDeviceTimezone(write: (tz: string) => Promise<unknown>): Promise<void> {
+  const timezone = getScheduleTimezone({ timezone: getDeviceTimezone() })
+  try {
+    await write(timezone)
+  } catch (err) {
+    if ((err as { code?: string } | null)?.code !== '22023' || timezone === DEFAULT_TIMEZONE) throw err
+    await write(DEFAULT_TIMEZONE)
+  }
+}
+
+/**
  * Captura o fuso do device logo após a confirmação de signup (1º ponto
  * determinístico da conta) — ANTES do onboarding, cobrindo quem pula o wizard e
  * deixando o tz pronto p/ a geração do 1º tratamento. Best-effort: falha não
@@ -337,8 +357,7 @@ export async function isOnboardingNeeded() {
  */
 export async function captureDeviceTimezone() {
   try {
-    const timezone = resolveSupportedTz(getDeviceTimezone())
-    await profileRepo.captureDeviceTimezone(timezone)
+    await writeDeviceTimezone((tz) => profileRepo.captureDeviceTimezone(tz))
     return { success: true, error: null }
   } catch (err) {
     if (__DEV__) console.error('[profileService] erro ao capturar fuso do device:', err)
@@ -349,10 +368,9 @@ export async function captureDeviceTimezone() {
 export async function completeOnboarding() {
   try {
     // F4.3f.0: captura silenciosa do fuso real do device (Intl/Hermes),
-    // normalizado p/ a lista suportada (ADR-053); fora dela → SP. Rede de
-    // segurança — a captura primária é no signup (captureDeviceTimezone).
-    const timezone = resolveSupportedTz(getDeviceTimezone())
-    await profileRepo.completeOnboarding(timezone)
+    // aceito se for IANA válido; senão → SP. Rede de segurança — a captura
+    // primária é no signup (captureDeviceTimezone).
+    await writeDeviceTimezone((tz) => profileRepo.completeOnboarding(tz))
     return { success: true, error: null }
   } catch (err) {
     if (__DEV__) console.error('[profileService] erro ao concluir onboarding:', err)

@@ -25,7 +25,7 @@ function StatusIcon({ status }) {
   return <Clock size={22} color={COLORS.gray} strokeWidth={2} />
 }
 
-export default function DoseHistoryList({ instances = [], timezone = 'America/Sao_Paulo', onItemPress, loading = false }) {
+export default function DoseHistoryList({ instances = [], timezone, onItemPress, loading = false }) {
   // Já chegam ordenados pelo buildTimeline (ASC); mantém sort local como fallback defensivo
   const sorted = useMemo(() => (
     [...instances].sort((a, b) => {

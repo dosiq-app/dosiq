@@ -16,6 +16,7 @@ import { useMinuteClock } from '@shared/hooks/useMinuteClock'
 import { logEvent } from '@platform/analytics/productAnalytics'
 import { EVENTS, SURFACES } from '@platform/analytics/analyticsEvents'
 import { colors, spacing, typography } from '@shared/styles/tokens'
+import { useScheduleTimezone } from '@shared/timezone'
 
 const { CalendarDays } = LucideIcons as any
 
@@ -38,7 +39,8 @@ export default function NextDosesCard({ protocol, paused, finished }: Props) {
   // States
   const viewedRef = useRef(false)
   // AP-366 (RC6 #947): "agora" é estado — dose que passou sai da lista e "hoje/amanhã" viram à meia-noite.
-  const now = useMinuteClock()
+  const scheduleTz = useScheduleTimezone()
+  const now = useMinuteClock(scheduleTz)
 
   // Memos
   const hidden = !protocol || protocol.frequency === 'diário' || paused || finished

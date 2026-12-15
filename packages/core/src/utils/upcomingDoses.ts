@@ -11,7 +11,7 @@
 
 import { listUpcomingOccurrences, type AdherenceProtocol } from './adherenceLogic'
 import { resolveTitrationStageAt, type TitrationStepLike } from './titrationUtils'
-import { getNow, parseLocalDate } from './dateUtils'
+import { parseLocalDate } from './dateUtils'
 
 export interface UpcomingDose {
   /** Data local YYYY-MM-DD. */
@@ -45,7 +45,7 @@ function occurrenceInstant(date: string, time: string): number {
 export function listUpcomingDoses(
   protocol: UpcomingDoseProtocol | null | undefined,
   count = 3,
-  now: Date = getNow()
+  now: Date
 ): UpcomingDose[] {
   if (!protocol) return []
   const fallback = Number(protocol.dosage_per_intake ?? 1)

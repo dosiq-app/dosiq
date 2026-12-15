@@ -16,10 +16,10 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useDashboard } from '@dashboard/hooks/useDashboardContext'
-import { getRawNow, getUserTime } from '@utils/dateUtils'
+import { getRawNow, getUserTime, buildDoseItemsFromInstances } from '@utils/dateUtils'
 // F4.3a (CON-024): lógica pura de zonas extraída para o core (R-231, sem duplicata).
 // Re-exportada aqui para os consumidores web existentes (CronogramaDoseItem, Dashboard).
-import { DEFAULT_TZ, classifyDose, buildDoseItemsFromInstances, splitDayTimeline } from '@dosiq/core'
+import { DEFAULT_TZ, classifyDose, splitDayTimeline } from '@dosiq/core'
 
 export { classifyDose, buildDoseItemsFromInstances }
 

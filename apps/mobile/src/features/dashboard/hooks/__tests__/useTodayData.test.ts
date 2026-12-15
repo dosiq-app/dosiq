@@ -325,10 +325,11 @@ describe('useTodayData — relógio e recarga (spec 103 A)', () => {
   });
 
   it('PO-103-A2: virada de dia no tick ⇒ 1 recarga', async () => {
-    jest.setSystemTime(new Date(2026, 9, 11, 23, 59, 30));
+    // 23:59:30 em São Paulo (fuso da agenda, UTC−3): a virada que recarrega é a da agenda, não a do aparelho.
+    jest.setSystemTime(new Date(Date.UTC(2026, 9, 12, 2, 59, 30)));
     await mount();
     const before = loads();
-    await act(async () => { jest.advanceTimersByTime(30_000); }); // 00:00 do dia seguinte
+    await act(async () => { jest.advanceTimersByTime(30_000); }); // 00:00 do dia seguinte na agenda
     await flush();
     expect(loads()).toBe(before + 1);
   });

@@ -34,4 +34,9 @@ describe('summarizeNextDose (086)', () => {
     expect(summarizeNextDose([], NOW)).toBeNull()
     expect(summarizeNextDose(null, NOW)).toBeNull()
   })
+
+  it('modo viagem: calcula na agenda (casa) e mostra no fuso exibido', () => {
+    const out = summarizeNextDose([monthly()], NOW, { scheduleTz: 'America/Sao_Paulo', displayTz: 'Asia/Tokyo' })
+    expect(out).toBe('Próxima dose: dom, 11 out às 04:00 · Mesigyna')
+  })
 })

@@ -22,6 +22,7 @@
 import notifee, { AndroidImportance, AndroidVisibility } from '@notifee/react-native'
 import { DOSE_ACTIVITY_STATES, daysAgoLabel, formatDoseItem, getRawNow, parseISO } from '@dosiq/core'
 import { colors } from '@shared/styles/tokens'
+import { getScheduleTimezoneNow } from '@shared/timezone'
 
 // v2: importância HIGH (DEFAULT era silenciado pelo MIUI/HyperOS — canal já criado não é atualizável,
 // ID novo força recriação com a importância correta em todos os dispositivos).
@@ -103,7 +104,7 @@ function lateChronoConfig(activity, now) {
     }
   }
   // Acima do cap: sem cronômetro, corpo estático com rótulo de dias (semanal/GLP-1).
-  const label = daysAgoLabel(activity.scheduledFor, now) // 'ontem' / 'há N dias'
+  const label = daysAgoLabel(activity.scheduledFor, now, getScheduleTimezoneNow()) // 'ontem' / 'há N dias'
   return { showChronometer: false, bodySuffix: label ? ` · ${label}` : '' }
 }
 

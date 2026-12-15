@@ -44,6 +44,7 @@ export default function ProfileScreen() {
 
   const { unreadCount, refreshBadge } = useUnreadBadgeCount(user?.id)
   const notificationsSignal = useHomeSignal('profile_notifications')
+  const timezoneSignal = useHomeSignal('profile_timezone')
   const [logoutSheetOpen, setLogoutSheetOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const { nudge: profileNudge, dismiss: dismissNudge, handleAction: handleNudgeAction, refresh: refreshNudge } = useNudges('profile')
@@ -134,9 +135,14 @@ export default function ProfileScreen() {
             onPress={goToSettings}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Configurações"
+            accessibilityLabel={timezoneSignal ? 'Configurações, novo aviso' : 'Configurações'}
           >
             <SettingsIcon size={24} color={colors.text.secondary} strokeWidth={1.75} />
+            {timezoneSignal && (
+              <View style={styles.gearDot}>
+                <SignalDot testID="signal-dot-timezone" />
+              </View>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -386,6 +392,7 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  gearDot: { position: 'absolute', top: -2, right: -2 },
   scrollContent: {
     // 64 e não 40: a seção de versão cresceu de 1 para 3 linhas no PR 1.6, e a última ficava
     // rente ao limite do scroll — qualquer quebra inesperada some da tela sem deixar rastro.

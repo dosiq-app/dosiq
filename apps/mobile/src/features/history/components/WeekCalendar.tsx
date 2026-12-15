@@ -74,7 +74,7 @@ function getMonthLabel(weekStartStr) {
   return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
 }
 
-export default function WeekCalendar({ selectedDay, onDaySelect, instances = [], minDay, maxDay, timezone = 'America/Sao_Paulo', pending = false }) {
+export default function WeekCalendar({ selectedDay, onDaySelect, instances = [], minDay, maxDay, timezone, pending = false }) {
   const [currentWeekStart, setCurrentWeekStart] = useState(() => getMondayOf(selectedDay))
 
   // Semana-limite para navegação: segunda da semana que contém minDay/maxDay

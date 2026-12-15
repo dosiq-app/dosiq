@@ -18,13 +18,13 @@ import {
   Animated,
 } from 'react-native'
 import {
-  getNow,
   formatActiveIngredientFormula,
   isLiquidMedicine,
   formatIntakeDose,
   isInjectable,
   INTAKE_UNIT_LABELS,
   getInjectionSiteLabel,
+  getRawNow,
 } from '@dosiq/core'
 import { registerDose, getLastInjectionSite } from '../services/doseService'
 import { resolvePostDoseStep } from '../services/measurePrompt'
@@ -108,8 +108,8 @@ export default function DoseRegisterModal({
       return
     }
 
-    // Padrão do projecto: timestamps sempre em UTC (getNow().toISOString())
-    const takenAtDate = getNow()
+    // Padrão do projecto: timestamps sempre em UTC (getRawNow().toISOString())
+    const takenAtDate = getRawNow()
     const takenAt = takenAtDate.toISOString()
 
     const result = await registerDose(

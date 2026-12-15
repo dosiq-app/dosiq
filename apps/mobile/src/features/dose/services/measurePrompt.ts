@@ -12,7 +12,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Sentry from '@sentry/react-native'
-import { mondayOf, formatLocalDate, addDays, parseISO, getNow, effectiveMeasure, type Measure } from '@dosiq/core'
+import { mondayOf, formatLocalDate, addDays, parseISO, effectiveMeasure, type Measure, getRawNow } from '@dosiq/core'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { measuresRepo } from '@measures/services/measuresRepo'
 
@@ -217,7 +217,8 @@ export async function resolvePostDoseStep({ items }: { items: PromptItem[] }): P
     if (measures.length === 0) return null
     const userId = await currentUserId()
     if (!userId) return null
-    const now = getNow()
+    // Dias de medida seguem o relógio do aparelho (formatLocalDate do measured_at): mesmo referencial.
+    const now = getRawNow()
     const steps = await Promise.all(measures.map((m) => evaluate(MEASURE_PROMPT_POLICIES[m], items, userId, now)))
     return steps.find((step) => step !== null) ?? null
   } catch {

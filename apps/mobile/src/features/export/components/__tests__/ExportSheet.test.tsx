@@ -17,6 +17,9 @@ const mockBuildExport = jest.fn()
 jest.mock('@dosiq/core', () => ({
   createExportService: () => ({ buildExport: (...args) => mockBuildExport(...args) }),
   getNow: () => new Date('2026-07-13T12:00:00-03:00'),
+  getRawNow: () => new Date('2026-07-13T12:00:00-03:00'),
+  DEFAULT_TIMEZONE: 'America/Sao_Paulo',
+  getScheduleTimezone: () => 'America/Sao_Paulo',
   formatDatePtBR: (d) =>
     `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`,
 }))
