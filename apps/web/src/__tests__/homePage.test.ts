@@ -241,7 +241,7 @@ describe('carregamento rápido da raiz e da 404', () => {
     expect(src()).not.toContain('fonts.googleapis.com')
     expect(src()).not.toContain('fonts.gstatic.com')
     for (const font of ['lexend-var-latin.woff2', 'public-sans-var-latin.woff2']) {
-      expect(src()).toContain(
+      expect(src().replace(/\s+/g, ' ')).toContain(
         `<link rel="preload" href="/src/home/fonts/${font}" as="font" type="font/woff2" crossorigin />`,
       )
       expect(fs.existsSync(path.join(WEB, 'src/home/fonts', font))).toBe(true)

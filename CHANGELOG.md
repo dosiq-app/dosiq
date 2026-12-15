@@ -7,6 +7,12 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Título da home e da 404 com separador simples; HTML da home legível (web)
+
+- **Web** (`Changed`, **patch** `4.46.0 → 4.46.1` — só texto do título e formatação do arquivo; `Store Note Readiness: N/A`):
+  - O título da home, do app web e da 404 (inclusive `og:title` e `twitter:title`) usa hífen em vez de `·`. Um leitor que erra a codificação (como a inspeção do Bing) mostrava `Â·`.
+  - O HTML da home volta a ter quebras de linha e indentação, sem mudar o que a página mostra.
+
 ### Guias no celular levam a instalar o app; fechar o login volta à página de origem (web)
 
 - **Web** (`Changed`/`Fixed`, **minor** `4.45.0 → 4.46.0` — comportamento novo no cabeçalho dos guias e no `/baixar`; `Store Note Readiness: N/A`):
