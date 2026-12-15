@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { ANDROID_PUSH_CHANNEL, getNow } from '@dosiq/core'
-import { useDisplayTimezone } from '@shared/timezone'
+import { useDisplayTimezone, useScheduleTimezone } from '@shared/timezone'
 import PushPermissionCard from '@dashboard/components/PushPermissionCard'
 import { nextDoseReminder } from '@dashboard/utils/nextDoseReminder'
 import { hasRemindableTreatment } from '@dashboard/utils/hasRemindableTreatment'
@@ -28,7 +28,8 @@ export default function TodayPushPermission({ reach, protocols, emphasis = true 
   // States
   const [loading, setLoading] = useState(false)
   const [wentToSettings, setWentToSettings] = useState(false)
-  const scheduleTz = useDisplayTimezone()
+  const scheduleTz = useScheduleTimezone()
+  const displayTz = useDisplayTimezone()
   // Smoke 120 (3b): Android que parou de perguntar ⇒ o card já diz "Abrir Ajustes" (o `reason` do
   // Android é sempre 'undetermined' — C-01; quem sabe é o `getPushAskMode`).
   const [osStopsAsking, setOsStopsAsking] = useState(false)
@@ -44,7 +45,7 @@ export default function TodayPushPermission({ reach, protocols, emphasis = true 
   // que deixa de avisar).
   const criticalOnly = reach.blockedChannel === ANDROID_PUSH_CHANNEL.CRITICAL
   const affected = useMemo(() => (criticalOnly ? protocols.filter((p) => p?.critical_alarm === true) : protocols), [protocols, criticalOnly])
-  const reminder = nextDoseReminder(affected, getNow(scheduleTz))
+  const reminder = nextDoseReminder(affected, getNow(scheduleTz), { scheduleTz, displayTz })
   const multiple = useMemo(() => affected.filter((p) => hasRemindableTreatment([p])).length > 1, [affected])
 
   // Effects

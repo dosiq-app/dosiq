@@ -21,11 +21,10 @@ export function useTimezoneMismatch(userId: string | null | undefined, protocols
   useEffect(() => {
     let alive = true
     if (!userId) return () => { alive = false }
-    loadTravelMode(userId)
-    nativeStorageAdapter
-      .getItem(tzMismatchDismissKey(userId))
-      .then((raw) => { if (alive) setStored({ userId, tz: raw || null, read: true }) })
-      .catch(() => { if (alive) setStored({ userId, tz: null, read: true }) })
+    // Modo viagem e dispensa lidos antes de decidir: sem isso o card pisca para quem está em viagem.
+    const dismissed = nativeStorageAdapter.getItem(tzMismatchDismissKey(userId)).catch(() => null)
+    Promise.all([loadTravelMode(userId).catch(() => {}), dismissed])
+      .then(([, raw]) => { if (alive) setStored({ userId, tz: raw || null, read: true }) })
     return () => { alive = false }
   }, [userId])
 

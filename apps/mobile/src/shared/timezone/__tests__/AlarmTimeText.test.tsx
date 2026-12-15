@@ -36,6 +36,12 @@ describe('AlarmTimeText', () => {
     expect(screen.getByLabelText('9 horas e 25 minutos, horário de Lisboa, em viagem')).toBeTruthy()
   })
 
+  it('em viagem com offset ≠ 0 (Tóquio): converte de fato', () => {
+    setTravelMode('u1', { homeTz: 'America/Sao_Paulo', travelTz: 'Asia/Tokyo' })
+    render(<AlarmTimeText time="06:25" scheduledFor={AT} captionColor="#fff" />)
+    expect(screen.getByText('18:25')).toBeTruthy()
+  })
+
   it('sem viagem e aparelho fora de casa: horário de casa com legenda', () => {
     render(<AlarmTimeText time="06:25" scheduledFor={AT} captionColor="#fff" />)
     expect(screen.getByText('06:25')).toBeTruthy()

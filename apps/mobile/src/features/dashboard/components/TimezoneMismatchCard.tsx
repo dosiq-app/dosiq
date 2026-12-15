@@ -50,8 +50,14 @@ export default function TimezoneMismatchCard({ deviceTz, scheduleTz, userId = nu
         return
       }
       setApplying('move')
-      const res = await updateTimezone(deviceTz, { regen: true })
-      setApplying(false)
+      let res: { success?: boolean; error?: string | null } | null = null
+      try {
+        res = await updateTimezone(deviceTz, { regen: true })
+      } catch {
+        res = null
+      } finally {
+        setApplying(false)
+      }
       if (res?.success) {
         if (userId) setTravelMode(userId, null)
         logTimezoneChoice(TIMEZONE_CHOICES.MOVE, TIMEZONE_ENTRY_POINTS.TODAY_CARD)

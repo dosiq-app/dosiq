@@ -6,7 +6,9 @@ import { daysDifference } from '../dateUtils'
 const ORIGINAL_TZ = process.env.TZ
 
 afterEach(() => {
-  process.env.TZ = ORIGINAL_TZ
+  // `process.env.TZ = undefined` grava a string "undefined": sem TZ original, apaga.
+  if (ORIGINAL_TZ === undefined) delete process.env.TZ
+  else process.env.TZ = ORIGINAL_TZ
 })
 
 describe('daysDifference em fuso com horário de verão', () => {

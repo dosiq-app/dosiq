@@ -71,6 +71,25 @@ describe('travelMode', () => {
     expect(getActiveTravelMode()).toEqual(TRIP)
   })
 
+  it('leitura do aparelho que termina depois de uma escolha nova não a sobrescreve', async () => {
+    setScheduleTimezoneFromSettings({ timezone: 'America/Sao_Paulo' })
+    mockStore.set(travelModeKey('u1'), JSON.stringify(TRIP))
+    const loading = loadTravelMode('u1')
+    setTravelMode('u1', null)
+    await loading
+    expect(getActiveTravelMode()).toBeNull()
+  })
+
+  it('viagem gravada para outra casa é apagada ao carregar (não reativa depois)', async () => {
+    setScheduleTimezoneFromSettings({ timezone: 'Europe/Lisbon' })
+    mockStore.set(travelModeKey('u1'), JSON.stringify(TRIP))
+    await loadTravelMode('u1')
+    await Promise.resolve()
+    expect(mockStore.has(travelModeKey('u1'))).toBe(false)
+    setScheduleTimezoneFromSettings({ timezone: 'America/Sao_Paulo' })
+    expect(getActiveTravelMode()).toBeNull()
+  })
+
   it('fim de sessão esquece em memória', () => {
     setScheduleTimezoneFromSettings({ timezone: 'America/Sao_Paulo' })
     setTravelMode('u1', TRIP)

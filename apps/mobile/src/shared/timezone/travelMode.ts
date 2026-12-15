@@ -24,6 +24,8 @@ type Listener = () => void
 
 let ownerId: string | null = null
 let mode: TravelMode | null = null
+// Cada escrita avança a versão: uma leitura do aparelho iniciada antes não sobrescreve a escolha nova.
+let version = 0
 const listeners = new Set<Listener>()
 
 function emit(): void {
@@ -55,20 +57,28 @@ function persist(userId: string, next: TravelMode | null): void {
 /** Lê a lembrança do usuário logado (chamar quando o userId fica conhecido). */
 export async function loadTravelMode(userId: string): Promise<void> {
   ownerId = userId
+  const startedAt = ++version
   let raw: string | null = null
   try {
     raw = await nativeStorageAdapter.getItem(travelModeKey(userId))
   } catch {
     raw = null
   }
-  if (ownerId !== userId) return
-  mode = parseTravelMode(raw)
+  if (ownerId !== userId || version !== startedAt) return
+  const loadedMode = parseTravelMode(raw)
+  // Viagem gravada para outra casa (a agenda mudou em outro aparelho): acabou, não reativa depois.
+  if (loadedMode && isScheduleTimezoneLoaded() && getScheduleTimezoneNow() !== loadedMode.homeTz) {
+    setTravelMode(userId, null)
+    return
+  }
+  mode = loadedMode
   emit()
 }
 
 /** Liga (viagem) ou desliga (volta para casa, mudança) a exibição no fuso da viagem. */
 export function setTravelMode(userId: string, next: TravelMode | null): void {
   ownerId = userId
+  version += 1
   mode = next && next.homeTz !== next.travelTz ? next : null
   persist(userId, mode)
   emit()
@@ -76,6 +86,7 @@ export function setTravelMode(userId: string, next: TravelMode | null): void {
 
 /** Fim de sessão: esquece em memória (a chave gravada sai no wipe local da saída, por ser dado de localização). */
 export function resetTravelMode(): void {
+  version += 1
   const changed = mode !== null || ownerId !== null
   ownerId = null
   mode = null
@@ -124,6 +135,7 @@ export function useDisplayTimezone(): string {
 
 /** Só para testes. */
 export function __resetTravelModeForTests(): void {
+  version = 0
   ownerId = null
   mode = null
   listeners.clear()
