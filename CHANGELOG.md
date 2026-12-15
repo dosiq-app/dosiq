@@ -7,6 +7,14 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Horários e validade sempre atualizados (mobile + web)
+
+- **Mobile** (`Fixed`, **patch interno** `0.35.4 → 0.35.5` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja**, junto do trem v0.35):
+  - Hoje: o texto "Próxima dose" e o botão "Tomar" se atualizam com o relógio da tela, sem precisar recarregar.
+  - Estoque: a validade depois de aberto é calculada em horário real.
+- **Web** (`Fixed`, **patch** `4.46.1 → 4.46.2`; `Store Note Readiness: N/A`):
+  - Estoque: a validade depois de aberto é calculada em horário real.
+
 ### Agenda no fuso da usuária, mesmo viajando (spec 139, Fatia A — mobile + core)
 
 - **Mobile** (`Added`/`Fixed`, **patch interno** `0.35.3 → 0.35.4` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314: card novo na Hoje e mudança de comportamento de data); `Store Note Readiness: sim`):

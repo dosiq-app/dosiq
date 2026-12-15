@@ -2,8 +2,9 @@ import React from 'react'
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
 import { Check, Clock, AlertCircle } from 'lucide-react-native'
 import { colors, spacing, borderRadius } from '../../../shared/styles/tokens'
-import { parseLocalDate, getUserTime, parseISO, getTodayLocal, formatConcentration, getRawNow } from '@dosiq/core'
+import { parseLocalDate, getUserTime, parseISO, formatLocalDate, formatConcentration } from '@dosiq/core'
 import { useDisplayTimezone, DoseTimeText } from '@shared/timezone'
+import { useMinuteClock } from '@shared/hooks/useMinuteClock'
 
 // Config de status por estado da dose (LOOKUP_TABLE)
 const _STATUS_CONFIG = {
@@ -23,13 +24,11 @@ function _formatTakenTime(takenAt: string, tz: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-// Horário da dose e "agora" no MESMO relógio de parede (o da agenda): os dois lados deslocados igual.
-function _isWithinTwoHours(scheduledTime, tz: string) {
+// Horário da dose e "agora" no MESMO relógio de parede: os dois lados deslocados igual.
+function _isWithinTwoHours(scheduledTime, now: Date) {
   const [h, m] = scheduledTime.split(':').map(Number)
-  const todayStr = getTodayLocal(tz)
-  const scheduledDate = parseLocalDate(todayStr)
+  const scheduledDate = parseLocalDate(formatLocalDate(now))
   scheduledDate.setHours(h, m, 0, 0)
-  const now = getUserTime(getRawNow(), tz)
   const diffHours = Math.abs(now.getTime() - scheduledDate.getTime()) / (1000 * 60 * 60)
   return diffHours <= 2
 }
@@ -53,6 +52,7 @@ function _buildDisplayName(medicine, protocol) {
 
 export default function DoseListItem({ dose, onRegister }) {
   const scheduleTz = useDisplayTimezone()
+  const now = useMinuteClock(scheduleTz)
   const medicine = dose.medicine
   const protocol = dose.protocol
   const scheduledTime = dose.scheduledTime
@@ -70,8 +70,8 @@ export default function DoseListItem({ dose, onRegister }) {
   // Verificação de janela para o botão Tomar (+/- 2h)
   const isWithinWindow = React.useMemo(() => {
     if (!scheduledTime || isTaken) return false
-    return _isWithinTwoHours(scheduledTime, scheduleTz)
-  }, [scheduledTime, isTaken, scheduleTz])
+    return _isWithinTwoHours(scheduledTime, now)
+  }, [scheduledTime, isTaken, now])
 
   const showCta = !isTaken && (isWithinWindow || isMissed)
 

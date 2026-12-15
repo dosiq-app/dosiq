@@ -1,5 +1,5 @@
-import { parseLocalDate, DEFAULT_TIMEZONE, getNow, getTodayLocal } from '@utils/dateUtils'
-import { calculateDailyIntake, isBiologicallyExpired, biologicalExpiryDaysLeft, parseISO, stockDoseMetrics, isProtocolVigentOn } from '@dosiq/core'
+import { parseLocalDate, getTodayLocal } from '@utils/dateUtils'
+import { calculateDailyIntake, isBiologicallyExpired, biologicalExpiryDaysLeft, parseISO, stockDoseMetrics, isProtocolVigentOn, getRawNow } from '@dosiq/core'
 
 /**
  * Transforma dados brutos de medicamentos, protocolos e estoque em itens processados.
@@ -47,8 +47,10 @@ function _getTtlAlert(entries, medicine) {
 
   if (!openedLot) return null
 
-  const expired = isBiologicallyExpired(openedLot, medicine, getNow(DEFAULT_TIMEZONE))
-  const daysLeft = biologicalExpiryDaysLeft(openedLot, medicine, getNow(DEFAULT_TIMEZONE))
+  // Validade pós-abertura é duração entre instantes (opened_at é timestamptz): relógio real, sem fuso.
+  const now = getRawNow()
+  const expired = isBiologicallyExpired(openedLot, medicine, now)
+  const daysLeft = biologicalExpiryDaysLeft(openedLot, medicine, now)
 
   if (expired) {
     const opened = parseISO(openedLot.opened_at)
