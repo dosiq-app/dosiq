@@ -7,8 +7,11 @@ import fs from 'fs'
 
 /** Caminhos que a Vercel reescreve para o SPA (`app.html`) — espelho dos rewrites do vercel.json. */
 const APP_SHELL_PATH_RE = /^\/(app|auth)(\/.*)?$/
-/** Rotas internas do servidor de dev do Vite, que nunca viram 404. */
-const DEV_INTERNAL_PATH_RE = /^\/(@|__|src\/|node_modules\/)/
+/**
+ * Rotas que nunca viram 404 neste plugin: internas do Vite e `/api/*`, que segue para o proxy do
+ * backend (ou para a Vercel em produção).
+ */
+const DEV_INTERNAL_PATH_RE = /^\/(@|__|src\/|node_modules\/|api(\/|$))/
 
 /**
  * Plugin de desenvolvimento local: espelha o comportamento cleanUrls do vercel.json
