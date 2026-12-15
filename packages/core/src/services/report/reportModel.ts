@@ -9,7 +9,7 @@
  * Medidas (com o cruzamento dose × medida) e locais de aplicação: Slice C.
  */
 import { buildProtocolMeasureSeries } from '../protocolMeasureSeries'
-import type { TreatmentMeasureSeries } from '../treatmentMeasureSeries'
+import type { StepReadings, TreatmentMeasureSeries } from '../treatmentMeasureSeries'
 import { localDayOf } from './reportFormat'
 import type { ReportInputs, ReportWindow } from './reportTypes'
 import { buildChanges, pausedRanges, type ChangeItem } from './reportSections/changes'
@@ -17,7 +17,7 @@ import { buildForThisVisit, buildHeader, type ReportHeader, type VisitItem } fro
 import { buildInjectionSites, type InjectionSiteCard } from './reportSections/injectionSites'
 import { buildIntakesSection, type IntakesSection } from './reportSections/intakes'
 import { buildLadders, type Ladder } from './reportSections/ladders'
-import { buildMeasuresSection, type MeasuresSection } from './reportSections/measures'
+import { buildMeasuresSection, MEASURE_TYPES, type MeasuresSection, type MeasureType } from './reportSections/measures'
 import { buildMedicationRows, type MedicationRow } from './reportSections/medications'
 import { buildStockRows, type StockRow } from './reportSections/stock'
 
@@ -26,10 +26,21 @@ export interface ReportMedicationRow extends MedicationRow {
   pause: { from: string; to: string } | null
 }
 
+/** Medida por etapa da escada: o tipo é a medida escolhida do tratamento. */
+export interface ReportLadderMeasure {
+  type: MeasureType
+  series: TreatmentMeasureSeries
+  readings: StepReadings
+  /** Peso: ≥ 2 dias com pesagem (ADR-125). Glicemia/pressão: ≥ 2 leituras. Abaixo disso, só a tabela. */
+  chart: boolean
+}
+
 export interface ReportLadder extends Ladder {
-  /** Peso por etapa (DS-7), para semanal ou injetável com ao menos uma pesagem na escada. */
+  /** Medida escolhida por etapa, com ao menos uma leitura do tipo na escada; `null` = sem bloco. */
+  measureSeries: ReportLadderMeasure | null
+  /** Peso por etapa (DS-7): `measureSeries.series` quando o tipo é peso (compatibilidade, CON-040). */
   weightSeries: TreatmentMeasureSeries | null
-  /** Gráfico só no estado B-0 da 069 (≥3 pesagens, ≥14 dias); abaixo disso, só as linhas por etapa. */
+  /** Gráfico do peso por etapa (ADR-125: ≥ 2 dias com pesagem). */
   weightChart: boolean
   /**
    * Doses do tratamento no período que não caem em nenhuma etapa registrada (escada com intervalo
@@ -56,13 +67,23 @@ export interface ReportModel {
   stock: StockRow[] | null
 }
 
-function _weightSeries(ladder: Ladder, inputs: ReportInputs): Pick<ReportLadder, 'weightSeries' | 'weightChart'> {
-  const none = { weightSeries: null, weightChart: false }
+/**
+ * Tipo da série por etapa: a escolha gravada manda (`nenhum` ou fora do enum ⇒ sem série); legado sem
+ * escolha (`null`/ausente) segue a regra do peso — a elegibilidade semanal/injetável fica na ponte.
+ */
+function _ladderMeasureType(tracked: string | null | undefined): MeasureType | null {
+  if (tracked == null) return 'peso'
+  return (MEASURE_TYPES as readonly string[]).includes(tracked) ? (tracked as MeasureType) : null
+}
+
+function _measureSeries(ladder: Ladder, inputs: ReportInputs): ReportLadderMeasure | null {
   const protocol = inputs.protocols.find((p) => p.id === ladder.protocolId)
-  if (!protocol) return none
-  // Ponte única com o card da 069-B: elegibilidade, etapas, janela e doses do próprio tratamento.
+  if (!protocol) return null
+  const type = _ladderMeasureType(protocol.tracked_measure)
+  if (!type) return null
+  // Ponte única com o card do detalhe: elegibilidade, etapas, janela e doses do próprio tratamento.
   const result = buildProtocolMeasureSeries({
-    biomarkerType: 'peso',
+    biomarkerType: type,
     protocol,
     medicines: inputs.medicines,
     steps: inputs.titrationSteps.filter((s) => s.titration_id === ladder.titrationId),
@@ -73,9 +94,10 @@ function _weightSeries(ladder: Ladder, inputs: ReportInputs): Pick<ReportLadder,
     floor: inputs.window.from,
     to: inputs.window.to,
   })
-  // Linhas por etapa com qualquer pesagem (fato); gráfico com ≥ 2 dias, como no app (ADR-125).
-  if (!result || result.series.points.length === 0) return none
-  return { weightSeries: result.series, weightChart: result.state === 'chart' }
+  // Bloco com qualquer leitura (fato); sem leitura do tipo na escada, nada.
+  if (!result || result.readings.points.length === 0) return null
+  const chart = type === 'peso' ? result.state === 'chart' : result.readings.points.length >= 2
+  return { type, series: result.series, readings: result.readings, chart }
 }
 
 /**
@@ -127,8 +149,15 @@ export function buildReportModel(inputs: ReportInputs, { generatedAt }: { genera
   const ladders: ReportLadder[] = allLadders
     .filter((l) => relevant.has(l.protocolId))
     .map((l) => {
-      const weight = _weightSeries(l, inputs)
-      return { ...l, ...weight, outsideSteps: _outsideSteps(l.protocolId, weight.weightSeries, intakes) }
+      const measure = _measureSeries(l, inputs)
+      const isWeight = measure?.type === 'peso'
+      return {
+        ...l,
+        measureSeries: measure,
+        weightSeries: isWeight ? measure.series : null,
+        weightChart: isWeight ? measure.chart : false,
+        outsideSteps: _outsideSteps(l.protocolId, measure?.series ?? null, intakes),
+      }
     })
 
   const intakeById = new Map(intakes.active.map((r) => [r.protocolId, r]))

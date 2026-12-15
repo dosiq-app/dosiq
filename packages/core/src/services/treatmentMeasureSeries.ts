@@ -11,12 +11,24 @@
  * - Etapa iniciada antes da janela é cortada no início (`clipped`).
  */
 import { localDayOf } from './report/reportFormat'
+import {
+  contextGroups,
+  measureStat,
+  secondaryStat,
+  type MeasureContextGroup,
+  type MeasureStat,
+} from './report/reportSections/measures'
+import { formatBiomarkerContext } from '../utils/biomarkerDisplay'
 import type { DoseParts } from '../utils/doseUnit'
 
 export interface MeasureInput {
   type: string
   value: number
   measured_at: string
+  /** Diastólica (pressão arterial); ausente/`null` nos demais tipos. */
+  value_secondary?: number | null
+  /** Momento cru (`jejum`, `em_repouso`…); ausente/`null` = sem momento. */
+  context?: string | null
 }
 
 export interface MeasureStepInput {
@@ -162,4 +174,92 @@ export function pickMeasureSeriesState(series: TreatmentMeasureSeries): MeasureS
   const n = series.points.length
   if (n >= 2) return 'chart'
   return n === 1 ? 'single' : 'empty'
+}
+
+/** Uma leitura do tipo da série, no dia local do dono. */
+export interface MeasureReading {
+  day: string
+  at: string
+  value: number
+  /** Diastólica (pressão); `null` quando não registrada ou em outro tipo. */
+  secondary: number | null
+  context: string | null
+  /** Rótulo PT do momento; `null` se vazio/desconhecido. */
+  contextLabel: string | null
+}
+
+/** Estatística de uma etapa: o core calcula tudo, quem desenha escolhe o que mostrar. */
+export interface StepMeasureStats {
+  /** Mesmo índice de `MeasureSeriesStep.index`. */
+  index: number
+  /** Valor principal (peso, glicemia, sistólica); `null` = etapa sem leitura. */
+  stat: MeasureStat | null
+  mean: number | null
+  /** Diastólica, com n próprio (pressão com um componente só não infla o outro). */
+  secondary: MeasureStat | null
+  byContext: MeasureContextGroup[]
+}
+
+export interface StepReadings {
+  /** Em ordem cronológica. Peso: 1 por dia (a mais recente); glicemia/pressão: todas. */
+  points: MeasureReading[]
+  /** Alinhado por posição com `TreatmentMeasureSeries.steps`. */
+  steps: StepMeasureStats[]
+}
+
+export interface BuildStepReadingsArgs {
+  biomarkerType: string
+  measures: MeasureInput[]
+  steps: MeasureSeriesStep[]
+  timezone: string
+  from: string
+  to: string
+}
+
+function _readings(measures: MeasureInput[], type: string, tz: string, from: string, to: string): MeasureReading[] {
+  const out: MeasureReading[] = []
+  for (const m of measures) {
+    const value = Number(m.value)
+    if (m.type !== type || !Number.isFinite(value)) continue
+    const day = localDayOf(m.measured_at, tz)
+    if (!day || day < from || day > to) continue
+    const sec = m.value_secondary == null ? Number.NaN : Number(m.value_secondary)
+    const context = m.context ?? null
+    out.push({
+      day,
+      at: m.measured_at,
+      value,
+      secondary: Number.isFinite(sec) ? sec : null,
+      context,
+      contextLabel: formatBiomarkerContext(context),
+    })
+  }
+  out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+  if (type !== 'peso') return out
+  // Peso segue a régua da série: um ponto por dia, o mais recente (out está em ordem cronológica).
+  const byDay = new Map<string, MeasureReading>()
+  for (const r of out) byDay.set(r.day, r)
+  return [...byDay.values()]
+}
+
+/**
+ * Leituras da medida escolhida e estatística por etapa. Fonte única do
+ * bloco por etapa no PDF e no card: sem faixa-alvo, cor ou juízo (ADR-062).
+ */
+export function buildStepReadings({ biomarkerType, measures, steps, timezone, from, to }: BuildStepReadingsArgs): StepReadings {
+  const points = _readings(measures, biomarkerType, timezone, from, to)
+  return {
+    points,
+    steps: steps.map((s) => {
+      const inStep = points.filter((p) => _inStep(p.day, s.start, s.end))
+      const values = inStep.map((p) => p.value)
+      return {
+        index: s.index,
+        stat: measureStat(values),
+        mean: _mean(values),
+        secondary: secondaryStat(inStep),
+        byContext: inStep.length ? contextGroups(inStep) : [],
+      }
+    }),
+  }
 }

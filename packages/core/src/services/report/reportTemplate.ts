@@ -19,13 +19,14 @@ import { escapeAttr, escapeHtml as e } from './reportHtmlEscape'
 import { renderBodyMapSvg } from './reportBodyMapSvg'
 import { weightChange } from '../weightChange'
 import { REPORT_LOGO_DATA_URI } from './reportLogo'
-import type { ReportLadder, ReportMedicationRow, ReportModel } from './reportModel'
+import type { ReportLadder, ReportLadderMeasure, ReportMedicationRow, ReportModel } from './reportModel'
+import type { TreatmentMeasureSeries } from '../treatmentMeasureSeries'
 import type { ReportWindow } from './reportTypes'
 import type { ChangeItem } from './reportSections/changes'
 import type { VisitItem } from './reportSections/header'
 import type { InjectionSiteCard } from './reportSections/injectionSites'
 import type { DayCellState, IntakeRow } from './reportSections/intakes'
-import type { MeasureBlock, MeasurePoint, MeasureStat, MeasuresSection } from './reportSections/measures'
+import type { MeasureBlock, MeasurePoint, MeasureStat, MeasuresSection, MeasureType } from './reportSections/measures'
 import { measureStat } from './reportSections/measures'
 import type { StockRow } from './reportSections/stock'
 
@@ -357,6 +358,26 @@ function weightLines(ladder: ReportLadder): string {
     .join('') + rest
 }
 
+/** Faixa neutra por etapa com o rótulo de dose quando couber (peso e medida por etapa). */
+function stepBands(steps: TreatmentMeasureSeries['steps'], x: (day: string) => number, plotH: number, to: string): string {
+  return steps
+    .map((s, i) => {
+      const x0 = x(s.start)
+      const x1 = x(s.end ?? to)
+      const fill = i % 2 === 0 ? '#f3f4f6' : '#e5e7eb'
+      // Rótulo só se couber na faixa (~5 px por caractere a 9 px): o completo, senão a forma curta
+      // (massa do ativo, a mesma do card); senão a dose fica nas linhas abaixo.
+      const short = s.doseShort ? `${s.doseShort.value} ${s.doseShort.unit}`.trim() : null
+      const room = x1 - x0
+      const label = room >= s.dose.length * 5 + 6 ? s.dose : short && room >= short.length * 5 + 6 ? short : null
+      return (
+        `<rect x="${x0.toFixed(1)}" y="4" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${plotH}" fill="${fill}"/>` +
+        (label ? `<text x="${(x0 + 3).toFixed(1)}" y="13" font-size="9" fill="#374151">${e(label)}</text>` : '')
+      )
+    })
+    .join('')
+}
+
 /** Peso × etapa: faixa neutra por etapa, pontos ligados em linha (ADR-125), sem suavização nem média desenhada. */
 function weightChart(ladder: ReportLadder, period: ReportWindow): string {
   const series = ladder.weightSeries
@@ -372,22 +393,7 @@ function weightChart(ladder: ReportLadder, period: ReportWindow): string {
   const plotH = CHART_H - PAD_B - 4
   const y = (kg: number) => 4 + ((hi - kg) / Math.max(1, hi - lo)) * plotH
 
-  const bands = series.steps
-    .map((s, i) => {
-      const x0 = x(s.start)
-      const x1 = x(s.end ?? window.to)
-      const fill = i % 2 === 0 ? '#f3f4f6' : '#e5e7eb'
-      // Rótulo só se couber na faixa (~5 px por caractere a 9 px): o completo, senão a forma curta
-      // (massa do ativo, a mesma do card); senão a dose fica nas linhas abaixo.
-      const short = s.doseShort ? `${s.doseShort.value} ${s.doseShort.unit}`.trim() : null
-      const room = x1 - x0
-      const label = room >= s.dose.length * 5 + 6 ? s.dose : short && room >= short.length * 5 + 6 ? short : null
-      return (
-        `<rect x="${x0.toFixed(1)}" y="4" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${plotH}" fill="${fill}"/>` +
-        (label ? `<text x="${(x0 + 3).toFixed(1)}" y="13" font-size="9" fill="#374151">${e(label)}</text>` : '')
-      )
-    })
-    .join('')
+  const bands = stepBands(series.steps, x, plotH, window.to)
   // ADR-125: linha reta entre os pontos presentes — sem suavização, tendência ou média.
   const line = `<polyline points="${series.points.map((p) => `${x(p.day).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ')}" fill="none" stroke="#0f766e" stroke-width="1.5"/>`
   const dots = series.points
@@ -420,7 +426,7 @@ function laddersFlow(model: ReportModel): FlowItem[] {
           `<div class="mute">${s.durationDays ? `${s.durationDays} dias` : 'contínua'}</div></div>`
       )
       .join('')
-    const chart = weightChart(ladder, model.header.window)
+    const chart = ladderMeasureBlock(ladder, model.header.window)
     items.push({
       html: `<div class="ladder"><b>${e(ladder.name)}</b><div class="steps">${steps}</div>${chart}</div>`,
     })
@@ -473,6 +479,15 @@ const GLY_LEGEND: [GlyMarker, string][] = [
   ['sq', 'outro ou sem momento'],
 ]
 
+function markerLegend(items: [GlyMarker, string][], extra = ''): string {
+  return (
+    '<div class="legend">' +
+    items.map(([k, label]) => `<span class="k"><svg width="9" height="9" viewBox="0 0 9 9">${markerSvg(k, 4.5, 4.5)}</svg>${label}</span>`).join('') +
+    extra +
+    '</div>'
+  )
+}
+
 /** Glicemia: pontos por dia, marcador pelo momento; sem faixa-alvo, meta ou linha ligando (INV-5). */
 function glycemiaChart(points: MeasurePoint[], period: ReportWindow): string {
   const span = Math.max(1, daysBetween(period.from, period.to))
@@ -488,11 +503,7 @@ function glycemiaChart(points: MeasurePoint[], period: ReportWindow): string {
     `<text x="0" y="${CHART_H - PAD_B}" font-size="9" fill="#6b7280">${num(lo)}</text>` +
     dateAxis(period.from, period.to, x) +
     `<line x1="${PAD_L}" y1="${CHART_H - PAD_B}" x2="${CHART_W - 4}" y2="${CHART_H - PAD_B}" stroke="#d1d5db" stroke-width=".6"/>`
-  const legend =
-    '<div class="legend">' +
-    GLY_LEGEND.map(([k, label]) => `<span class="k"><svg width="9" height="9" viewBox="0 0 9 9">${markerSvg(k, 4.5, 4.5)}</svg>${label}</span>`).join('') +
-    '</div>'
-  return `<svg width="100%" viewBox="0 0 ${CHART_W} ${CHART_H}" role="img" aria-label="Glicemia no período">${dots}${axis}</svg>${legend}`
+  return `<svg width="100%" viewBox="0 0 ${CHART_W} ${CHART_H}" role="img" aria-label="Glicemia no período">${dots}${axis}</svg>${markerLegend(GLY_LEGEND)}`
 }
 
 function contextTable(block: MeasureBlock): string {
@@ -500,6 +511,127 @@ function contextTable(block: MeasureBlock): string {
     .map((g) => `<tr><td>${e(g.label)}</td>${statCells(g.stat, g.secondary)}</tr>`)
     .join('')
   return `<table><thead><tr><th>Momento (${e(block.unit)})</th>${STAT_HEAD}</tr></thead><tbody>${rows}</tbody></table>`
+}
+
+// ── Medida por etapa da escada: glicemia e pressão (ADR-127) ───────────────────
+type StepMeasureType = Exclude<MeasureType, 'peso'>
+const STEP_MEASURE: Record<StepMeasureType, { title: string; unit: string }> = {
+  glicemia: { title: 'Glicemia durante o tratamento', unit: 'mg/dL' },
+  pressao_arterial: { title: 'Pressão arterial durante o tratamento', unit: 'mmHg' },
+}
+
+const PA_LEGEND: [GlyMarker, string][] = [
+  ['fill', 'sistólica'],
+  ['open', 'diastólica'],
+]
+const MEDIAN_STROKE = 'stroke="#9ca3af" stroke-width="1" stroke-dasharray="3 2"'
+const MEDIAN_KEY = `<span class="k"><svg width="12" height="9" viewBox="0 0 12 9"><line x1="0" y1="4.5" x2="12" y2="4.5" ${MEDIAN_STROKE}/></svg>mediana da etapa</span>`
+
+/**
+ * Dispersão por etapa (FR-004): todas as leituras sobre as faixas da escada, sem ligar pontos.
+ * Glicemia: marcador por momento, sem traço. Pressão: sistólica cheia, diastólica vazada e o traço
+ * neutro da mediana de cada componente por etapa — sem rótulo, sem ligar etapas (ADR-127).
+ */
+function measureStepChart(m: ReportLadderMeasure, period: ReportWindow, title: string, unit: string): string {
+  const { series, readings } = m
+  const first = series.steps[0]?.start
+  const window = first && first > period.from ? { ...period, from: first } : period
+  const span = Math.max(1, daysBetween(window.from, window.to))
+  const x = (day: string) => PAD_L + (Math.min(span, Math.max(0, daysBetween(window.from, day))) / span) * (CHART_W - PAD_L - 4)
+  const values = readings.points.flatMap((p) => (p.secondary === null ? [p.value] : [p.value, p.secondary]))
+  const lo = Math.floor(Math.min(...values) / 10) * 10 - 10
+  const hi = Math.ceil(Math.max(...values) / 10) * 10 + 10
+  const plotH = CHART_H - PAD_B - 4
+  const y = (v: number) => 4 + ((hi - v) / Math.max(1, hi - lo)) * plotH
+  const isPa = m.type === 'pressao_arterial'
+
+  const medians = isPa
+    ? series.steps
+        .map((s, i) => {
+          const st = readings.steps[i]
+          const x0 = x(s.start).toFixed(1)
+          const x1 = x(s.end ?? window.to).toFixed(1)
+          return [st?.stat, st?.secondary]
+            .filter((v): v is MeasureStat => v != null)
+            .map((v) => `<line class="median" x1="${x0}" y1="${y(v.median).toFixed(1)}" x2="${x1}" y2="${y(v.median).toFixed(1)}" ${MEDIAN_STROKE}/>`)
+            .join('')
+        })
+        .join('')
+    : ''
+  const dots = readings.points
+    .map((p) =>
+      isPa
+        ? markerSvg('fill', x(p.day), y(p.value)) + (p.secondary === null ? '' : markerSvg('open', x(p.day), y(p.secondary)))
+        : markerSvg(glyMarker(p.context), x(p.day), y(p.value))
+    )
+    .join('')
+  const axis =
+    `<text x="0" y="12" font-size="9" fill="#6b7280">${num(hi)} ${e(unit)}</text>` +
+    `<text x="0" y="${CHART_H - PAD_B}" font-size="9" fill="#6b7280">${num(lo)} ${e(unit)}</text>` +
+    dateAxis(window.from, window.to, x)
+  const svg = `<svg width="100%" viewBox="0 0 ${CHART_W} ${CHART_H}" role="img" aria-label="${e(title)}">${stepBands(series.steps, x, plotH, window.to)}${medians}${dots}${axis}</svg>`
+  return svg + (isPa ? markerLegend(PA_LEGEND, MEDIAN_KEY) : markerLegend(GLY_LEGEND))
+}
+
+/**
+ * Tabela por etapa (DS-2): etapa × componente (pressão) ou momento (glicemia) × n/mín/mediana/máx,
+ * com as doses tomadas da etapa. Etapa sem leitura = "sem medição"; a linha final das doses fora
+ * das etapas faz a soma fechar com a seção de tomadas.
+ */
+function stepTable(ladder: ReportLadder, m: ReportLadderMeasure, unit: string): string {
+  const isPa = m.type === 'pressao_arterial'
+  const rows = m.series.steps
+    .map((s, i) => {
+      const st = m.readings.steps[i]
+      const label = `Etapa ${s.index}${s.clipped ? ' (no período)' : ''}`
+      const doses = s.expected > 0 ? `${s.taken} de ${s.expected}` : 'sem dose prevista'
+      const groups: [string, MeasureStat][] = !st?.stat
+        ? []
+        : isPa
+          ? ([['Sistólica', st.stat], ['Diastólica', st.secondary]] as [string, MeasureStat | null][]).filter(
+              (g): g is [string, MeasureStat] => g[1] !== null
+            )
+          : st.byContext.map((g) => [g.label, g.stat])
+      if (!groups.length) {
+        return `<tr><td>${label}</td><td colspan="5" class="mute">sem medição</td><td class="num">${doses}</td></tr>`
+      }
+      const span = groups.length > 1 ? ` rowspan="${groups.length}"` : ''
+      return groups
+        .map(([name, stat], j) =>
+          `<tr>${j === 0 ? `<td${span}>${label}</td>` : ''}<td>${e(name)}</td>${statCells(stat, null)}` +
+          `${j === 0 ? `<td class="num"${span}>${doses}</td>` : ''}</tr>`
+        )
+        .join('')
+    })
+    .join('')
+  const out = ladder.outsideSteps
+  const rest = out
+    ? `<tr><td>Fora das etapas registradas</td><td colspan="5"></td><td class="num">${out.taken} de ${out.expected}</td></tr>`
+    : ''
+  const head = `<tr><th>Etapa</th><th>${isPa ? 'Componente' : 'Momento'} (${e(unit)})</th>${STAT_HEAD}<th>Doses tomadas</th></tr>`
+  return `<table><thead>${head}</thead><tbody>${rows}${rest}</tbody></table>`
+}
+
+/** Bloco de medida por etapa da escada pelo tipo escolhido; peso mantém o desenho da 069/ADR-125. */
+function ladderMeasureBlock(ladder: ReportLadder, period: ReportWindow): string {
+  if (ladder.weightSeries) return weightChart(ladder, period)
+  const m = ladder.measureSeries
+  if (!m || m.type === 'peso') return ''
+  const copy = STEP_MEASURE[m.type]
+  const chart = m.chart ? measureStepChart(m, period, copy.title, copy.unit) : ''
+  return `<div class="small"><b>${copy.title}</b></div>${chart}${stepTable(ladder, m, copy.unit)}`
+}
+
+/** A escada já desenha o gráfico deste tipo: a §3.7 não repete (FR-006). */
+function ladderChartCovers(model: ReportModel, type: MeasureType): boolean {
+  if (type === 'peso') return model.ladders.some((l) => l.weightChart)
+  return model.ladders.some((l) => l.measureSeries?.type === type && l.measureSeries.chart)
+}
+
+function ladderNote(model: ReportModel, block: MeasureBlock): string {
+  return ladderChartCovers(model, block.type)
+    ? `<div class="small mute">${e(block.label)} por etapa: ver "Escadas de titulação".</div>`
+    : ''
 }
 
 /** Até este número de pesagens a tabela lista todas; acima, resume (quem se pesa todo dia gera ~30 linhas/mês). */
@@ -534,14 +666,11 @@ function weightTable(block: MeasureBlock): string {
 function measureBlock(block: MeasureBlock, model: ReportModel): string {
   const title = `<div><b>${e(block.label)}</b> <span class="mute num">· ${block.points.length} ${block.points.length === 1 ? 'medida' : 'medidas'}</span></div>`
   if (block.type === 'peso') {
-    const inLadder = model.ladders.some((l) => l.weightChart)
-      ? '<div class="small mute">Peso por etapa: ver "Escadas de titulação".</div>'
-      : ''
-    return `<div class="mblock">${title}${weightTable(block)}${inLadder}</div>`
+    return `<div class="mblock">${title}${weightTable(block)}${ladderNote(model, block)}</div>`
   }
   if (block.type === 'pressao_arterial') {
     // Muitas medidas: tabela por momento (n/mín/mediana/máx, sistólica×diastólica), a régua da glicemia.
-    if (block.points.length > MEASURE_LIST_MAX_ROWS) return `<div class="mblock">${title}${contextTable(block)}</div>`
+    if (block.points.length > MEASURE_LIST_MAX_ROWS) return `<div class="mblock">${title}${contextTable(block)}${ladderNote(model, block)}</div>`
     const rows = block.points
       .map(
         (p) =>
@@ -550,11 +679,11 @@ function measureBlock(block: MeasureBlock, model: ReportModel): string {
       )
       .join('')
     const table = `<table><thead><tr><th>Data</th><th>Momento</th><th>Sistólica × diastólica</th></tr></thead><tbody>${rows}</tbody></table>`
-    return `<div class="mblock">${title}${table}</div>`
+    return `<div class="mblock">${title}${table}${ladderNote(model, block)}</div>`
   }
-  // Glicemia: gráfico só com ≥ 3 medidas (DESIGN_DECISOES §3.7); tabela por momento sempre.
-  const chart = block.chart ? glycemiaChart(block.points, model.header.window) : ''
-  return `<div class="mblock">${title}${chart}${contextTable(block)}</div>`
+  // Glicemia: gráfico só com ≥ 3 medidas (DESIGN_DECISOES §3.7) e se a escada não o desenha; tabela sempre.
+  const chart = block.chart && !ladderChartCovers(model, 'glicemia') ? glycemiaChart(block.points, model.header.window) : ''
+  return `<div class="mblock">${title}${chart}${contextTable(block)}${ladderNote(model, block)}</div>`
 }
 
 function crossTable(section: MeasuresSection): string {

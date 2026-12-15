@@ -170,6 +170,7 @@ export type {
 
 // Medida × etapa do tratamento (contrato 069 FR-010/FR-012; criado pela 097 DS-7)
 export {
+  buildStepReadings,
   buildTreatmentMeasureSeries,
   pickMeasureSeriesState,
 } from './treatmentMeasureSeries'
@@ -179,7 +180,10 @@ export type {
   MeasureInput,
   MeasureSeriesState,
   MeasureSeriesStep,
+  MeasureReading,
   MeasureStepInput,
+  StepMeasureStats,
+  StepReadings,
   TreatmentMeasureSeries,
 } from './treatmentMeasureSeries'
 

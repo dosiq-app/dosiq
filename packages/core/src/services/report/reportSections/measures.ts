@@ -108,12 +108,17 @@ function localTimeOf(iso: string, tz: string): string | null {
   return `${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`
 }
 
-function secondaryStat(points: MeasurePoint[]): MeasureStat | null {
+/** O que a estatística por momento lê de uma leitura (§3.7 e medida por etapa da escada). */
+export type ContextReading = Pick<MeasurePoint, 'value' | 'secondary' | 'context' | 'contextLabel'>
+
+/** Estatística da diastólica (pressão) sobre as leituras que a têm; `null` sem nenhuma. */
+export function secondaryStat(points: ContextReading[]): MeasureStat | null {
   return measureStat(points.map((p) => p.secondary).filter((v): v is number => v !== null))
 }
 
-function contextGroups(points: MeasurePoint[]): MeasureContextGroup[] {
-  const groups = new Map<string | null, MeasurePoint[]>()
+/** Agrupa por momento (contexto conhecido); vazio/desconhecido cai em "sem momento", por último. */
+export function contextGroups(points: ContextReading[]): MeasureContextGroup[] {
+  const groups = new Map<string | null, ContextReading[]>()
   for (const p of points) {
     const key = p.contextLabel ? p.context : null
     const list = groups.get(key) ?? []
