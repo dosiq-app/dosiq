@@ -79,6 +79,16 @@ describe('/baixar — intenção de download', () => {
     expect(win.vaq ?? []).toHaveLength(0)
   })
 
+  it('celular com guia válido: store_redirect leva o slug e a loja recebe a marca do guia', async () => {
+    const { win, navigations } = open('https://dosiq.app/baixar?ct=header&guia=horario-8-em-8-horas', IOS_UA)
+    expect(win.vaq?.[0]?.[1]).toEqual({
+      name: 'store_redirect',
+      data: { store: 'ios', ct: 'header', guia: 'horario-8-em-8-horas' },
+    })
+    await sleep(400)
+    expect(navigations).toHaveLength(1)
+  })
+
   it.each([
     'javascript:alert(1)',
     '"><script>alert(1)</script>',
