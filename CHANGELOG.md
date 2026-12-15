@@ -7,6 +7,16 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Relatório clínico: medida por etapa segue a medida escolhida (spec 122, Fatia A — core + web)
+
+- **Web** (`Added`, **minor** `4.46.2 → 4.47.0`; canal: deploy web — o PDF é gerado no servidor; `Store Note Readiness: N/A`):
+  - Relatório em PDF: em tratamentos com escada de doses, o bloco por etapa passa a mostrar a medida escolhida no tratamento — pressão arterial ou glicemia, além do peso.
+  - Pressão arterial: tabela por etapa com n, mínimo, mediana e máximo da sistólica e da diastólica, e gráfico com as leituras e um traço cinza da mediana de cada etapa.
+  - Glicemia: tabela por etapa e por momento (jejum, depois de comer…), e gráfico com as leituras marcadas por momento.
+  - Na seção "Medidas", o gráfico de glicemia não se repete quando a escada já o mostra; as tabelas continuam.
+  - Tratamento com "nenhuma" medida não ganha bloco por etapa; tratamentos antigos sem escolha seguem como antes (peso).
+- **Mobile**: sem mudança de comportamento (o card do detalhe chega na Fatia B).
+
 ### Horários e validade sempre atualizados (mobile + web)
 
 - **Mobile** (`Fixed`, **patch interno** `0.35.4 → 0.35.5` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja**, junto do trem v0.35):

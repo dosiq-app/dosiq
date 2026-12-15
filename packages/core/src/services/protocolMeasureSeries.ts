@@ -13,11 +13,13 @@ import type { DoseParts } from '../utils/doseUnit'
 import type { ReportMedicineRow, ReportProtocolRow, ReportTitrationStepRow } from './report/reportTypes'
 import { isInjectable } from '../utils/injectionSites'
 import {
+  buildStepReadings,
   buildTreatmentMeasureSeries,
   pickMeasureSeriesState,
   type MeasureInput,
   type MeasureSeriesState,
   type MeasureStepInput,
+  type StepReadings,
   type TreatmentMeasureSeries,
 } from './treatmentMeasureSeries'
 
@@ -125,6 +127,8 @@ export interface BuildProtocolMeasureSeriesArgs {
 export interface ProtocolMeasureSeries {
   series: TreatmentMeasureSeries
   state: MeasureSeriesState
+  /** Leituras do tipo e estatística por etapa, alinhadas com `series.steps`. */
+  readings: StepReadings
 }
 
 function _seriesSteps(
@@ -239,5 +243,7 @@ export function buildProtocolMeasureSeries({
     from,
     to,
   })
-  return { series, state: pickMeasureSeriesState(series) }
+  const readings = buildStepReadings({ biomarkerType, measures, steps: series.steps, timezone, from, to })
+  // Estado pelas leituras do tipo: no peso coincide com a série (1/dia); PA/glicemia contam cada leitura.
+  return { series, state: pickMeasureSeriesState(readings), readings }
 }

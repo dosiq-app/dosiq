@@ -46,6 +46,10 @@ export function reportSectionsOf(model: ReportModel): string {
   if (model.changes.length) present.push('changes')
   if (model.ladders.length) present.push('ladders')
   if (model.ladders.some((l) => l.weightSeries)) present.push('weight_series')
+  // Peso segue só em `weight_series` (continuidade); os demais tipos por etapa ganham chave própria.
+  for (const type of ['glicemia', 'pressao_arterial'] as const) {
+    if (model.ladders.some((l) => l.measureSeries?.type === type)) present.push(`measure_series_${type}`)
+  }
   if (model.intakes.ended.length) present.push('ended')
   if (model.measures) present.push('measures')
   if (model.measures?.cross.length) present.push('measure_cross')
