@@ -94,6 +94,10 @@ describe('TodayScreen', () => {
     user: { name: 'Test User' }
   };
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -204,7 +208,6 @@ describe('TodayScreen', () => {
     mockReturn('2026-12-11T03:02:00Z'); // 00:02 de 11/12 em SP
     rerender(<TodayScreen route={{} as any} navigation={{} as any} />);
     const after = getByTestId('empty-state').props.message;
-    jest.useRealTimers();
 
     expect(before).toMatch(/às 16:00 · Mesigyna$/);
     expect(after).toMatch(/às 16:00 · Mesigyna$/);

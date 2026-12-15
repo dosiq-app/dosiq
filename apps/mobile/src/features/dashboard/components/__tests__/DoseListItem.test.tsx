@@ -6,6 +6,14 @@ import { AppState } from 'react-native'
 import DoseListItem from '../DoseListItem'
 
 describe('DoseListItem', () => {
+  const originalAppState = AppState.currentState
+
+  afterEach(() => {
+    jest.useRealTimers()
+    jest.clearAllMocks()
+    Object.defineProperty(AppState, 'currentState', { value: originalAppState, configurable: true })
+  })
+
   it('renderiza dose tomada (taken_at presente) sem lançar', () => {
     const dose = {
       status: 'done',
@@ -41,6 +49,5 @@ describe('DoseListItem', () => {
 
     act(() => { jest.advanceTimersByTime(60 * 1000) }) // 11:00:30 — dentro da janela
     expect(queryByText('Tomar')).toBeTruthy()
-    jest.useRealTimers()
   })
 })
