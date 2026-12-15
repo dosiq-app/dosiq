@@ -94,6 +94,10 @@ describe('TodayScreen', () => {
     user: { name: 'Test User' }
   };
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -181,6 +185,33 @@ describe('TodayScreen', () => {
     expect(empty.props.title).toBe('Nenhuma dose hoje');
     expect(empty.props.message).toMatch(/^Próxima dose: .+ às 16:00 · Mesigyna$/);
     expect(empty.props.action.label).toBe('Ver tratamentos');
+  });
+
+  it('"Próxima dose" acompanha o relógio do Hoje na virada do dia, sem nova carga', () => {
+    const scheduled = [{
+      id: 'p9', name: 'Mesigyna', active: true, frequency: 'diário', interval_days: null,
+      time_schedule: ['16:00'], start_date: '2026-12-11', end_date: null,
+    }];
+    const data = { ...baseMockData, protocols: [], scheduledProtocols: scheduled };
+    const mockReturn = (iso: string) => {
+      jest.setSystemTime(new Date(iso));
+      jest.mocked(useTodayData).mockReturnValue({
+        data,
+        loading: false, error: null, refresh: mockRefresh, now: new Date(iso),
+      } as any);
+    };
+    jest.useFakeTimers();
+    mockReturn('2026-12-11T02:58:00Z'); // 23:58 de 10/12 em SP
+    const { getByTestId, rerender } = render(<TodayScreen route={{} as any} navigation={{} as any} />);
+    const before = getByTestId('empty-state').props.message;
+
+    mockReturn('2026-12-11T03:02:00Z'); // 00:02 de 11/12 em SP
+    rerender(<TodayScreen route={{} as any} navigation={{} as any} />);
+    const after = getByTestId('empty-state').props.message;
+
+    expect(before).toMatch(/às 16:00 · Mesigyna$/);
+    expect(after).toMatch(/às 16:00 · Mesigyna$/);
+    expect(after).not.toBe(before);
   });
 
   it('tratamento em curso sem dose hoje (cadência esparsa) ⇒ "Nenhuma dose hoje"', () => {

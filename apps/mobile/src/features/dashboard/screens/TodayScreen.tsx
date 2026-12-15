@@ -22,7 +22,7 @@ import ScreenContainer from '@shared/components/ui/ScreenContainer'
 import LoadingState from '@shared/components/states/LoadingState'
 import EmptyState from '@shared/components/states/EmptyState'
 import ErrorState from '@shared/components/states/ErrorState'
-import { getPeriodFromTime, getNow, getUserTime, parseISO, getTodayLocal, summarizeTrackedProfile, isInjectable } from '@dosiq/core'
+import { getPeriodFromTime, getNow, getRawNow, getUserTime, parseISO, getTodayLocal, summarizeTrackedProfile, isInjectable } from '@dosiq/core'
 import { useDisplayTimezone, useDeviceTimezone, useScheduleTimezone, DoseTimezoneListCaption } from '@shared/timezone'
 import { useTodayMeasures } from '@measures/hooks/useTodayMeasures'
 import AdherenceDayCard from '@dashboard/components/AdherenceDayCard'
@@ -971,8 +971,8 @@ export default function TodayScreen({ route, navigation }) {
   // `time_schedule` é hora da agenda (casa): calcula nela e só converte o texto para o fuso exibido.
   const agendaTz = useScheduleTimezone()
   const nextDoseLabel = useMemo(
-    () => summarizeNextDose([...protocols, ...scheduledProtocols], getNow(agendaTz), { scheduleTz: agendaTz, displayTz: timezone }),
-    [protocols, scheduledProtocols, agendaTz, timezone]
+    () => summarizeNextDose([...protocols, ...scheduledProtocols], getUserTime(now ?? getRawNow(), agendaTz), { scheduleTz: agendaTz, displayTz: timezone }),
+    [protocols, scheduledProtocols, agendaTz, timezone, now]
   )
 
   // 1. Lógica de Persona: Threshold de complexidade adaptativa (Wave 10A)
