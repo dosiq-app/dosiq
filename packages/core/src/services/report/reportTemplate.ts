@@ -482,7 +482,7 @@ const GLY_LEGEND: [GlyMarker, string][] = [
 function markerLegend(items: [GlyMarker, string][], extra = ''): string {
   return (
     // Legenda de gráfico centralizada sob o desenho (a da faixa de tomadas segue à esquerda).
-    '<div class="legend" style="justify-content:center">' +
+    '<div class="legend" style="justify-content:center;padding-bottom:20px">' +
     items.map(([k, label]) => `<span class="k"><svg width="9" height="9" viewBox="0 0 9 9">${markerSvg(k, 4.5, 4.5)}</svg>${label}</span>`).join('') +
     extra +
     '</div>'
