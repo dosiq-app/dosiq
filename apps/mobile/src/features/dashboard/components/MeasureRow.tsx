@@ -1,6 +1,6 @@
 // MeasureRow.tsx — L2 do módulo da Hoje por medida do tratamento selecionado (spec 124 B · FR-016).
 // `peso` = WeightRow da 121 (linha, ADR-125) sem mudança · `glicemia`/`pressao_arterial` = BiomarkerRow
-// (gráfico da área de Medidas) · `nenhum` = L2 some.
+// (dispersão com janelas 7d · 30d · Tratamento) · `nenhum` = L2 some.
 
 import type { ComponentProps } from 'react'
 import WeightRow from '@dashboard/components/WeightRow'
@@ -19,12 +19,14 @@ type Props = {
   timezone: string
   today: string
   reloadKey?: unknown
+  /** Início do tratamento do módulo — janela "Tratamento" de glicemia/PA. */
+  treatmentStart?: string | null
 }
 
-export default function MeasureRow({ measure, weight, open, onToggle, timezone, today, reloadKey }: Props) {
+export default function MeasureRow({ measure, weight, open, onToggle, timezone, today, reloadKey, treatmentStart = null }: Props) {
   if (measure === 'peso') return <WeightRow {...weight} />
   if (measure === 'glicemia' || measure === 'pressao_arterial') {
-    return <BiomarkerRow key={measure} measure={measure} open={open} onToggle={onToggle} timezone={timezone} today={today} reloadKey={reloadKey} />
+    return <BiomarkerRow key={measure} measure={measure} open={open} onToggle={onToggle} timezone={timezone} today={today} reloadKey={reloadKey} treatmentStart={treatmentStart} />
   }
   return null
 }

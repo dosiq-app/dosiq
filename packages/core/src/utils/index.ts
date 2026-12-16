@@ -417,7 +417,10 @@ export {
   formatBiomarkerDisplay,
   formatBiomarkerContext,
   biomarkerCardLabel,
+  glucoseMarkerKind,
+  GLUCOSE_MARKER_LEGEND,
 } from './biomarkerDisplay'
+export type { GlucoseMarkerKind } from './biomarkerDisplay'
 
 // Erro de carga: erro de servidor não pode se disfarçar de "cache expirado" (AP-314)
 export { isServerError, describeLoadFailure } from './loadFailure'

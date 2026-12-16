@@ -17,6 +17,7 @@ import { formatNumberPtBR } from '../../utils/doseUnit'
 import { daysBetween, formatDayMonth, formatShortDate, shiftDay } from './reportFormat'
 import { escapeAttr, escapeHtml as e } from './reportHtmlEscape'
 import { renderBodyMapSvg } from './reportBodyMapSvg'
+import { GLUCOSE_MARKER_LEGEND, glucoseMarkerKind, type GlucoseMarkerKind } from '../../utils/biomarkerDisplay'
 import { weightChange } from '../weightChange'
 import { REPORT_LOGO_DATA_URI } from './reportLogo'
 import type { ReportLadder, ReportLadderMeasure, ReportMedicationRow, ReportModel } from './reportModel'
@@ -454,13 +455,8 @@ function statCells(stat: MeasureStat, sec: MeasureStat | null): string {
 const STAT_HEAD = '<th>n</th><th>Mínimo</th><th>Mediana</th><th>Máximo</th>'
 
 /** Marcador por momento da glicemia (categórico, legível em P&B): ● jejum/antes de comer, ○ depois, ▲ ao deitar, ■ outro. */
-type GlyMarker = 'fill' | 'open' | 'tri' | 'sq'
-function glyMarker(context: string | null): GlyMarker {
-  if (context === 'jejum' || context === 'pre_refeicao') return 'fill'
-  if (context === 'pos_refeicao') return 'open'
-  if (context === 'ao_deitar') return 'tri'
-  return 'sq'
-}
+type GlyMarker = GlucoseMarkerKind
+const glyMarker = glucoseMarkerKind
 
 function markerSvg(kind: GlyMarker, cx: number, cy: number): string {
   const c = '#0f766e'
@@ -472,14 +468,9 @@ function markerSvg(kind: GlyMarker, cx: number, cy: number): string {
   return `<rect x="${(cx - 2.2).toFixed(1)}" y="${(cy - 2.2).toFixed(1)}" width="4.4" height="4.4" fill="none" stroke="${c}" stroke-width="1.1"/>`
 }
 
-const GLY_LEGEND: [GlyMarker, string][] = [
-  ['fill', 'jejum ou antes de comer'],
-  ['open', 'depois de comer'],
-  ['tri', 'ao deitar'],
-  ['sq', 'outro ou sem momento'],
-]
+const GLY_LEGEND = GLUCOSE_MARKER_LEGEND
 
-function markerLegend(items: [GlyMarker, string][], extra = ''): string {
+function markerLegend(items: readonly (readonly [GlyMarker, string])[], extra = ''): string {
   return (
     // Legenda de gráfico centralizada sob o desenho (a da faixa de tomadas segue à esquerda).
     '<div class="legend" style="justify-content:center;padding-bottom:20px">' +

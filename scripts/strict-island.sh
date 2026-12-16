@@ -31,7 +31,7 @@ MAX_TESTS_PROG_SERVER=0   # programa server/ (testes; zerado no lote 6.2)
 MAX_TESTS_PROG_CORE=0     # programa packages/core inteiro (testes de utils/ etc. fora do A_SRC — 53 erros acumularam invisíveis até o fix de 2026-10-31)
 MAX_TESTS_PROG_MOBILE=0   # programa mobile (testes; zerado no lote 6.4 — criticalAuditQueue tipado + 8 mocks/globals corrigidos)
 MAX_HOOK_DISABLES_WEB=12               # eslint-disable react-hooks em apps/web prod (congelada)
-MAX_HOOK_DISABLES_MOBILE=34            # eslint-disable react-hooks em apps/mobile prod
+MAX_HOOK_DISABLES_MOBILE=32            # eslint-disable react-hooks em apps/mobile prod
 MAX_HOOK_DISABLES_OTHER=0              # eslint-disable react-hooks em packages/server/api prod
 MAX_RESTRICTED_SYNTAX_DISABLES_WEB=5   # eslint-disable no-restricted-syntax em apps/web prod (congelada)
 MAX_RESTRICTED_SYNTAX_DISABLES_MOBILE=3 # eslint-disable no-restricted-syntax em apps/mobile prod (3 = R-010 hooks)

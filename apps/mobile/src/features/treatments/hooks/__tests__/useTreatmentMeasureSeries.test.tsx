@@ -108,4 +108,12 @@ describe('useTreatmentMeasureSeries', () => {
     expect(h.current.data).toBeNull()
     expect(viewed()).toEqual([])
   })
+
+  it('tipo escolhido vai ao leitor e ao evento; peso é o padrão', async () => {
+    mockLoad.mockResolvedValue(result('chart', 2))
+    renderHook(() => useTreatmentMeasureSeries(PROTO as any, 'pressao_arterial'))
+    await waitFor(() => expect(viewed()).toHaveLength(1))
+    expect(mockLoad).toHaveBeenCalledWith(PROTO, 'pressao_arterial')
+    expect(viewed()[0]).toMatchObject({ biomarker_type: 'pressao_arterial', state: 'chart' })
+  })
 })

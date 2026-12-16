@@ -67,3 +67,23 @@ export function biomarkerCardLabel(type: string): string {
     type
   )
 }
+
+/**
+ * Forma do marcador de glicemia por momento. Fonte única do PDF e do app: a mesma
+ * legenda nos dois (forma, nunca cor — sem juízo de valor, ADR-062).
+ */
+export type GlucoseMarkerKind = 'fill' | 'open' | 'tri' | 'sq'
+
+export function glucoseMarkerKind(context: string | null | undefined): GlucoseMarkerKind {
+  if (context === 'jejum' || context === 'pre_refeicao') return 'fill'
+  if (context === 'pos_refeicao') return 'open'
+  if (context === 'ao_deitar') return 'tri'
+  return 'sq'
+}
+
+export const GLUCOSE_MARKER_LEGEND: readonly (readonly [GlucoseMarkerKind, string])[] = [
+  ['fill', 'jejum ou antes de comer'],
+  ['open', 'depois de comer'],
+  ['tri', 'ao deitar'],
+  ['sq', 'outro ou sem momento'],
+]

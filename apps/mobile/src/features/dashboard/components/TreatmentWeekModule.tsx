@@ -345,6 +345,7 @@ export default function TreatmentWeekModule({
         timezone={timezone}
         today={today}
         reloadKey={reloadKey}
+        treatmentStart={protocol?.start_date ?? treatmentStart}
         weight={{
           open: rows.peso,
           onToggle: () => toggle('peso'),

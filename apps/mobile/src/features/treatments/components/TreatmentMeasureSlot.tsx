@@ -4,12 +4,15 @@
 // (falha fechada, RC3 E-1) ⇒ sem card. O detalhe lê `*` (protocolService), então a chave sempre chega.
 
 import TreatmentWeightCard from '@treatments/components/TreatmentWeightCard'
-import TreatmentMeasureCard from '@treatments/components/TreatmentMeasureCard'
+import TreatmentStepMeasureCard from '@treatments/components/TreatmentStepMeasureCard'
 import { measureOfItem } from '@dose/services/measurePrompt'
 
 export default function TreatmentMeasureSlot({ protocol }: { protocol: any }) {
   const measure = measureOfItem({ protocol })
   if (measure === 'peso') return <TreatmentWeightCard protocol={protocol} />
-  if (measure === 'glicemia' || measure === 'pressao_arterial') return <TreatmentMeasureCard key={measure} measure={measure} />
+  // Glicemia/pressão: o card por etapa decide; sem escada ele mesmo mostra o semanal.
+  if (measure === 'glicemia' || measure === 'pressao_arterial') {
+    return <TreatmentStepMeasureCard key={measure} protocol={protocol} measure={measure} />
+  }
   return null
 }

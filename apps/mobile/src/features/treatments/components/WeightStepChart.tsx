@@ -9,16 +9,15 @@
 
 import { useMemo, useState } from 'react'
 import { View, Text, StyleSheet, type LayoutChangeEvent } from 'react-native'
-import { daysBetween, type TreatmentMeasureSeries } from '@dosiq/core'
+import type { TreatmentMeasureSeries } from '@dosiq/core'
 import { buildScale, fmtTick } from '@measures/utils/chartScale'
 import { colors, spacing } from '@shared/styles/tokens'
 import { formatMeasureSeriesA11y, formatShortDay } from '@treatments/utils/formatMeasureSeriesA11y'
 import WeightLineOverlay from '@measures/components/WeightLineOverlay'
-import { BAND_HIDE_PX, BAND_SHORT_PX, WEIGHT_CHART_H, shortDoseLabel } from '@treatments/utils/weightChartLayout'
+import { WEIGHT_CHART_H, stepChartGeometry } from '@treatments/utils/weightChartLayout'
 
 const Y_AXIS_W = 34
 const POINT_R = 4.5
-const X_LABEL_MIN_GAP = 44
 const CHART_H = WEIGHT_CHART_H
 
 export interface WeightStepChartProps {
@@ -32,66 +31,21 @@ export default function WeightStepChart({ series, today, showBands }: WeightStep
   const [width, setWidth] = useState(0)
 
   // Memos
-  const domainFrom = useMemo(() => {
-    const candidates = [series.steps[0]?.start, series.firstDay].filter(Boolean) as string[]
-    return candidates.sort()[0] ?? today
-  }, [series, today])
-  const spanDays = Math.max(1, daysBetween(domainFrom, today))
+  const geo = useMemo(
+    () => stepChartGeometry({ steps: series.steps, firstDay: series.firstDay, today, showBands, width }),
+    [series, today, showBands, width]
+  )
+  const { xFor, bands, xLabels, shortUnit } = geo
   const scale = useMemo(() => {
     const kgs = series.points.map((p) => p.kg)
     return buildScale(kgs.length ? Math.min(...kgs) : NaN, kgs.length ? Math.max(...kgs) : NaN)
   }, [series])
   const ySpan = scale.hi - scale.lo || 1
 
-  const xFor = (day: string) => (width * Math.min(spanDays, Math.max(0, daysBetween(domainFrom, day)))) / spanDays
   // Recuo pelo raio: o plot corta o que passa da borda (overflow hidden) e o ponto de HOJE cai em
   // x = width. Faixas e eixo X seguem na largura toda; só o centro do ponto anda ≤ POINT_R px.
   const pointX = (day: string) => POINT_R + (xFor(day) * Math.max(0, width - 2 * POINT_R)) / (width || 1)
   const yFor = (kg: number) => POINT_R + (CHART_H - 2 * POINT_R) * (1 - (kg - scale.lo) / ySpan)
-
-  const bands = useMemo(() => {
-    if (!showBands || width === 0) return []
-    const raw = series.steps.map((s) => {
-      const left = xFor(s.start)
-      const right = s.end ? xFor(s.end) : width
-      return { key: s.index, left, width: Math.max(0, right - left), dose: s.dose, doseShort: s.doseShort ?? null }
-    })
-    const anyShort = raw.some((b) => b.width < BAND_SHORT_PX)
-    // Curto = o que a titulação muda (massa do ativo, do core); sem a forma estruturada, corta o texto.
-    return raw.map((b) => ({
-      ...b,
-      label: b.width < BAND_HIDE_PX ? null : anyShort ? (b.doseShort?.value ?? shortDoseLabel(b.dose)) : b.dose,
-    }))
-    // xFor depende de width/domínio, já nas deps
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series, showBands, width, domainFrom, spanDays])
-
-  const xLabels = useMemo(() => {
-    if (width === 0) return []
-    const days = [...(showBands ? series.steps.map((s) => s.start) : [domainFrom]), today]
-    const out: { day: string; x: number }[] = []
-    for (const day of days) {
-      const x = xFor(day)
-      const last = out[out.length - 1]
-      if (last && x - last.x < X_LABEL_MIN_GAP) {
-        if (day === today) out[out.length - 1] = { day, x } // hoje sempre aparece
-        continue
-      }
-      out.push({ day, x })
-    }
-    return out
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series, showBands, width, domainFrom, today, spanDays])
-
-  // Rótulo encurtado ⇒ a unidade sai da faixa e vai para uma legenda (FR-013).
-  // Uma unidade só para todas as faixas encurtadas; unidades diferentes ⇒ sem legenda (não inventa
-  // uma unidade comum que não existe).
-  const shortUnit = useMemo(() => {
-    const units = new Set(
-      bands.filter((b) => b.label && b.label !== b.dose).map((b) => b.doseShort?.unit ?? b.dose.split(' ')[1] ?? '')
-    )
-    return units.size === 1 ? [...units][0] || null : null
-  }, [bands])
 
   const a11yLabel = useMemo(() => formatMeasureSeriesA11y(series), [series])
 

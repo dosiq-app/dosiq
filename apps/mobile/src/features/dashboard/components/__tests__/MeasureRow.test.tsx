@@ -9,9 +9,9 @@ jest.mock('@measures/services/measuresRepo', () => ({
 }))
 jest.mock('@platform/analytics/productAnalytics', () => ({ logEvent: jest.fn() }))
 jest.mock('@measures/components/WeightLineChart', () => () => null)
-jest.mock('@measures/components/ScatterTrend', () => {
+jest.mock('@measures/components/BiomarkerScatterChart', () => {
   const { Text } = jest.requireActual('react-native') as any
-  return (p: any) => <Text testID="scatter">{`${p.unit}|${p.isPa ? 'pa' : 'single'}|${p.items.length}`}</Text>
+  return (p: any) => <Text testID="scatter">{`${p.unit}|${p.isPa ? 'pa' : 'single'}|${p.points.length}|${p.from}`}</Text>
 })
 
 import MeasureRow from '../MeasureRow'
@@ -27,8 +27,8 @@ const weight: any = {
 // meio-dia local de N dias atrás (dia local nunca vira em GMT-3)
 const isoDaysAgo = (n: number) => `${shiftDay(TODAY, -n)}T15:00:00.000Z`
 
-function renderRow(measure: any, open = true) {
-  return render(<MeasureRow measure={measure} weight={weight} open={open} onToggle={() => {}} timezone={TZ} today={TODAY} />)
+function renderRow(measure: any, open = true, treatmentStart: string | null = null) {
+  return render(<MeasureRow measure={measure} weight={weight} open={open} onToggle={() => {}} timezone={TZ} today={TODAY} treatmentStart={treatmentStart} />)
 }
 
 beforeEach(() => {
@@ -52,10 +52,10 @@ describe('MeasureRow', () => {
     expect(renderRow('nenhum').toJSON()).toBeNull()
   })
 
-  it('glicemia com 3 dias na semana ⇒ dispersão do ScatterTrend (C-5)', async () => {
+  it('glicemia com 3 dias recentes ⇒ dispersão na janela 30d', async () => {
     mockList.mockResolvedValue([0, 1, 2].map((n) => ({ value: 110 + n, measured_at: isoDaysAgo(n) })))
     const { findByTestId, getByTestId } = renderRow('glicemia')
-    expect((await findByTestId('scatter')).props.children).toBe('mg/dL|single|3')
+    expect((await findByTestId('scatter')).props.children).toBe(`mg/dL|single|3|${shiftDay(TODAY, -29)}`)
     expect(getByTestId('biomarker-row-summary').props.children).toBe('110 mg/dL · hoje')
     expect(mockList).toHaveBeenCalledWith(expect.objectContaining({ type: 'glicemia' }))
   })
@@ -63,8 +63,20 @@ describe('MeasureRow', () => {
   it('PA com 2 dias ⇒ 2 séries; resumo sistólica/diastólica', async () => {
     mockList.mockResolvedValue([{ value: 120, value_secondary: 80, measured_at: isoDaysAgo(1) }, { value: 125, value_secondary: 82, measured_at: isoDaysAgo(3) }])
     const { findByTestId, getByTestId } = renderRow('pressao_arterial')
-    expect((await findByTestId('scatter')).props.children).toBe('mmHg|pa|2')
+    expect((await findByTestId('scatter')).props.children).toBe(`mmHg|pa|2|${shiftDay(TODAY, -29)}`)
     expect(getByTestId('biomarker-row-summary').props.children).toBe('120/80 mmHg · ontem')
+  })
+
+  it('histórico antigo sem medida recente ⇒ gráfico na janela Tratamento, lido desde o início', async () => {
+    const start = shiftDay(TODAY, -200)
+    mockList.mockResolvedValue([150, 160, 170].map((n) => ({ value: 100, measured_at: isoDaysAgo(n) })))
+    const { findByTestId, getByTestId } = renderRow('glicemia', true, start)
+    expect((await findByTestId('scatter')).props.children).toBe(`mg/dL|single|3|${start}`)
+    expect(getByTestId('measure-window-treatment').props.accessibilityState).toEqual({ selected: true })
+    const fromTs = (mockList.mock.calls[0][0] as any).fromTs
+    expect(fromTs <= `${shiftDay(start, -1)}T23:59:59Z`).toBe(true)
+    fireEvent.press(getByTestId('measure-window-7d'))
+    expect(getByTestId('scatter').props.children).toBe(`mg/dL|single|0|${shiftDay(TODAY, -6)}`)
   })
 
   it('poucos dias ⇒ diz só o que falta, sem gráfico', async () => {
