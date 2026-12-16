@@ -51,6 +51,23 @@ function Marker({ kind, x, y, testID }: { kind: GlucoseMarkerKind; x: number; y:
   return <View testID={testID} style={[styles.marker, shape, { left: x - R, top: y - R }]} />
 }
 
+const DASH_W = 4
+const DASH_H = 1.5
+const DASH_GAP = 3
+
+// Tracejado por segmentos: borderStyle 'dashed' com borda de um lado só sai sólido no Android.
+function DashedLine({ width, left, top, testID }: { width: number; left?: number; top?: number; testID?: string }) {
+  const n = Math.max(1, Math.ceil(width / (DASH_W + DASH_GAP)))
+  const pos = left != null && top != null ? { position: 'absolute' as const, left, top } : null
+  return (
+    <View testID={testID} style={[styles.dashRow, { width }, pos]}>
+      {Array.from({ length: n }, (_, i) => (
+        <View key={i} style={styles.dash} />
+      ))}
+    </View>
+  )
+}
+
 export default function MeasureStepChart({ measure, series, readings, today, showBands = true }: MeasureStepChartProps) {
   // States
   const [width, setWidth] = useState(0)
@@ -114,7 +131,7 @@ export default function MeasureStepChart({ measure, series, readings, today, sho
           ))}
           {width > 0 &&
             medians.map((m) => (
-              <View key={m.key} testID="measure-median" style={[styles.median, { left: m.left, width: m.width, top: yFor(m.value) }]} />
+              <DashedLine key={m.key} testID="measure-median" left={m.left} width={m.width} top={yFor(m.value) - DASH_H / 2} />
             ))}
           {width > 0 &&
             readings.points.flatMap((p, i) => {
@@ -140,7 +157,7 @@ export default function MeasureStepChart({ measure, series, readings, today, sho
             <LegendItem kind="fill" label="sistólica" />
             <LegendItem kind="open" label="diastólica" />
             <View style={styles.legendItem}>
-              <View style={styles.legendDash} />
+              <DashedLine width={14} />
               <Text style={styles.legendText}>{showBands ? 'mediana da etapa' : 'mediana do tratamento'}</Text>
             </View>
           </>
@@ -173,14 +190,8 @@ const styles = StyleSheet.create({
   bandB: { backgroundColor: colors.bg.card },
   bandLabel: { fontSize: 11, fontWeight: '600', color: colors.text.secondary, paddingHorizontal: 2 },
   gridline: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.border.light },
-  median: {
-    position: 'absolute',
-    height: 0,
-    borderTopWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.text.muted,
-    borderRadius: 1,
-  },
+  dashRow: { height: DASH_H, flexDirection: 'row', overflow: 'hidden', gap: DASH_GAP },
+  dash: { width: DASH_W, height: DASH_H, borderRadius: 1, backgroundColor: colors.text.muted },
   marker: { position: 'absolute', width: R * 2, height: R * 2 },
   dotFill: { borderRadius: R, backgroundColor: colors.status.info, opacity: 0.85 },
   dotOpen: { borderRadius: R, borderWidth: 1.5, borderColor: colors.status.info, backgroundColor: colors.bg.card },
@@ -192,6 +203,5 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing[3], marginTop: spacing[2] },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing[1] },
   legendMarker: { width: R * 2, height: R * 2, position: 'relative' },
-  legendDash: { width: 14, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: colors.text.muted, borderRadius: 1 },
   legendText: { fontSize: 11, color: colors.text.secondary },
 })
