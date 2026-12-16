@@ -24,28 +24,10 @@ import { ROUTES } from '@navigation/routes'
 import { selectionTap } from '@shared/utils/haptics'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
 import { missingDaysForChart, type CardMeasure } from '@treatments/utils/measureCardGate'
+import { MEASURE_CARD_COPY } from '@treatments/utils/stepMeasureCopy'
 
 const FETCH_DAYS = 90
 
-const COPY: Record<
-  CardMeasure,
-  { title: string; noun: string; cta: string; all: string; saved: string }
-> = {
-  glicemia: {
-    title: 'GLICEMIA DURANTE O TRATAMENTO',
-    noun: 'glicemias',
-    cta: 'Registrar glicemia',
-    all: 'Ver todas as glicemias',
-    saved: 'As glicemias continuam salvas.',
-  },
-  pressao_arterial: {
-    title: 'PRESSÃO DURANTE O TRATAMENTO',
-    noun: 'pressões',
-    cta: 'Registrar pressão',
-    all: 'Ver todas as pressões',
-    saved: 'As pressões continuam salvas.',
-  },
-}
 
 const missingText = (k: number) =>
   k === 1 ? 'Falta 1 dia com medida' : `Faltam ${k} dias com medida`
@@ -66,7 +48,7 @@ export default function TreatmentMeasureCard({ measure }: { measure: CardMeasure
   // States
   const [state, setState] = useState<State>({ loading: true, error: null, items: [] })
   const [logOpen, setLogOpen] = useState(false)
-  const copy = COPY[measure]
+  const copy = MEASURE_CARD_COPY[measure]
 
   // Effects — 1ª leitura (o estado inicial já é "carregando"; setState só no callback)
   useEffect(() => {
@@ -166,7 +148,7 @@ export default function TreatmentMeasureCard({ measure }: { measure: CardMeasure
             <View style={styles.stateText}>
               <Text style={styles.stateTitle}>{missingText(missing)}</Text>
               <Text style={styles.stateBody}>
-                O gráfico aparece com {copy.noun} em dias diferentes da última semana.
+                O gráfico aparece com {copy.noun} em dias diferentes.
               </Text>
             </View>
           </View>

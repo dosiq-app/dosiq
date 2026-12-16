@@ -7,7 +7,7 @@ jest.mock('../TreatmentWeightCard', () => () => {
   const { Text } = require('react-native')
   return <Text>card:peso</Text>
 })
-jest.mock('../TreatmentMeasureCard', () => ({ measure }) => {
+jest.mock('../TreatmentStepMeasureCard', () => ({ measure }) => {
   const { Text } = require('react-native')
   return <Text>{`card:${measure}`}</Text>
 })

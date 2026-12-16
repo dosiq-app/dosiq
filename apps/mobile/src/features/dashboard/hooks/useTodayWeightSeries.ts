@@ -37,11 +37,16 @@ export function dailyWeightPoints(rows: ReadonlyArray<{ value: number; measured_
 }
 
 /** Lê TODAS as pesagens desde `fromTs` (desc por measured_at): pagina por `toTs` até página incompleta. */
-export async function listAllWeights(fromTs: string | undefined): Promise<any[]> {
+export function listAllWeights(fromTs: string | undefined): Promise<any[]> {
+  return listAllMeasures('peso', fromTs)
+}
+
+/** Lê TODAS as medidas do tipo desde `fromTs` (desc por measured_at), paginando até página incompleta. */
+export async function listAllMeasures(type: string, fromTs: string | undefined): Promise<any[]> {
   const all: any[] = []
   let toTs: string | undefined
   for (;;) {
-    const page = (await measuresRepo.list({ type: 'peso', fromTs, toTs, limit: WEIGHT_PAGE_SIZE })) ?? []
+    const page = (await measuresRepo.list({ type, fromTs, toTs, limit: WEIGHT_PAGE_SIZE })) ?? []
     all.push(...page)
     if (page.length < WEIGHT_PAGE_SIZE) return all
     // Próxima página: estritamente antes da mais antiga desta (o repo usa `lt`). Empate exato de

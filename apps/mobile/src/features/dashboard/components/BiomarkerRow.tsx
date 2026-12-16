@@ -1,20 +1,25 @@
 // BiomarkerRow.tsx — L2 de glicemia ou pressão no módulo da Hoje (spec 124 B · FR-016 · mock C-5).
 //
 // Mesma forma da linha de peso (121): fechada = última medida · quando + "Registrar" (a ação nunca
-// fica atrás do expandir); sem medida = campo direto. Aberta = gráfico da área de Medidas
-// (`ScatterTrend`, dispersão; PA = 2 séries) com o mínimo de dias do card do tratamento
-// (`missingDaysForChart`, 100 B). Medida é do paciente: lê os últimos 90 dias do tipo.
+// fica atrás do expandir); sem medida = campo direto. Aberta = dispersão (`BiomarkerScatterChart`,
+// PA = 2 séries) com as janelas 7d · 30d · Tratamento da linha de peso, depois do mínimo de dias
+// (`missingDaysForChart`). Medida é do paciente: lê, paginado, desde o mais cedo entre o início do
+// tratamento e 90 dias atrás.
 // Registro: `MeasureValueFields` + Zod do core; grava só por `measuresRepo.create` (R-231), entry
 // `today_inline`. SaMD (ADR-062): sem faixa, meta, cor de juízo ou texto interpretativo.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
 const { Ruler, ChevronDown, ChevronUp } = LucideIcons as any
-import { addDays, coerceDecimal, formatLocalDate, getRawNow, getUserTime, parseISO, shiftDay, validateBiomarkerLog, BIOMARKER_TYPE_UNITS } from '@dosiq/core'
+import { coerceDecimal, formatLocalDate, getRawNow, getUserTime, parseISO, shiftDay, validateBiomarkerLog, BIOMARKER_TYPE_UNITS } from '@dosiq/core'
 import MeasureValueFields from '@measures/components/MeasureValueFields'
-import ScatterTrend from '@measures/components/ScatterTrend'
+import BiomarkerScatterChart from '@measures/components/BiomarkerScatterChart'
+import MeasureWindowChips from '@dashboard/components/MeasureWindowChips'
+import { listAllMeasures } from '@dashboard/hooks/useTodayWeightSeries'
+import { biomarkerPoints, biomarkerWindowFrom, defaultBiomarkerWindow, pointsInWindow } from '@dashboard/utils/biomarkerWindow'
+import type { WeightWindow } from '@dashboard/utils/treatmentWeek'
 import { measuresRepo } from '@measures/services/measuresRepo'
 import { ENTRY_POINTS } from '@platform/analytics/analyticsEvents'
 import { clientUuid } from '@shared/utils/clientUuid'
@@ -27,9 +32,9 @@ import { missingDaysForChart, type CardMeasure } from '@treatments/utils/measure
 
 const FETCH_DAYS = 90
 
-const COPY: Record<CardMeasure, { title: string; noun: string; typeLabel: string; empty: string; unsaved: string }> = {
-  glicemia: { title: 'Glicemia', noun: 'glicemias', typeLabel: 'Glicemia', empty: 'Nenhuma glicemia ainda', unsaved: 'A glicemia não foi salva.' },
-  pressao_arterial: { title: 'Pressão', noun: 'pressões', typeLabel: 'Pressão', empty: 'Nenhuma pressão ainda', unsaved: 'A pressão não foi salva.' },
+const COPY: Record<CardMeasure, { title: string; noun: string; a11yNoun: string; typeLabel: string; empty: string; unsaved: string }> = {
+  glicemia: { title: 'Glicemia', noun: 'glicemias', a11yNoun: 'Glicemia', typeLabel: 'Glicemia', empty: 'Nenhuma glicemia ainda', unsaved: 'A glicemia não foi salva.' },
+  pressao_arterial: { title: 'Pressão', noun: 'pressões', a11yNoun: 'Pressão', typeLabel: 'Pressão', empty: 'Nenhuma pressão ainda', unsaved: 'A pressão não foi salva.' },
 }
 
 type LoadError = 'network' | 'other' | null
@@ -51,7 +56,7 @@ function newest(items: Item[]): Item | null {
   return best
 }
 
-function useBiomarkerSeries(measure: CardMeasure, reloadKey: unknown) {
+function useBiomarkerSeries(measure: CardMeasure, reloadKey: unknown, today: string, treatmentStart: string | null) {
   // States
   const [state, setState] = useState<{ loading: boolean; error: LoadError; items: Item[] | null }>({ loading: true, error: null, items: null })
   // RC6 #977: geração — só a carga mais recente aplica (salvar durante uma leitura lenta não volta atrás).
@@ -61,13 +66,15 @@ function useBiomarkerSeries(measure: CardMeasure, reloadKey: unknown) {
     const gen = ++genRef.current
     setState((s) => ({ ...s, loading: true, error: null }))
     try {
-      // RC6 #977: instante real (getRawNow) — `getNow` é relógio de parede do fuso, deslocado em `toISOString`.
-      const items = await measuresRepo.list({ type: measure, fromTs: addDays(getRawNow(), -FETCH_DAYS).toISOString() })
+      // Dia local do usuário com 1 dia de folga (o recorte fino é pelo dia local, em biomarkerPoints).
+      const floor = shiftDay(today, -FETCH_DAYS)
+      const fromDay = treatmentStart && treatmentStart < floor ? treatmentStart : floor
+      const items = await listAllMeasures(measure, parseISO(`${shiftDay(fromDay, -1)}T00:00:00`).toISOString())
       if (gen === genRef.current) setState({ loading: false, error: null, items: items ?? [] })
     } catch (err) {
       if (gen === genRef.current) setState((s) => ({ loading: false, error: isNetworkError(err) ? 'network' : 'other', items: s.items }))
     }
-  }, [measure])
+  }, [measure, today, treatmentStart])
   // Effects — troca de medida/recarga; desmontar invalida a geração em voo.
   useEffect(() => {
     void load()
@@ -136,7 +143,23 @@ function BiomarkerField({ measure, caption, autoFocus, onDone }: { measure: Card
   )
 }
 
-function ChartArea({ measure, items, error, onRetry }: { measure: CardMeasure; items: Item[] | null; error: LoadError; onRetry: () => void }) {
+function ChartArea({ measure, items, error, onRetry, timezone, today, treatmentStart }: {
+  measure: CardMeasure
+  items: Item[] | null
+  error: LoadError
+  onRetry: () => void
+  timezone: string
+  today: string
+  treatmentStart: string | null
+}) {
+  // States
+  const [windowSel, setWindowSel] = useState<WeightWindow | null>(null)
+  // Memos
+  const points = useMemo(() => biomarkerPoints(items, timezone), [items, timezone])
+  const win = windowSel ?? defaultBiomarkerWindow(points, today)
+  const from = biomarkerWindowFrom(win, today, treatmentStart, points[0]?.day ?? null)
+  const shown = useMemo(() => pointsInWindow(points, from, today), [points, from, today])
+
   if (error) {
     return (
       <Pressable onPress={onRetry} accessibilityRole="button" testID="biomarker-row-error">
@@ -151,20 +174,30 @@ function ChartArea({ measure, items, error, onRetry }: { measure: CardMeasure; i
     return (
       <View style={styles.placeholder} testID="biomarker-row-missing">
         <Text style={styles.placeholderText}>
-          {missing === 1 ? 'Falta 1 dia com medida' : `Faltam ${missing} dias com medida`}. O gráfico aparece com {COPY[measure].noun} em dias diferentes da última semana.
+          {missing === 1 ? 'Falta 1 dia com medida' : `Faltam ${missing} dias com medida`}. O gráfico aparece com {COPY[measure].noun} em dias diferentes.
         </Text>
       </View>
     )
   }
   return (
     <View testID="biomarker-row-chart">
-      <ScatterTrend items={items} unit={BIOMARKER_TYPE_UNITS[measure]} typeLabel={COPY[measure].typeLabel} isPa={measure === 'pressao_arterial'} />
+      <BiomarkerScatterChart
+        points={shown}
+        from={from}
+        to={today}
+        unit={BIOMARKER_TYPE_UNITS[measure]}
+        isPa={measure === 'pressao_arterial'}
+        noun={COPY[measure].a11yNoun}
+      />
+      <MeasureWindowChips windowSel={win} onWindow={(w) => { selectionTap(); setWindowSel(w) }} />
     </View>
   )
 }
 
-export default function BiomarkerRow({ measure, open, onToggle, timezone, today, reloadKey }: {
+export default function BiomarkerRow({ measure, open, onToggle, timezone, today, reloadKey, treatmentStart = null }: {
   measure: CardMeasure
+  /** Início do tratamento do módulo (YYYY-MM-DD) — janela "Tratamento". */
+  treatmentStart?: string | null
   open: boolean
   onToggle: () => void
   timezone: string
@@ -173,7 +206,7 @@ export default function BiomarkerRow({ measure, open, onToggle, timezone, today,
 }) {
   // States
   const [editing, setEditing] = useState(false)
-  const series = useBiomarkerSeries(measure, reloadKey)
+  const series = useBiomarkerSeries(measure, reloadKey, today, treatmentStart)
   const copy = COPY[measure]
   const lastText = series.items ? biomarkerLastText(measure, newest(series.items), timezone, today) : null
   const empty = series.items !== null && !lastText
@@ -208,7 +241,7 @@ export default function BiomarkerRow({ measure, open, onToggle, timezone, today,
       ) : null}
       {open ? (
         <View style={styles.body} testID="biomarker-row-body">
-          <ChartArea measure={measure} items={series.items} error={series.error} onRetry={series.reload} />
+          <ChartArea measure={measure} items={series.items} error={series.error} onRetry={series.reload} timezone={timezone} today={today} treatmentStart={treatmentStart} />
         </View>
       ) : null}
     </View>

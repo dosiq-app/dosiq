@@ -22,13 +22,12 @@ import { clientUuid } from '@shared/utils/clientUuid'
 import { isNetworkError } from '@shared/utils/networkError'
 import { selectionTap } from '@shared/utils/haptics'
 import LoadingDots from '@shared/components/feedback/LoadingDots'
+import MeasureWindowChips from '@dashboard/components/MeasureWindowChips'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
 import { WEIGHT_RANGE_MSG, formatKg1, whenLabel, type WeightWindow } from '@dashboard/utils/treatmentWeek'
 import type { WeightLast, WeightPoint } from '@dashboard/hooks/useTodayWeightSeries'
 
-const WINDOW_LABEL: Record<WeightWindow, string> = { '7d': '7d', '30d': '30d', treatment: 'Tratamento' }
 const PERIOD_COPY: Record<WeightWindow, string> = { '7d': 'em 7 dias', '30d': 'em 30 dias', treatment: 'no tratamento' }
-const WINDOWS: WeightWindow[] = ['7d', '30d', 'treatment']
 
 type LoadError = 'network' | 'other' | null
 
@@ -163,20 +162,6 @@ function WeightChartArea({ points, error, loading, onRetry, windowFrom, today }:
   )
 }
 
-function WindowChips({ windowSel, onWindow }: { windowSel: WeightWindow; onWindow: (w: WeightWindow) => void }) {
-  return (
-    <View style={styles.windows} accessibilityRole="tablist">
-      {WINDOWS.map((w) => {
-        const on = windowSel === w
-        return (
-          <Pressable key={w} onPress={() => onWindow(w)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-            <Text style={[styles.chipText, on && styles.chipTextOn]}>{WINDOW_LABEL[w]}</Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
 
 export default function WeightRow(props: Props) {
   const { open, onToggle, points, last, lastDay, today, yesterday, windowSel, onWindow, windowFrom, loading, error, onRetry, onSaved } = props
@@ -209,7 +194,7 @@ export default function WeightRow(props: Props) {
       {open ? (
         <View style={styles.body} testID="weight-row-body">
           <WeightChartArea points={points} error={error} loading={loading} onRetry={onRetry} windowFrom={windowFrom} today={today} />
-          <WindowChips windowSel={windowSel} onWindow={onWindow} />
+          <MeasureWindowChips windowSel={windowSel} onWindow={onWindow} />
         </View>
       ) : null}
     </View>
@@ -238,9 +223,4 @@ const styles = StyleSheet.create({
   placeholder: { height: 96, borderRadius: borderRadius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border.light, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing[4] },
   placeholderText: { fontSize: 14, color: colors.text.secondary, textAlign: 'center' },
   skeleton: { height: 120, borderRadius: borderRadius.md, backgroundColor: colors.bg.screen },
-  windows: { flexDirection: 'row', gap: spacing[2], marginTop: spacing[3] },
-  chip: { minHeight: 36, paddingHorizontal: spacing[3], borderRadius: 18, borderWidth: 1, borderColor: colors.border.light, justifyContent: 'center' },
-  chipOn: { backgroundColor: colors.status.infoLight, borderColor: colors.status.info },
-  chipText: { fontSize: 13, color: colors.text.secondary },
-  chipTextOn: { color: colors.status.info, fontWeight: '700' },
 })

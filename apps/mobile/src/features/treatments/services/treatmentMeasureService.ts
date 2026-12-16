@@ -1,4 +1,4 @@
-// treatmentMeasureService.ts — leitor da série de peso do tratamento (spec 069 Bb · T049 · PO-8).
+// treatmentMeasureService.ts — leitor da série da medida do tratamento (peso, glicemia, pressão).
 //
 // Lê o que a ponte do core (`buildProtocolMeasureSeries`, a MESMA do PDF da 097) precisa e devolve a
 // série pronta. Nada de regra aqui: janela, etapas, filtro de dose e estado vêm do core.
@@ -10,7 +10,7 @@
 //   mostraria adesão e peso errados como se fossem certos.
 // - R-299: doses contam pelo `protocol_id` da linha de `dose_instances` (fato, via RPC), nunca pelo
 //   medicamento vivo do protocolo.
-// ⚠️ R-295: selects executados contra o PostgREST em 2026-10-05 (analysis-Bb, 200).
+// ⚠️ R-295: colunas do select conferidas no banco (information_schema) antes de entrar aqui.
 
 import {
   buildProtocolMeasureSeries,
@@ -31,7 +31,9 @@ import { getScheduleTimezoneNow } from '@shared/timezone'
 
 
 export const MEASURE_PAGE_SIZE = 1000
-const BIOMARKER_SELECT = 'id, type, value, measured_at'
+const BIOMARKER_SELECT = 'id, type, value, value_secondary, context, measured_at'
+
+export type TreatmentMeasureType = 'peso' | 'glicemia' | 'pressao_arterial'
 
 export interface TreatmentMeasureProtocol extends MeasureBridgeProtocol {
   medicine?: MeasureBridgeMedicine | null
@@ -69,11 +71,12 @@ async function getUserId(): Promise<string> {
 }
 
 /**
- * Série de peso do tratamento, ou `null` se o tratamento não é elegível (R-11).
+ * Série da medida do tratamento, ou `null` se o tratamento não é elegível para esse tipo (R-11).
  * @throws em qualquer leitura que falhar (o hook decide rede × outro).
  */
 export async function loadTreatmentMeasureSeries(
-  protocol: TreatmentMeasureProtocol
+  protocol: TreatmentMeasureProtocol,
+  biomarkerType: TreatmentMeasureType = 'peso'
 ): Promise<TreatmentMeasureResult | null> {
   const [ladder, timezone, userId] = await Promise.all([
     getLadderForProtocol(protocol.id),
@@ -100,13 +103,13 @@ export async function loadTreatmentMeasureSeries(
   if (slices.length > 0) {
     const fromIso = getStartOfDayISO(from, timezone)
     const toIso = getEndOfDayISO(today, timezone)
-    const [weights, ...sliceDays] = await Promise.all([
+    const [readings, ...sliceDays] = await Promise.all([
       readAllPages<MeasureInput>((a, b) =>
         supabase
           .from('biomarkers_log')
           .select(BIOMARKER_SELECT)
           .eq('user_id', userId)
-          .eq('type', 'peso')
+          .eq('type', biomarkerType)
           .gte('measured_at', fromIso)
           .lte('measured_at', toIso)
           .order('measured_at')
@@ -128,12 +131,12 @@ export async function loadTreatmentMeasureSeries(
         )
       ),
     ])
-    measures = weights
+    measures = readings
     doseDays = sliceDays.flat()
   }
 
   const result = buildProtocolMeasureSeries({
-    biomarkerType: 'peso',
+    biomarkerType,
     protocol,
     medicines,
     steps: ladder,

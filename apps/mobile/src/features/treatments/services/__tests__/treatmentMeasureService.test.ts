@@ -11,6 +11,8 @@ const mockRpcPage = jest.fn()
 const mockRpc = jest.fn()
 const mockRpcOrder = jest.fn()
 const mockEq = jest.fn()
+const mockSelect = jest.fn()
+const mockBridge = jest.fn()
 
 jest.mock('@treatments/services/titrationService', () => ({
   getLadderForProtocol: (...a) => mockLadder(...a),
@@ -19,12 +21,22 @@ jest.mock('@treatments/services/titrationService', () => ({
 
 jest.mock('@dosiq/core', () => {
   const actual = jest.requireActual('@dosiq/core')
-  return { ...actual, getTodayLocal: (...a) => mockToday(...a) }
+  return {
+    ...actual,
+    getTodayLocal: (...a) => mockToday(...a),
+    buildProtocolMeasureSeries: (args) => {
+      mockBridge(args)
+      return actual.buildProtocolMeasureSeries(args)
+    },
+  }
 })
 
 jest.mock('@platform/supabase/nativeSupabaseClient', () => {
   const chain: any = {}
-  chain.select = () => chain
+  chain.select = (...a) => {
+    mockSelect(...a)
+    return chain
+  }
   chain.eq = (...a) => {
     mockEq(...a)
     return chain
@@ -189,5 +201,45 @@ describe('loadTreatmentMeasureSeries', () => {
     const r = await loadTreatmentMeasureSeries(PROTO as any)
     expect(r?.hasLadder).toBe(true)
     expect(mockRpc).toHaveBeenCalledWith('report_dose_days', { p_from: '2026-08-10', p_to: '2026-10-05' })
+  })
+
+  describe('medida escolhida glicemia/pressão', () => {
+    const LADDER = [
+      { position: 1, medicine_id: 'm_moun', dose: 2.5, intake_unit: 'mg', duration_days: 28, status: 'completed', started_at: '2026-08-10T09:00:00-03:00', ended_at: '2026-09-07T09:00:00-03:00', medicine: MOUN },
+      { position: 2, medicine_id: 'm_moun', dose: 5, intake_unit: 'mg', duration_days: null, status: 'current', started_at: '2026-09-07T09:00:00-03:00', ended_at: null, medicine: MOUN },
+    ]
+    const pa = (day: string, s: number, d: number | null, id = day) => ({ id, type: 'pressao_arterial', value: s, value_secondary: d, context: 'em_repouso', measured_at: `${day}T08:00:00-03:00` })
+
+    it('pressão: lê o tipo escolhido com secundária e momento, e a ponte devolve a estatística por etapa', async () => {
+      mockLadder.mockResolvedValue(LADDER)
+      mockBiomarkerPage.mockResolvedValue({
+        data: [pa('2026-08-20', 140, 90), pa('2026-08-25', 136, 88), pa('2026-09-15', 128, 82), pa('2026-09-20', 130, null)],
+        error: null,
+      })
+      const r = await loadTreatmentMeasureSeries({ ...PROTO, tracked_measure: 'pressao_arterial' } as any, 'pressao_arterial')
+      expect(mockEq).toHaveBeenCalledWith('type', 'pressao_arterial')
+      expect(mockSelect).toHaveBeenCalledWith('id, type, value, value_secondary, context, measured_at')
+      expect(r?.readings.points).toHaveLength(4)
+      expect(r?.readings.steps[0].stat).toMatchObject({ n: 2, median: 138 })
+      expect(r?.readings.steps[1].stat).toMatchObject({ n: 2, median: 129 })
+      // diastólica ausente não infla a contagem da secundária
+      expect(r?.readings.steps[1].secondary).toMatchObject({ n: 1, median: 82 })
+    })
+
+    it('contrato (PO-7): o card usa a MESMA ponte do PDF, com o tipo escolhido', async () => {
+      await loadTreatmentMeasureSeries({ ...PROTO, tracked_measure: 'glicemia' } as any, 'glicemia')
+      expect(mockBridge).toHaveBeenCalledTimes(1)
+      expect(mockBridge.mock.calls[0][0]).toMatchObject({ biomarkerType: 'glicemia' })
+    })
+
+    it('tipo omitido continua peso', async () => {
+      await loadTreatmentMeasureSeries(PROTO as any)
+      expect(mockBridge.mock.calls[0][0]).toMatchObject({ biomarkerType: 'peso' })
+    })
+
+    it('tipo diferente do escolhido: null (não elegível)', async () => {
+      const r = await loadTreatmentMeasureSeries({ ...PROTO, tracked_measure: 'peso' } as any, 'glicemia')
+      expect(r).toBeNull()
+    })
   })
 })

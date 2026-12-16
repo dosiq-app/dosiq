@@ -1,4 +1,4 @@
-// useTreatmentMeasureSeries.ts — estado do card "Peso durante o tratamento" (spec 069 Bb · T050).
+// useTreatmentMeasureSeries.ts — estado do card de medida durante o tratamento (peso, glicemia, pressão).
 //
 // B-4 carregando · B-5 erro (`network` × `other`, via isNetworkError — E-B4, sem classificador novo)
 // · dados `{ series, state }` da ponte do core. Recarrega a cada foco e após salvar um peso.
@@ -17,6 +17,7 @@ import {
   loadTreatmentMeasureSeries,
   type TreatmentMeasureProtocol,
   type TreatmentMeasureResult,
+  type TreatmentMeasureType,
 } from '../services/treatmentMeasureService'
 
 export type MeasureSeriesError = 'network' | 'other'
@@ -31,7 +32,10 @@ const VIEWED_STATE: Record<MeasureSeriesState, string> = {
   empty: 'missing_both',
 }
 
-export function useTreatmentMeasureSeries(protocol: TreatmentMeasureProtocol | null | undefined) {
+export function useTreatmentMeasureSeries(
+  protocol: TreatmentMeasureProtocol | null | undefined,
+  biomarkerType: TreatmentMeasureType = 'peso'
+) {
   // States
   const [data, setData] = useState<TreatmentMeasureResult | null>(null)
   const [loading, setLoading] = useState(true)
@@ -43,7 +47,7 @@ export function useTreatmentMeasureSeries(protocol: TreatmentMeasureProtocol | n
   // Chave estável: o detalhe recarrega o protocolo a cada foco (objeto novo); só os campos que a
   // série lê disparam nova leitura fora do foco.
   const key = protocol
-    ? [protocol.id, protocol.start_date, protocol.frequency, protocol.medicine_id, protocol.dosage_per_intake].join('|')
+    ? [biomarkerType, protocol.id, protocol.start_date, protocol.frequency, protocol.medicine_id, protocol.dosage_per_intake].join('|')
     : null
 
   // Handlers
@@ -56,7 +60,7 @@ export function useTreatmentMeasureSeries(protocol: TreatmentMeasureProtocol | n
       let viewedState: string
       let stepCount = 0
       try {
-        const result = await loadTreatmentMeasureSeries(current)
+        const result = await loadTreatmentMeasureSeries(current, biomarkerType)
         if (myReq !== reqIdRef.current) return
         setData(result)
         setError(null)
@@ -73,7 +77,7 @@ export function useTreatmentMeasureSeries(protocol: TreatmentMeasureProtocol | n
       if (cause === 'save' && viewedState === lastViewedRef.current) return
       lastViewedRef.current = viewedState
       void logEvent(EVENTS.MEASURE_SERIES_VIEWED, {
-        biomarker_type: 'peso',
+        biomarker_type: biomarkerType,
         state: viewedState,
         step_count: stepCount,
         treatment_id: current.id,

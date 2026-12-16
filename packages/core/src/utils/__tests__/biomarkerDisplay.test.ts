@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatBiomarkerDisplay, formatBiomarkerContext, biomarkerCardLabel } from '../biomarkerDisplay'
+import { formatBiomarkerDisplay, formatBiomarkerContext, biomarkerCardLabel, glucoseMarkerKind, GLUCOSE_MARKER_LEGEND } from '../biomarkerDisplay'
 
 // Spec 032 — formatação composta PA + label de contexto robusto (ADR-070).
 
@@ -48,5 +48,21 @@ describe('biomarkerCardLabel', () => {
   })
   it('tipo desconhecido → o próprio valor', () => {
     expect(biomarkerCardLabel('xyz')).toBe('xyz')
+  })
+})
+
+describe('glucoseMarkerKind', () => {
+  it('mapeia o momento para a forma, com sem momento/desconhecido em quadrado', () => {
+    expect(glucoseMarkerKind('jejum')).toBe('fill')
+    expect(glucoseMarkerKind('pre_refeicao')).toBe('fill')
+    expect(glucoseMarkerKind('pos_refeicao')).toBe('open')
+    expect(glucoseMarkerKind('ao_deitar')).toBe('tri')
+    expect(glucoseMarkerKind(null)).toBe('sq')
+    expect(glucoseMarkerKind(undefined)).toBe('sq')
+    expect(glucoseMarkerKind('xpto')).toBe('sq')
+  })
+
+  it('a legenda cobre cada forma uma vez', () => {
+    expect(GLUCOSE_MARKER_LEGEND.map(([k]) => k)).toEqual(['fill', 'open', 'tri', 'sq'])
   })
 })

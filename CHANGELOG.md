@@ -7,6 +7,18 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Detalhe do tratamento: pressão e glicemia por etapa (spec 122, Fatia B — mobile + core)
+
+- **Mobile** (`Added`, **patch interno** `0.35.5 → 0.35.6` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314: card novo no detalhe do tratamento); `Store Note Readiness: sim`):
+  - Detalhe do tratamento que acompanha pressão ou glicemia ganha um gráfico novo, com ou sem escada de doses. Pressão mostra sistólica (ponto cheio) e diastólica (ponto vazado), com um traço cinza tracejado na mediana; glicemia usa uma forma de marcador por momento, a mesma legenda do relatório em PDF.
+  - Com escada (2 etapas ou mais): uma faixa por etapa no gráfico e, em "Ver por etapa" (recolhido por padrão), uma linha por etapa com a mediana, o número de medições e as doses tomadas. Etapa sem leitura aparece como "Sem medição". Sem escada: o mesmo gráfico, sem faixas, com a mediana do tratamento.
+  - Os números saem da mesma conta do relatório em PDF. Com gráfico, o card não tem botão de registro (igual ao de peso); sem medida ou com 1 medida, "Registrar" continua. Erro de leitura mostra "Não deu para carregar" com "Tentar de novo".
+  - Hoje, acompanhamento: pressão e glicemia ganham as janelas 7d · 30d · Tratamento da linha de peso, num gráfico de dispersão do período inteiro (antes, só a semana atual). Abre em 30d quando há medidas recentes e em Tratamento quando o histórico é antigo.
+  - O gráfico de pressão/glicemia (Hoje e card semanal) passa a aparecer com 2 dias de pressão ou 3 de glicemia em qualquer época, não só na última semana.
+  - O leitor de tela fala o resumo de cada etapa ("Etapa 2, 5 mg, pressão mediana 132 por 84, 14 medições, doses tomadas 3 de 4").
+  - Analytics: `measure_series_viewed` passa a sair também com `biomarker_type` `glicemia` e `pressao_arterial`.
+- **Core** (`@dosiq/core`, sem impacto para quem usa): o mapa momento→marcador da glicemia (`glucoseMarkerKind`, `GLUCOSE_MARKER_LEGEND`) sai do template do PDF e passa a ser exportado, para o app e o PDF usarem a mesma legenda. O PDF não muda.
+
 ### Relatório clínico: medida por etapa segue a medida escolhida (spec 122, Fatia A — core + web)
 
 - **Web** (`Added`, **minor** `4.46.2 → 4.47.0`; canal: deploy web — o PDF é gerado no servidor; `Store Note Readiness: N/A`):
