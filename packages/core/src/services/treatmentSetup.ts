@@ -1152,6 +1152,10 @@ export function doseCountKey(
   return STATIC_COUNT_KEYS[presentation as Exclude<SetupPresentation, 'injetavel'>]
 }
 
+function normUnitOrForm(value: string | null | undefined): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : ''
+}
+
 /**
  * Indica se a edição mudou em que a dose do tratamento é contada.
  * Indeterminável em qualquer lado devolve true (falha fechada).
@@ -1161,6 +1165,12 @@ export function doseCountChanged(
   after: DoseCountMedicineLike | null | undefined,
 ): boolean {
   if (!before || !after) return true
+  if (
+    normUnitOrForm(before.presentation) === normUnitOrForm(after.presentation) &&
+    normUnitOrForm(before.dosage_unit) === normUnitOrForm(after.dosage_unit)
+  ) {
+    return false
+  }
   const a = doseCountKey(before.presentation, before.dosage_unit)
   const b = doseCountKey(after.presentation, after.dosage_unit)
   return a === null || b === null || a !== b

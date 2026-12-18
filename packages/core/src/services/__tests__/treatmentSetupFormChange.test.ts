@@ -201,6 +201,12 @@ describe('doseCountKey / doseCountChanged', () => {
       }
 
       expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg/ml' }, { presentation: 'injetavel', dosage_unit: 'mg/ml' })).toBe(false)
+
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: null }, { presentation: 'injetavel', dosage_unit: null })).toBe(false)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'g' }, { presentation: 'injetavel', dosage_unit: 'g' })).toBe(false)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'un' }, { presentation: 'injetavel', dosage_unit: 'un' })).toBe(false)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: ' G ' }, { presentation: 'injetavel', dosage_unit: 'g' })).toBe(false)
+      expect(doseCountChanged({ presentation: 'adesivo', dosage_unit: 'mg' }, { presentation: 'adesivo', dosage_unit: 'mg' })).toBe(false)
     })
 
     it('mudanças de família ou casos indetermináveis devolvem true', () => {
@@ -231,6 +237,10 @@ describe('doseCountKey / doseCountChanged', () => {
 
       expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: null }, { presentation: 'injetavel', dosage_unit: 'mg' })).toBe(true)
       expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg' }, { presentation: 'injetavel', dosage_unit: null })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'g' }, { presentation: 'injetavel', dosage_unit: 'un' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'un' }, { presentation: 'injetavel', dosage_unit: 'g' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'g' }, { presentation: 'injetavel', dosage_unit: 'mg' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: null }, { presentation: 'injetavel', dosage_unit: 'g' })).toBe(true)
 
       expect(doseCountChanged({ presentation: 'adesivo', dosage_unit: 'mg' }, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(true)
       expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, { presentation: 'adesivo', dosage_unit: 'mg' })).toBe(true)

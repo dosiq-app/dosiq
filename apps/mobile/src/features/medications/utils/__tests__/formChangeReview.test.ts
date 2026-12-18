@@ -185,4 +185,11 @@ describe('reviewQueue — unidade de contagem da dose', () => {
     expect(q[0].formChanged).toBe(true)
     expect(q[0].conversion).toEqual({ dose: 2.5, intakeUnit: 'mg' })
   })
+
+  it('editar apenas o nome de injetável com unidade null, g ou un devolve []', () => {
+    for (const dosage_unit of [null, 'g', 'un'] as const) {
+      const base = { ...comprimido, presentation: 'injetavel', dosage_per_pill: 5, dosage_unit }
+      expect(reviewQueue({ before: base, after: { ...base, name: 'Outro nome' }, protocols: [t1] })).toEqual([])
+    }
+  })
 })
