@@ -1,7 +1,7 @@
 // formChangeReview — fila da folha "A dose de {tratamento} pode ter mudado" (spec 125, AC7.5 · AC7.10).
 //
 // Depois de salvar a edição de um remédio, cada tratamento ATIVO dele entra na fila quando:
-//   - a forma mudou (comprimido → injetável: a dose salva muda de sentido), ou
+//   - a unidade de contagem da dose mudou (comprimido → injetável: a dose salva muda de sentido), ou
 //   - a unidade da força trocou de classe (mg ↔ mg/mL, UI ↔ mg/mL: o mesmo efeito da forma), ou
 //   - a dose salva passou a ter um aviso que não tinha antes (ex.: a concentração caiu e a dose agora
 //     passa da caneta). Aviso que já existia não reabre nada — editar só o nome não incomoda.
@@ -9,7 +9,7 @@
 // core (`convertCountDoseOnFormChange`), oferecida como botão e gravada só pelo toque da pessoa. Avisos pela regra única do core
 // (`doseWarnings` → `checkDosePlausibility`), nunca cópia (AC7.10).
 
-import { PRESENTATION_LABELS, formatNumberPtBR, strengthClassChanged, convertCountDoseOnFormChange } from '@dosiq/core'
+import { PRESENTATION_LABELS, formatNumberPtBR, doseCountChanged, strengthClassChanged, convertCountDoseOnFormChange } from '@dosiq/core'
 import type { DosePlausibilityWarning, StrengthEntry } from '@dosiq/core'
 import { doseWarnings } from '@treatments/utils/dosePlausibility'
 
@@ -31,9 +31,9 @@ export function presentationLabel(presentation: unknown): string {
   return label ? label.toLowerCase() : NO_FORM
 }
 
-/** Forma diferente ou força que trocou de classe (mg ↔ mg/mL): a dose salva muda de sentido. */
+/** A unidade de contagem da dose mudou ou a força trocou de classe (mg ↔ mg/mL): a dose salva muda de sentido. */
 function meaningChanged(before: any, after: any): boolean {
-  if ((before?.presentation ?? null) !== (after?.presentation ?? null)) return true
+  if (doseCountChanged(before, after)) return true
   return strengthClassChanged(before?.dosage_unit, after?.dosage_unit)
 }
 
