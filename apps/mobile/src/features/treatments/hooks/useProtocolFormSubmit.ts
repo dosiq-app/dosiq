@@ -17,6 +17,8 @@ import { nextDoseReminder } from '@dashboard/utils/nextDoseReminder'
 import { getNow } from '@dosiq/core'
 import { resolveTrackedMeasure } from '../utils/trackedMeasureField'
 import { getScheduleTimezoneNow } from '@shared/timezone'
+import { useTakenToday } from '@treatments/takenToday/takenTodayContext'
+import { scheduleChanged } from '@treatments/takenToday/scheduleChanged'
 
 // Densidade (units_per_ml) é física do medicamento, capturada no tratamento quando
 // a dose é em gotas/UI (022 Fase C). Persiste no medicamento (RPC lê de lá; fallback 20).
@@ -65,10 +67,18 @@ async function resolveInlinePlan(planField, show) {
   return { ok: true, planId: (created as any)?.id ?? null, useInline: true }
 }
 
+/** Depois de salvar: primeiro "já tomou hoje?", depois o preparo de push — um de cada vez, sem segurar o submit. */
+async function followUpAfterSave(askToday: (() => Promise<void>) | null, primer: (() => Promise<unknown>) | null): Promise<void> {
+  // Falha da pergunta não pode engolir o preparo de push (nem virar rejeição sem dono).
+  if (askToday) await askToday().catch(() => {})
+  if (primer) await primer().catch(() => {})
+}
+
 export function useProtocolFormSubmit({ editId, existing = null, form, medicine = null, planField, mutation, show, onValidateFail }) {
   // States
   const [submitting, setSubmitting] = useState(false)
   const { openPushPrimer } = usePushPrimer()
+  const { askTakenToday } = useTakenToday()
 
   // Handlers
   // `options.onSaved`: quando fornecido (ex.: linha "Evolução do tratamento" — T018), salva o
@@ -130,7 +140,12 @@ export function useProtocolFormSubmit({ editId, existing = null, form, medicine 
       // navegar (`goBack` já desmontou o form) — sem await: não segura o submit. Na escada (`onSaved`)
       // os args vão junto e o preparo abre no fim do fluxo (D-6, `useOfferPushPrimerOnLeave`).
       const primerArgs = !editId && result ? buildFormPrimerArgs(payload, medicine) : null
-      if (primerArgs && !onSaved) void offerPushPrimer(openPushPrimer, primerArgs)
+      // Com horário de hoje já passado, pergunta "já tomou?" ANTES do preparo de push.
+      // Editar só pergunta quando a agenda mudou. Na escada (`onSaved`) o fluxo segue sem pergunta.
+      if (!onSaved) {
+        const askToday = !!result && (!editId || scheduleChanged(existing, payload))
+        void followUpAfterSave(askToday ? () => askTakenToday({ protocol: { ...payload, ...result }, medicine, entryPoint: 'treatment_form', newTreatment: !editId }) : null, primerArgs ? () => offerPushPrimer(openPushPrimer, primerArgs) : null)
+      }
 
       // T018: encadeia a navegação para o cadastro da escada com o protocolo já salvo.
       if (result && onSaved) {
@@ -145,7 +160,7 @@ export function useProtocolFormSubmit({ editId, existing = null, form, medicine 
       const verb = editId ? 'atualizar' : 'criar'
       show(err?.message ?? `Erro ao ${verb} tratamento`, { variant: 'error' })
     }
-  }, [editId, existing, form, medicine, planField, mutation, show, submitting, onValidateFail, openPushPrimer])
+  }, [editId, existing, form, medicine, planField, mutation, show, submitting, onValidateFail, openPushPrimer, askTakenToday])
 
   return { submit, submitting }
 }

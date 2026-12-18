@@ -16,7 +16,7 @@ import { View, Text, ScrollView, Pressable, StyleSheet, KeyboardAvoidingView, Pl
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native'
 
 import * as LucideIcons from 'lucide-react-native'
-import { formatIntakeDose, parseISO, addDays, resolveCurrentStep } from '@dosiq/core'
+import { parseISO, addDays, resolveCurrentStep } from '@dosiq/core'
 import ScreenContainer from '@shared/components/ui/ScreenContainer'
 import FormActions from '@shared/components/form/FormActions'
 import LoadingState from '@shared/components/states/LoadingState'
@@ -40,6 +40,7 @@ import {
 import { SURFACES } from '@platform/analytics/analyticsEvents'
 import { ROUTES } from '@navigation/routes'
 import { useOfferPushPrimerOnLeave } from '@platform/notifications/offerPushPrimer'
+import { formatScreenIntakeDose, usePenDeviceSubscription } from '@shared/hooks/usePenDevice'
 
 const { ArrowLeft, Edit3, Trash2, Clock, Lock } = LucideIcons as any
 
@@ -60,6 +61,7 @@ function weeksLabel(durationDays: number | null): string {
 }
 
 export default function TitrationFormScreen() {
+  usePenDeviceSubscription()
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const protocolId: string = route.params?.protocolId
@@ -558,7 +560,7 @@ function totalWeeksLabel(steps: LadderStep[]): string {
 // Etapa congelada (concluída/vigente) — read-only. Concluída = cadeado; vigente = tag "Em curso".
 function FrozenStepCard({ step, n }: { step: LadderStepWithMedicine; n: number }) {
   const isCompleted = step.status === 'completed'
-  const doseLabel = formatIntakeDose(step.dose, step.intake_unit, step.medicine)
+  const doseLabel = formatScreenIntakeDose(step.dose, step.intake_unit, step.medicine)
   return (
     <View
       style={[styles.summaryCard, styles.frozenCard]}
@@ -598,7 +600,7 @@ function StepSummaryCard({
   onEdit: () => void
   onRemove: () => void
 }) {
-  const doseLabel = formatIntakeDose(step.dose, step.intakeUnit, step.medicine)
+  const doseLabel = formatScreenIntakeDose(step.dose, step.intakeUnit, step.medicine)
   return (
     <View style={[styles.summaryCard, editing && styles.summaryCardEditing]}>
       <Text style={styles.summaryBadge}>Etapa {n}</Text>

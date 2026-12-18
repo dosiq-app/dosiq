@@ -202,6 +202,30 @@ export async function registerDose(logData, { instanceId = null, surface = null,
 }
 
 /**
+ * Registra a dose de hoje já passada informada ao criar o tratamento, sem consumir estoque.
+ * Mesmos efeitos locais do `registerDose` (alarme, superfície, evento); "já resolvida" é no-op.
+ */
+export async function registerPastDose(instanceId: string, { surface = null, entryPoint }: { surface?: string | null, entryPoint?: string } = {}) {
+  try {
+    const logEntry = await doseLogCore.registerPastDose(instanceId)
+    await _cancelAlarmBestEffort(instanceId)
+    _emitDoseLogged([{
+      base: { medicine_id: logEntry?.medicine_id },
+      opts: { surface, treatmentId: (logEntry as any)?.protocol_id, entryPoint },
+    }])
+    return { success: true, data: logEntry }
+  } catch (err) {
+    if (_isNetworkError(err)) return _ERR_OFFLINE
+    if (_isAlreadyResolved(err)) {
+      await _cancelAlarmBestEffort(instanceId)
+      return { success: true, alreadyResolved: true }
+    }
+    if (__DEV__) console.error('[doseService] registerPastDose falhou:', err)
+    return { success: false, error: err?.message ?? 'Erro desconhecido ao registrar dose.' }
+  }
+}
+
+/**
  * Desfaz o registro de uma dose.
  *
  * @param {string} instanceId

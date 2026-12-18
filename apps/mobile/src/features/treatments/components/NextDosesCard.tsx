@@ -10,13 +10,14 @@ import { View, Text, StyleSheet } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 — ver TreatmentsScreen.tsx
 import * as LucideIcons from 'lucide-react-native'
-import { listUpcomingDoses, formatWeekdayDayMonthPtBR, formatIntakeDose, formatLocalDate, addDays } from '@dosiq/core'
+import { listUpcomingDoses, formatWeekdayDayMonthPtBR, formatLocalDate, addDays } from '@dosiq/core'
 import SectionCard from '@shared/components/ui/SectionCard'
 import { useMinuteClock } from '@shared/hooks/useMinuteClock'
 import { logEvent } from '@platform/analytics/productAnalytics'
 import { EVENTS, SURFACES } from '@platform/analytics/analyticsEvents'
 import { colors, spacing, typography } from '@shared/styles/tokens'
 import { useScheduleTimezone } from '@shared/timezone'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 const { CalendarDays } = LucideIcons as any
 
@@ -74,7 +75,7 @@ export default function NextDosesCard({ protocol, paused, finished }: Props) {
 
   const medicine = protocol.medicine ?? null
   const doseText = (dose: number, stageNumber: number | null) => {
-    const base = formatIntakeDose(dose, protocol.intake_unit, medicine)
+    const base = formatScreenIntakeDose(dose, protocol.intake_unit, medicine)
     return stageNumber ? `${base} · Etapa ${stageNumber}` : base
   }
   const [first, ...rest] = doses

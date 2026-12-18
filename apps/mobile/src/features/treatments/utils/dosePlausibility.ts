@@ -4,6 +4,7 @@
 import { checkDosePlausibility } from '@dosiq/core'
 import type { DosePlausibilityWarning } from '@dosiq/core'
 import { medicineAmounts } from '@treatments/utils/penDose'
+import { resolvePenDevice } from '@shared/hooks/usePenDevice'
 
 /**
  * Avisos da dose (AC3.2/AC3.3). Conteúdo da caneta = número antes da barra quando o rótulo é de dose
@@ -25,6 +26,7 @@ export function doseWarnings(medicine: any, dose: unknown, intakeUnit: string | 
     penContent,
     denominatorMl: hasVolume ? volume : null,
     concentrationMgPerMl: sameUnit ? perMl : null,
+    penDevice: resolvePenDevice(medicine),
   }).filter((w) => w.kind !== 'denominator_looks_like_package')
 }
 

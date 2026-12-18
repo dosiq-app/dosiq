@@ -382,3 +382,41 @@ describe('useTodaySetup', () => {
     })
   })
 })
+
+describe('fatia B 135 — perguntas na fila', () => {
+  beforeEach(() => {
+    for (const k of Object.keys(mockStore)) delete mockStore[k]
+    mockStrengths.current = { status: 'idle', strengths: null, byRegistration: null, reason: null }
+    mockDatabase.current = { items: [], isReady: true, error: null }
+    for (const k of Object.keys(mockDismissed)) delete mockDismissed[k]
+  })
+  afterEach(() => { jest.clearAllMocks(); jest.clearAllTimers() })
+  const anon = { name: null, presentation: 'injetavel', dosage_per_pill: 5, dosage_unit: 'mg/ml', anvisa_registration: null }
+
+  it('AC5.1: injetável sem unidade e dose ≠ 1 ⇒ card unidade; "aplicações" tira a pergunta', async () => {
+    const p = proto({ medicine: anon, medicine_id: 'm3', intake_unit: null, dosage_per_intake: 2.5 })
+    const { result } = renderHook(() => useTodaySetup({ data: data([p], { logs: [{ protocol_id: 'p1' }] }), stale: false }))
+    await waitFor(() => expect(result.current.card).toEqual({ kind: 'unidade', protocolId: 'p1' }))
+    await act(async () => { await result.current.keepCountUnit() })
+    await waitFor(() => expect(result.current.card).toBeNull())
+  })
+
+  it('AC6.1: semaglutida declarada em diário ⇒ card frequência; "Ozempic" sem princípio ⇒ nada', async () => {
+    const sema = { ...anon, active_ingredient: 'Semaglutida', therapeutic_class_code: 'A10S' }
+    const p = proto({ medicine: sema, medicine_id: 'm4', frequency: 'diário', weekdays: null })
+    const r1 = renderHook(() => useTodaySetup({ data: data([p], { logs: [{ protocol_id: 'p1' }] }), stale: false }))
+    await waitFor(() => expect(r1.result.current.card).toEqual({ kind: 'frequencia', protocolId: 'p1', contradiction: 'not_weekly' }))
+    await act(async () => { await r1.result.current.keepFrequency() })
+    await waitFor(() => expect(r1.result.current.card).toBeNull())
+  })
+
+  it('AC6.1: "Ozempic" sem princípio em diário ⇒ sem card de frequência', async () => {
+    // O controle (semaglutida declarada) vem DEPOIS na lista: ele só vira o card se o "Ozempic" não virou nenhum.
+    const oz = proto({ id: 'p2', medicine: { ...anon, name: 'Ozempic', active_ingredient: null, therapeutic_class_code: 'A10S' }, medicine_id: 'm5', frequency: 'diário', weekdays: null })
+    const control = proto({ id: 'p3', medicine: { ...anon, active_ingredient: 'Semaglutida', therapeutic_class_code: 'A10S' }, medicine_id: 'm6', frequency: 'diário', weekdays: null })
+    const logs = [{ protocol_id: 'p2' }, { protocol_id: 'p3' }]
+    mockStrengths.current = readyStrengths()
+    const { result } = renderHook(() => useTodaySetup({ data: data([oz, control], { logs }), stale: false }))
+    await waitFor(() => expect(result.current.card).toEqual({ kind: 'frequencia', protocolId: 'p3', contradiction: 'not_weekly' }))
+  })
+})

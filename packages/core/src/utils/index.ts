@@ -79,6 +79,7 @@ export type { AdherenceProtocol, NextOccurrence, UpcomingDoseDates } from './adh
 // Dose instance generation engine (ADR-048, Fase 2)
 export {
   generateInstances,
+  generateTodayPastInstances,
 } from './doseInstanceGenerator'
 
 // Form utilities
@@ -198,7 +199,8 @@ export {
   densityFor,
   doseToMl,
 } from './doseUnit'
-export type { DoseParts } from './doseUnit'
+export type { DoseParts, PenDevice, FormatIntakeDoseOptions } from './doseUnit'
+export type { GeneratedInstance } from './doseInstanceGenerator'
 
 // Cartão de emergência — montador único do texto do QR (spec 074)
 export {

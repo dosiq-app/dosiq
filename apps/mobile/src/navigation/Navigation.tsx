@@ -51,6 +51,7 @@ import { syncDeviceActivity } from '../platform/telemetry/syncDeviceActivity'
 import { VersionGateOverlay } from '../platform/versionGate/VersionGateOverlay'
 import { StockTrackingProvider } from '@shared/hooks/useStockTracking'
 import { PushPrimerProvider } from '@platform/notifications/PushPrimerProvider'
+import { TakenTodayProvider } from '@treatments/takenToday/TakenTodayProvider'
 import { logScreenView, setUserId, logEvent } from '../platform/analytics/productAnalytics'
 import { EVENTS, SURFACES } from '../platform/analytics/analyticsEvents'
 import { ensureDeviceOwner } from '../platform/session/localDataWipe'
@@ -373,6 +374,8 @@ function NavigationTree({
     <StockTrackingProvider session={session}>
     {/* 120 E-3: preparo de notificação na raiz — abre só por chamada explícita (openPushPrimer). */}
     <PushPrimerProvider>
+    {/* 135 B: "Você já tomou hoje?" na raiz — o form volta e o onboarding troca de árvore ao salvar. */}
+    <TakenTodayProvider>
     <View style={styles.flex}>
     <NavigationContainer
       ref={navigationRef}
@@ -480,6 +483,7 @@ function NavigationTree({
       onConfirmed={() => { setRegularizationDeclined(false) }}
     />
     </View>
+    </TakenTodayProvider>
     </PushPrimerProvider>
     </StockTrackingProvider>
   )

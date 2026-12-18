@@ -4,8 +4,9 @@ import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'rea
 import * as LucideIcons from 'lucide-react-native'
 const { Check, Clock, XCircle } = LucideIcons as any
 import { colors, typography, shadows } from '@shared/styles/tokens'
-import { formatIntakeDose, daysAgoLabel, getRawNow } from '@dosiq/core'
+import { daysAgoLabel, getRawNow } from '@dosiq/core'
 import { useDisplayTimezone, DoseTimeText } from '@shared/timezone'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 /** Ícone de status da dose (helper de módulo — não conta p/ complexidade do componente). */
 function StatusIcon({ timelineStatus }) {
@@ -128,7 +129,7 @@ export default function DoseTimelineCard({ dose, onRegister, onSkip = null, busy
             {name}
           </Text>
           <Text style={[styles.dosage, isMuted && styles.mutedText]}>
-            {formatIntakeDose(protocol?.dosage_per_intake ?? 1, protocol?.intake_unit, medicine)}
+            {formatScreenIntakeDose(protocol?.dosage_per_intake ?? 1, protocol?.intake_unit, medicine)}
           </Text>
         </View>
 

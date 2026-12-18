@@ -137,11 +137,12 @@ describe('OnboardingConsentStep (S1)', () => {
   })
 
   it('opção 2 de estoque ⇒ marca conclusão e vai ao saldo', async () => {
-    const ctx = renderStep({ stockTracking: true })
+    const saved = { id: 'p-saved' }
+    const ctx = renderStep({ stockTracking: true, writeSetup: jest.fn(() => Promise.resolve({ remind: true, protocol: saved })) })
     await press(HEALTH_CONSENT_COPY.label)
     await press(COPY.cta)
     expect(ctx.markCompleted).toHaveBeenCalled()
-    expect(mockNav.navigate).toHaveBeenCalledWith('OnboardingStockInitialBalance')
+    expect(mockNav.navigate).toHaveBeenCalledWith('OnboardingStockInitialBalance', expect.objectContaining({ takenTodayProtocol: saved }))
   })
 
   it('variante empty ("Pular") ⇒ sem escrita de remédio, conclui', async () => {

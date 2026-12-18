@@ -8,6 +8,8 @@ import {
   WINDOW_DAYS,
   RENEWAL_THRESHOLD_DAYS,
 } from '../doseInstancePlanner'
+import { anchorFromApplication } from '../treatmentSetup'
+import { formatLocalDate } from '../../utils/dateUtils'
 import type { createDoseInstanceRepository } from '../../repositories/createDoseInstanceRepository'
 
 type Repo = ReturnType<typeof createDoseInstanceRepository>
@@ -253,5 +255,37 @@ describe('renewProtocolWindow (cron)', () => {
       await renewProtocolWindow({ tz: 'America/Sao_Paulo', protocol, doseInstanceRepo: repo, now: new Date('2026-05-10T00:00:00Z') })
       expect(repo.getGeneratedThrough).toHaveBeenCalledOnce()
     })
+  })
+})
+
+// Tratamento que começou ontem (dia da aplicação no passado): a dose de ontem não respondida não pode
+// nascer como ocorrência — senão o cron a marca perdida. Só o "já tomou?" materializa o passado.
+describe('início no passado (anchorFromApplication) não gera ocorrência retroativa', () => {
+  const tz = 'America/Sao_Paulo'
+  const pastStart = (frequency: string) => {
+    const today = formatLocalDate(new Date())
+    const yesterday = formatLocalDate(new Date(Date.now() - MS_DAY))
+    const anchor = anchorFromApplication({ applicationDate: yesterday, frequency, intervalDays: null, today })
+    return { ...protocol, frequency, ...anchor }
+  }
+  const scheduled = (repo: ReturnType<typeof makeRepo>) =>
+    repo.upsertMany.mock.calls.flatMap(([rows]) => rows as Array<{ scheduled_for: string }>).map((r) => Date.parse(r.scheduled_for))
+
+  it.each(['diário', 'semanal'])('%s: escrita do tratamento (resync) só gera de agora em diante', async (frequency) => {
+    const p = pastStart(frequency)
+    expect(Date.parse(`${p.start_date}T00:00:00Z`)).toBeLessThan(Date.now())
+    const repo = Object.assign(makeRepo(), { wipeFuturePending: vi.fn(async () => {}) })
+    const before = Date.now()
+    await resyncProtocolWindow({ tz, protocol: p, doseInstanceRepo: repo })
+    expect(scheduled(repo).length).toBeGreaterThan(0)
+    expect(scheduled(repo).every((t) => t >= before)).toBe(true)
+  })
+
+  it.each(['diário', 'semanal'])('%s: cron sem high-water-mark só gera de agora em diante', async (frequency) => {
+    const repo = makeRepo(null)
+    const before = Date.now()
+    await renewProtocolWindow({ tz, protocol: pastStart(frequency), doseInstanceRepo: repo, generatedThrough: null })
+    expect(scheduled(repo).length).toBeGreaterThan(0)
+    expect(scheduled(repo).every((t) => t >= before)).toBe(true)
   })
 })

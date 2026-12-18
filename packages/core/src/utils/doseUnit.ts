@@ -465,7 +465,24 @@ export function applicationCountText(qty: number | string | null | undefined): s
   return `${formatNumberPtBR(n)} ${n <= 1 ? 'aplicação' : 'aplicações'}`
 }
 
-export function formatIntakeDose(qty: number | string, intakeUnit: string | null | undefined, medicine: MedicineLike | null | undefined): string {
+/** Dispositivo de aplicação de um injetável, lido do catálogo (`penDeviceOf`); `null` = desconhecido. */
+export type PenDevice = 'caneta_unica' | 'caneta_multi' | 'frasco'
+
+export interface FormatIntakeDoseOptions {
+  /** Caneta ⇒ sem "(≈ N mL)": a caneta mede por clique/dose, não por volume. Omitido ou `null` ⇒ como sempre. */
+  device?: PenDevice | null
+}
+
+function isPen(device: PenDevice | null | undefined): boolean {
+  return device === 'caneta_unica' || device === 'caneta_multi'
+}
+
+export function formatIntakeDose(
+  qty: number | string,
+  intakeUnit: string | null | undefined,
+  medicine: MedicineLike | null | undefined,
+  options?: FormatIntakeDoseOptions,
+): string {
   const isLiquid = Boolean(medicine?.dosage_unit?.endsWith('/ml'))
   // Injetável sem unidade de dose (cadastro anterior à unidade na tomada) conta aplicações: ler como mL
   // viraria instrução de volume que a pessoa nunca informou.
@@ -485,6 +502,7 @@ export function formatIntakeDose(qty: number | string, intakeUnit: string | null
   const intake = intakeUnit || 'ml'
   const base = formatDose(qty, intake)
   if (intake === 'ml') return base
+  if (isPen(options?.device)) return base
   const numQty = Number(typeof qty === 'string' ? qty.replace(',', '.') : qty)
   const ml = doseToMl(numQty, intake, medicine?.units_per_ml, medicine?.dosage_per_pill)
   // doseToMl devolve a dose CRUA quando não há divisor (evita conversão fantasma) — nesse caso

@@ -10,7 +10,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { View, Text, StyleSheet, Pressable } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import * as LucideIcons from 'lucide-react-native'
-import { formatIntakeDose, formatMedicineFullName, parseISO, addDays, getTodayLocal, formatLocalDate, parseLocalDate, resolvePendingSwitch, resolveManualNextStep, resolveCurrentStep, nextStepStockCovers } from '@dosiq/core'
+import { formatMedicineFullName, parseISO, addDays, getTodayLocal, formatLocalDate, parseLocalDate, resolvePendingSwitch, resolveManualNextStep, resolveCurrentStep, nextStepStockCovers } from '@dosiq/core'
 import SectionCard from '@shared/components/ui/SectionCard'
 import EvolutionBadge from '@treatments/components/EvolutionBadge'
 import EvolutionPendingBanner from '@treatments/components/EvolutionPendingBanner'
@@ -23,6 +23,7 @@ import { navigateCrossTab } from '@navigation/navigateCrossTab'
 import { ROUTES } from '@navigation/routes'
 import { stockService } from '@stock/services/stockService'
 import type { LadderStepWithMedicine } from '@treatments/services/titrationService'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 const { Check, ArrowDownNarrowWide, Box } = LucideIcons as any
 
@@ -113,7 +114,7 @@ function _buildTimelineItem(
 ): TimelineStep {
   const medName = s.medicine?.name ?? 'Medicamento'
   const medFullName = formatMedicineFullName(s.medicine)
-  const doseLabel = formatIntakeDose(s.dose, s.intake_unit, s.medicine)
+  const doseLabel = formatScreenIntakeDose(s.dose, s.intake_unit, s.medicine)
   const continua = s.duration_days === null || s.duration_days === undefined
   const broken = s.medicine == null
 

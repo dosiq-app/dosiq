@@ -191,7 +191,7 @@ const LADDER_SELECT = `
   steps:titration_steps(
     id, titration_id, medicine_id, protocol_id, position, dose, intake_unit, duration_days,
     status, started_at, ended_at,
-    medicine:medicines(id, name, type, presentation, dosage_unit, dosage_per_pill, concentration_volume_ml, units_per_ml)
+    medicine:medicines(id, name, type, presentation, dosage_unit, dosage_per_pill, concentration_volume_ml, units_per_ml, anvisa_registration)
   )
 `
 
@@ -605,7 +605,7 @@ export async function confirmTitrationSwitch(stepId: string): Promise<ConfirmSwi
 // `dosage_unit LIKE '%/ml'` e injetável vira gotas.
 const PENDING_SWITCH_SELECT = `
   id, titration_id, position, status, started_at, duration_days, dose, intake_unit, protocol_id,
-  medicine:medicines(id, name, presentation, dosage_unit, dosage_per_pill, units_per_ml, concentration_volume_ml)
+  medicine:medicines(id, name, presentation, dosage_unit, dosage_per_pill, units_per_ml, concentration_volume_ml, anvisa_registration)
 `
 
 export interface PendingSwitchStep {
@@ -659,7 +659,7 @@ export async function getPendingSwitchSteps(): Promise<PendingSwitchStep[]> {
 // não do banco. É exatamente a classe do AP-300: o select é string, tsc/lint/teste não pegam.
 const SWITCH_OUTCOME_SELECT = `
   id, frequency, interval_days, time_schedule, weekdays, dosage_per_intake, intake_unit, active,
-  medicine:medicines(id, name, dosage_unit, dosage_per_pill, units_per_ml, presentation, concentration_volume_ml)
+  medicine:medicines(id, name, dosage_unit, dosage_per_pill, units_per_ml, presentation, concentration_volume_ml, anvisa_registration)
 `
 
 export interface SwitchOutcomeProtocol {

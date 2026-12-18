@@ -20,7 +20,6 @@ import {
 import {
   formatActiveIngredientFormula,
   isLiquidMedicine,
-  formatIntakeDose,
   isInjectable,
   INTAKE_UNIT_LABELS,
   getInjectionSiteLabel,
@@ -35,6 +34,7 @@ import { buildSiteEventProps, EMPTY_SITE_META } from '../utils/siteEventProps'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
 import { useOnlineStatus } from '@shared/hooks/useOnlineStatus'
 import { useKeyboardVisible } from '@shared/hooks/useKeyboardVisible'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 export default function DoseRegisterModal({
   visible,
@@ -234,7 +234,7 @@ export default function DoseRegisterModal({
           />
           {isLiquid ? (
             <Text style={styles.formulaHint}>
-              ✨ {formatIntakeDose(quantity || defaultQty, intakeUnit, medicine)}
+              ✨ {formatScreenIntakeDose(quantity || defaultQty, intakeUnit, medicine)}
             </Text>
           ) : medicine?.dosage_per_pill ? (
             <Text style={styles.formulaHint}>

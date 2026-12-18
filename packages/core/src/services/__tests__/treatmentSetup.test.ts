@@ -247,27 +247,23 @@ describe('describeTreatment — FR-011 (PO-125-8)', () => {
   })
 })
 
-describe('anchorFromApplication — AC2.5b', () => {
+describe('anchorFromApplication — o tratamento começa no dia escolhido', () => {
   // 2026-11-18 = quarta.
-  it('semanal: aplicação ontem (terça) ⇒ toda terça, começa hoje', () => {
+  it('semanal: aplicação ontem (terça) ⇒ toda terça, começa ontem', () => {
     expect(anchorFromApplication({ applicationDate: '2026-11-17', frequency: 'semanal', today: '2026-11-18' }))
-      .toEqual({ start_date: '2026-11-18', weekdays: ['terça'] })
+      .toEqual({ start_date: '2026-11-17', weekdays: ['terça'] })
   })
-  it('semanal: aplicação futura (sábado) ⇒ toda sábado, começa HOJE (em uso; smoke 18/11)', () => {
+  it('semanal: hoje ⇒ começa hoje; futura (sábado) ⇒ começa no sábado', () => {
+    expect(anchorFromApplication({ applicationDate: '2026-11-18', frequency: 'semanal', today: '2026-11-18' }))
+      .toEqual({ start_date: '2026-11-18', weekdays: ['quarta'] })
     expect(anchorFromApplication({ applicationDate: '2026-11-21', frequency: 'semanal', today: '2026-11-18' }))
-      .toEqual({ start_date: '2026-11-18', weekdays: ['sábado'] })
+      .toEqual({ start_date: '2026-11-21', weekdays: ['sábado'] })
   })
-  it('a cada 30 dias: aplicação ontem ⇒ próxima em 30 dias, nunca no passado', () => {
+  it('a cada 30 dias / dias alternados: a série parte da aplicação, mesmo no passado', () => {
     expect(anchorFromApplication({ applicationDate: '2026-11-17', frequency: 'intervalo_dias', intervalDays: 30, today: '2026-11-18' }))
-      .toEqual({ start_date: '2026-12-17', weekdays: [] })
-  })
-  it('dias alternados: aplicação anteontem ⇒ hoje', () => {
+      .toEqual({ start_date: '2026-11-17', weekdays: [] })
     expect(anchorFromApplication({ applicationDate: '2026-11-16', frequency: 'dias_alternados', today: '2026-11-18' }).start_date)
-      .toBe('2026-11-18')
-  })
-  it('a cada 30 dias: hoje ⇒ hoje', () => {
-    expect(anchorFromApplication({ applicationDate: '2026-11-18', frequency: 'intervalo_dias', intervalDays: 30, today: '2026-11-18' }).start_date)
-      .toBe('2026-11-18')
+      .toBe('2026-11-16')
   })
 })
 

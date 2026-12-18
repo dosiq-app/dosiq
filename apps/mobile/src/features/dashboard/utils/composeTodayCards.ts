@@ -18,8 +18,8 @@ import { ALERT_HOME, tierOfCandidate, type AlertCandidate, type AlertKind, type 
 
 export type { CardTier }
 
-// 2a (PO 21/11 Q1): Corrigir forma e Vincular no degrau 3, acima do widget, como o Confira.
-const SETUP_TIER: Record<SetupCardPick['kind'], CardTier> = { confira: 3, forma: 3, vincular: 3, falta: 5, cadastrado: 6 }
+// Corrigir forma, unidade da dose, frequência e Vincular no degrau 3, acima do widget, como o Confira.
+const SETUP_TIER: Record<SetupCardPick['kind'], CardTier> = { confira: 3, forma: 3, unidade: 3, frequencia: 3, vincular: 3, falta: 5, cadastrado: 6 }
 
 /** Último degrau que fica ACIMA da Semana do tratamento. */
 export const UPPER_MAX_TIER = 3

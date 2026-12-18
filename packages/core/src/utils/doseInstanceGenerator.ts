@@ -18,6 +18,7 @@
  */
 
 import {
+  addDays,
   getStartOfDayISO,
   getUserTime,
   formatLocalDate,
@@ -46,7 +47,7 @@ interface GeneratorProtocol {
   medicine_id?: string | null
 }
 
-type GeneratedInstance = {
+export type GeneratedInstance = {
   user_id?: string
   protocol_id?: string
   scheduled_for: string
@@ -359,4 +360,25 @@ export function generateInstances(
 
   instances.sort((a, b) => a.scheduled_for.localeCompare(b.scheduled_for))
   return instances
+}
+
+/**
+ * Ocorrências cujo horário já passou, de HOJE (no fuso do dono) — ou de ONTEM e hoje com `sinceYesterday`
+ * (tratamento recém-criado cuja aplicação foi ontem): o que a pergunta "já tomou?" pode marcar ao salvar.
+ * Nunca antes de ontem, nunca antes do início do tratamento, nunca depois de `now`.
+ * Tratamento inativo, sob demanda, sem horário ou com início futuro ⇒ [].
+ */
+export function generateTodayPastInstances(
+  protocol: (GeneratorProtocol & { active?: boolean | null }) | null | undefined,
+  now: Date | string | number,
+  tz: string,
+  titrationSteps?: TitrationStepLike[] | null,
+  { sinceYesterday = false }: { sinceYesterday?: boolean } = {}
+): GeneratedInstance[] {
+  if (!protocol || protocol.active === false) return []
+  const nowDate = toInstant(now)
+  if (Number.isNaN(nowDate.getTime())) return []
+  const today = formatLocalDate(getUserTime(nowDate, tz))
+  const firstDay = sinceYesterday ? formatLocalDate(addDays(today, -1)) : today
+  return generateInstances(protocol, buildScheduledFor(firstDay, 0, tz), nowDate, tz, titrationSteps)
 }

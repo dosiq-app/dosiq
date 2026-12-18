@@ -5,7 +5,8 @@
 // 1 aplicação de caneta em mg/UI) ou, na 1b, a TRANSCRIÇÃO da embalagem de dose única (concentração ×
 // volume da unidade — dado da caixa, não sugestão clínica; PO 2026-11-17/19).
 
-import { formatNumberPtBR, formatStrength } from '../utils/doseUnit'
+import { formatNumberPtBR, formatStrength, type PenDevice } from '../utils/doseUnit'
+import type { FrequencyContradiction } from './treatmentQuestions'
 import { PRESENTATION_LABELS, normalizeRegulatoryCategory } from '../schemas/medicineSchema'
 import { cleanFloat } from '../utils/formUtils'
 import { parseLocalDate, formatLocalDate, addDays, parseISO } from '../utils/dateUtils'
@@ -193,6 +194,7 @@ export type DosePlausibilityKind =
   | 'ml_looks_like_drops'
   | 'exceeds_injection_volume'
   | 'count_looks_high'
+  | 'single_use_pen_partial'
 
 export interface DosePlausibilityWarning {
   kind: DosePlausibilityKind
@@ -211,6 +213,8 @@ export interface DosePlausibilityInput {
   denominatorMl?: number | string | null
   /** Concentração por 1 mL (já normalizada), na mesma unidade de massa da dose (mg/mL p/ mg, UI/mL p/ UI). */
   concentrationMgPerMl?: number | string | null
+  /** Dispositivo do catálogo (`penDeviceOf`). Só `caneta_unica` liga o aviso de caneta de uso único. */
+  penDevice?: PenDevice | null
 }
 
 /**
@@ -300,6 +304,27 @@ function looksLikeMl(dose: number, unit: string, pen: number | null, denominator
   return pen !== null && dose < pen && dose <= 1
 }
 
+/**
+ * Caneta de uso único com dose abaixo do conteúdo: avisa, sem dizer como aplicar (fronteira SaMD).
+ * Dose ≤ 1 já coberta pelo "parece mL" (mesma leitura, outra causa provável) ⇒ um aviso só.
+ */
+function singleUsePenWarning(
+  device: PenDevice | null | undefined,
+  dose: number,
+  unit: string,
+  pen: number | null,
+  current: DosePlausibilityWarning[],
+): DosePlausibilityWarning | null {
+  // O conteúdo da caneta é massa (mg/UI): dose em mL ou gotas não se compara com ele.
+  const mass = unit.toLowerCase()
+  if (device !== 'caneta_unica' || (mass !== 'mg' && mass !== 'ui') || pen === null || pen <= 0 || dose >= pen) return null
+  if (current.some((w) => w.kind === 'looks_like_ml')) return null
+  return {
+    kind: 'single_use_pen_partial',
+    message: `Na caixa: caneta de uso único com ${formatNumberPtBR(pen)} ${unit}. ${formatNumberPtBR(dose)} ${unit} é menos que isso. Confira na receita quanto você aplica de cada vez.`,
+  }
+}
+
 export function checkDosePlausibility(input: DosePlausibilityInput): DosePlausibilityWarning[] {
   const warnings: DosePlausibilityWarning[] = []
   const dose = toNumber(input.dose)
@@ -328,6 +353,9 @@ export function checkDosePlausibility(input: DosePlausibilityInput): DosePlausib
       message: `Na caixa: ${formatNumberPtBR(pen as number)} mg / ${formatNumberPtBR(denominator as number)} mL. ${formatNumberPtBR(dose)} mg é bem menos que isso. Confira na receita quanto você aplica, em mg.`,
     })
   }
+
+  const partial = singleUsePenWarning(input.penDevice, dose, unit, pen, warnings)
+  if (partial) warnings.push(partial)
 
   const conc = toNumber(input.concentrationMgPerMl)
   const doseUnitLower = unit.toLowerCase()
@@ -565,22 +593,15 @@ export interface ApplicationAnchorInput {
 }
 
 /**
- * Converte o dia da aplicação na âncora do tratamento: semanal ⇒ o dia da semana daquela data;
- * dias alternados (N=2) / a cada N dias ⇒ a 1ª data ≥ hoje na série que passa pela aplicação. `start_date` nunca fica no
- * passado (o gerador criaria dose perdida retroativa). Pura (R-020).
+ * Converte o dia da aplicação na âncora do tratamento: o tratamento começa no dia escolhido (ontem, hoje ou
+ * futuro); semanal ⇒ o dia da semana daquela data; dias alternados / a cada N dias ⇒ a série parte dela.
+ * Início no passado não cria dose perdida: o planejador só gera de agora em diante, e a dose desse dia é
+ * perguntada ao salvar. Pura (R-020).
  */
 export function anchorFromApplication(i: ApplicationAnchorInput): { start_date: string; weekdays: string[] } {
   const applied = parseLocalDate(i.applicationDate)
-  const today = parseLocalDate(i.today)
-  if (i.frequency === 'semanal') {
-    // Smoke 18/11: semanal começa HOJE — o dia da semana já posiciona a dose (sem dose perdida até lá)
-    // e o tratamento fica "em uso" (alerta de estoque vale). Início futuro deixava "Programado" e mudo.
-    return { start_date: formatLocalDate(today), weekdays: [WEEKDAY_BY_INDEX[applied.getDay()]] }
-  }
-  const n = i.frequency === 'dias_alternados' ? 2 : i.intervalDays && i.intervalDays > 0 ? i.intervalDays : 1
-  let next = applied
-  while (next < today) next = addDays(next, n)
-  return { start_date: formatLocalDate(next), weekdays: [] }
+  const weekdays = i.frequency === 'semanal' ? [WEEKDAY_BY_INDEX[applied.getDay()]] : []
+  return { start_date: formatLocalDate(applied), weekdays }
 }
 
 // ── Dose pela embalagem (1b, FR-013 — simplificada pelo PO no smoke de 2026-11-19) ─────────────
@@ -721,6 +742,27 @@ function exceedsTypedVolume(t: CoherenceTreatmentInput, med: CoherenceMedicineIn
   return dose !== null && dose > INJECTION_MAX_TYPED_ML
 }
 
+/**
+ * Dispositivo de um injetável pelo registro no catálogo — nunca pelo nome.
+ * Volume de uma aplicação (`lv`) ⇒ caneta de uso único; doses do mostrador (`dd`) ⇒ caneta multidose;
+ * nenhum dos dois ⇒ frasco/ampola. Força casada pela concentração do cadastro; sem casar, só decide se
+ * todas as forças do registro concordam. Sem catálogo ou fora de injetável ⇒ `null` (desconhecido).
+ */
+export function penDeviceOf(
+  med: Pick<CoherenceMedicineInput, 'presentation' | 'dosage_per_pill' | 'dosage_unit'> | null | undefined,
+  entries: StrengthLike[] | null | undefined,
+): PenDevice | null {
+  if (!med || med.presentation !== 'injetavel' || !entries || entries.length === 0) return null
+  const deviceOfEntry = (e: StrengthLike): PenDevice => (e.lv ? 'caneta_unica' : e.dd?.length ? 'caneta_multi' : 'frasco')
+  const perMl = toNumber(med.dosage_per_pill)
+  const match = perMl !== null && perMl > 0
+    ? entries.find((e) => typeof e.d === 'number' && e.u === med.dosage_unit && near(e.d, perMl))
+    : undefined
+  if (match) return deviceOfEntry(match)
+  const devices = new Set(entries.map(deviceOfEntry))
+  return devices.size === 1 ? [...devices][0] : null
+}
+
 export function classifyCoherence(
   t: CoherenceTreatmentInput,
   med: CoherenceMedicineInput,
@@ -804,6 +846,8 @@ export const SETUP_WINDOW_DAYS = 14
 export type SetupCardPick =
   | { kind: 'confira'; protocolId: string; verdict: Extract<CoherenceVerdict, { status: 'incoerente' }> }
   | { kind: 'forma'; medicineId: string; protocolId: string; mismatch: FormMismatch }
+  | { kind: 'unidade'; protocolId: string }
+  | { kind: 'frequencia'; protocolId: string; contradiction: FrequencyContradiction }
   | { kind: 'vincular'; medicineId: string; protocolId: string }
   | { kind: 'falta'; medicineId: string }
   | { kind: 'cadastrado'; protocolId: string }
@@ -815,6 +859,10 @@ export interface PickSetupCardInput {
   formMismatches?: Record<string, FormMismatch | null | undefined>
   /** 2a (FR-037): remédios sem código que casam com a lista, já SEM os dispensados. */
   linkCandidateIds?: Iterable<string>
+  /** Fatia B (AC5.1): tratamentos que perguntam a unidade da dose, já SEM os respondidos. */
+  unitQuestionIds?: Iterable<string>
+  /** Fatia B (AC6.1): frequência que contradiz a molécula, já SEM os dispensados. */
+  frequencyContradictions?: Record<string, FrequencyContradiction | null | undefined>
   /** Tratamentos com algum registro na janela carregada. */
   loggedProtocolIds: Iterable<string>
   /** Veredito por tratamento já SEM os confirmados neste aparelho. */
@@ -840,9 +888,21 @@ function isRecent(createdAt: string | null | undefined, today: string): boolean 
 }
 
 /**
- * Um card por vez: Confira > Corrigir forma > Vincular > Falta 1 passo > Tratamento cadastrado (AC6.6 ·
+ * Um card por vez: Confira > Corrigir forma > Unidade da dose > Frequência > Vincular > Falta 1 passo >
+ * Tratamento cadastrado (AC6.6 ·
  * FR-043). Confira, Corrigir forma e Vincular não têm limite de idade (miram o cadastro legado).
  */
+/** Fatia B: unidade da dose antes da frequência (a unidade muda como a dose se lê). */
+function pickQuestionCard(i: PickSetupCardInput): SetupCardPick | null {
+  const unitIds = new Set(i.unitQuestionIds ?? [])
+  const unitAsk = i.protocols.find((p) => unitIds.has(p.id))
+  if (unitAsk) return { kind: 'unidade', protocolId: unitAsk.id }
+  const contradicted = i.protocols.find((p) => !!i.frequencyContradictions?.[p.id])
+  return contradicted
+    ? { kind: 'frequencia', protocolId: contradicted.id, contradiction: i.frequencyContradictions?.[contradicted.id] as FrequencyContradiction }
+    : null
+}
+
 export function pickSetupCard(i: PickSetupCardInput): SetupCardPick | null {
   for (const p of i.protocols) {
     const v = i.verdicts[p.id]
@@ -852,6 +912,8 @@ export function pickSetupCard(i: PickSetupCardInput): SetupCardPick | null {
     const mismatch = p.medicine_id ? i.formMismatches?.[p.medicine_id] : null
     if (mismatch) return { kind: 'forma', medicineId: p.medicine_id as string, protocolId: p.id, mismatch }
   }
+  const question = pickQuestionCard(i)
+  if (question) return question
   const linkable = new Set(i.linkCandidateIds ?? [])
   const toLink = linkable.size > 0 ? i.protocols.find((p) => !!p.medicine_id && linkable.has(p.medicine_id)) : undefined
   if (toLink) return { kind: 'vincular', medicineId: toLink.medicine_id as string, protocolId: toLink.id }

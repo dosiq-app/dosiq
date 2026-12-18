@@ -15,7 +15,6 @@ import { View, Text, Pressable, StyleSheet } from 'react-native'
 import * as LucideIcons from 'lucide-react-native'
 const { ChevronsUpDown } = LucideIcons as any
 import {
-  formatIntakeDose,
   formatLocalDate,
   getRawNow,
   parseTimestamp,
@@ -59,6 +58,7 @@ import {
 import { treatmentSetupRows } from '@dashboard/utils/setupCopy'
 import { moduleConcentration, widgetMeasure } from '@dashboard/utils/trackedSelection'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 type Props = {
   userId: string | null
@@ -196,11 +196,9 @@ function useWeekDoseView({ protocol, isWedge, userId, timezone, today, reloadKey
   // eslint-disable-next-line react-hooks/exhaustive-deps -- reloadKey reavalia o "agora"
   const earlyAnchor = useMemo(() => (doseEligible && !isDaily ? resolveEarlyAnchorInstance(dose.upcoming, getRawNow()) : null), [doseEligible, isDaily, dose.upcoming, reloadKey, nowKey])
   const evolution = useMemo(() => evolutionRowCopy(dose.ladder, today, timezone), [dose.ladder, today, timezone])
-  const evolutionOpen = useMemo(
-    () => evolutionDetail(dose.ladder, nextDay, cadence, timezone, today, isDaily ? 'daily' : 'weekly'),
-    [dose.ladder, nextDay, cadence, timezone, today, isDaily]
-  )
-  const nextDoseLabel = protocol ? formatIntakeDose(protocol.dosage_per_intake, protocol.intake_unit, protocol.medicine) || null : null
+  // Sem memo: o rótulo da dose depende do catálogo de canetas, que chega depois e redesenha a tela.
+  const evolutionOpen = evolutionDetail(dose.ladder, nextDay, cadence, timezone, today, isDaily ? 'daily' : 'weekly')
+  const nextDoseLabel = protocol ? formatScreenIntakeDose(protocol.dosage_per_intake, protocol.intake_unit, protocol.medicine) || null : null
   return { doseEligible, injectable, daily, dose, doseSummary, earlyAnchor, evolution, evolutionOpen, nextDoseLabel, todayOpen }
 }
 

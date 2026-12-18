@@ -7,6 +7,20 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Tratamento novo: perguntas que faltavam e "Você já tomou hoje?" (spec 135, Fatia B — mobile + core + banco)
+
+- **Mobile** (`Added`, **patch interno** `0.35.6 → 0.35.7` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314: perguntas e tela novas); `Store Note Readiness: sim`):
+  - Ao salvar um tratamento cujo horário de hoje já passou, o app pergunta se a dose já foi tomada ("aplicada", para injetável): "Já tomou a dose das 08:00 de hoje?". Tratamento novo também pergunta pela dose de ontem ("Já aplicou a dose de ontem, às 20:00?"). A folha mostra no topo qual tratamento foi criado ou atualizado (nome · dose · frequência) e só fecha pelas respostas. Com um horário, "Sim, já tomei" (ou "apliquei") registra a dose; com vários, a pessoa marca quais já fez (nenhum vem marcado). "Não tomei, começo pela próxima" segue sem registrar. Ao editar, só pergunta se a agenda mudou e se a dose de hoje ainda não foi registrada. Com controle de estoque ligado: no onboarding e no tratamento novo cujo remédio ainda não tem saldo, a dose registrada não desconta estoque (o saldo lançado já vem sem ela); com saldo em uso, desconta como qualquer tomada; ao editar um tratamento cujo remédio está sem saldo, a pergunta não aparece. Se o registro falhar, a ocorrência criada para ele é desfeita e não vira dose perdida.
+  - No fim do onboarding a mesma pergunta aparece — depois do saldo inicial, quando há controle de estoque.
+  - Tratamento com dia de aplicação escolhido (ontem, hoje ou outra data) passa a começar nesse dia.
+  - Hoje: injetável com dose sem unidade ganha um card que pergunta se o número é em mg/UI ou em aplicações; GLP-1 com frequência incoerente (semanal que não é semanal, ou várias vezes na semana) ganha um card "Ajustar" / "Está certo" — o app não propõe valor.
+  - Depois de "Não é" no vínculo com a base, injetável sem princípio ativo nem classe pergunta (opções uma por linha): Tirzepatida, Semaglutida ou "Outro / não sei" — só quando o remédio proposto pela base é uma das duas ou o tratamento é semanal ou mais espaçado.
+  - Canetas do catálogo: as telas de dose (inclusive a lista de Tratamentos e a escada) deixam de mostrar "(≈ mL)"; caneta de uso único com dose menor que o conteúdo ganha aviso para conferir na receita.
+  - Analytics: `setup_dose_unit_answered`, `setup_molecule_declared`, `taken_today_answered` — só categorias, nunca nome, dose ou molécula.
+- **Core** (`@dosiq/core`): `generateTodayPastInstances`, `findByProtocolAt`, `penDeviceOf` e as regras das perguntas (`needsDoseUnitQuestion`, `moleculeOf`, `frequencyContradiction`).
+- **Banco** (`Security`): RLS de `dose_instances` passa a exigir que tratamento, remédio e registro referenciados sejam da mesma conta (migração `20261216_135_b_dose_instances_reference_ownership`).
+- **Banco**: função `register_past_dose_atomic` registra a dose de hoje já passada sem consumir estoque. Recebe só a conta e a ocorrência: tratamento, remédio, dose e horário saem da própria ocorrência, que precisa ser da conta, estar pendente e ter horário nas últimas 48 h. Só `authenticated` executa (migração `20261217_135_b_register_past_dose_atomic`).
+
 ### Detalhe do tratamento: pressão e glicemia por etapa (spec 122, Fatia B — mobile + core)
 
 - **Mobile** (`Added`, **patch interno** `0.35.5 → 0.35.6` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314: card novo no detalhe do tratamento); `Store Note Readiness: sim`):

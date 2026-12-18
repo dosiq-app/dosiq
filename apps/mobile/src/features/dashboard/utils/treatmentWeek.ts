@@ -3,7 +3,6 @@ import {
   BIOMARKER_PLAUSIBLE_RANGES,
   daysDifference,
   normalizeIntervalDays,
-  formatIntakeDose,
   formatLocalDate,
   getEvolutionBadge,
   getRawNow,
@@ -14,6 +13,7 @@ import {
   resolvePendingSwitch,
   shiftDay,
 } from '@dosiq/core'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 export type WeightWindow = '7d' | '30d' | 'treatment'
 
@@ -161,7 +161,7 @@ function ddmm(day: string): string {
 }
 
 function stepDose(step: any): string {
-  return formatIntakeDose(step?.dose, step?.intake_unit, step?.medicine) || ''
+  return formatScreenIntakeDose(step?.dose, step?.intake_unit, step?.medicine) || ''
 }
 
 export type EvolutionCopy = { key: 'em_evolucao' | 'estavel' | 'aguardando'; primary: string; secondary: string }

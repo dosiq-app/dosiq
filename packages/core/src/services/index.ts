@@ -127,6 +127,7 @@ export {
   derivePenDose,
   dialDosesFromText,
   classifyCoherence,
+  penDeviceOf,
   coherenceKey,
   pickSetupCard,
   SETUP_WINDOW_DAYS,
@@ -306,3 +307,5 @@ export type {
 
 // Relatórios de adesão: janelas locais, elegibilidade, detectores e copy
 export * from './adherenceReports/index'
+export { needsDoseUnitQuestion, moleculeOf, frequencyContradiction } from './treatmentQuestions'
+export type { GlpMolecule, FrequencyContradiction, QuestionProtocolInput, QuestionMedicineInput } from './treatmentQuestions'

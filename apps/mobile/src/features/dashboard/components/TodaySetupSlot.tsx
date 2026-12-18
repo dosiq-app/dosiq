@@ -23,8 +23,15 @@ import { MedicineAnvisaSheet } from '@medications/components/MedicineAnvisaSheet
 import FormChangeSheet from '@medications/components/FormChangeSheet'
 import { useSetupLink } from '@dashboard/hooks/useSetupLink'
 import { useToast } from '@shared/components/feedback/Toast'
+import { useSetupQuestions } from '@dashboard/hooks/useSetupQuestions'
+import type { MoleculeChoice } from '@dashboard/utils/setupQuestions'
 
 
+
+/** Card de outra entidade ⇒ componente novo (o passo do "Não é" não vaza para o próximo remédio). */
+function cardKey(card: NonNullable<TodaySetupState['card']>): string {
+  return `${card.kind}:${card.kind === 'falta' ? card.medicineId : card.protocolId}`
+}
 
 interface TodaySetupSlotProps {
   setup: TodaySetupState
@@ -73,6 +80,7 @@ export default function TodaySetupSlot({ setup, protocols, today, nowTime, refre
     medicine, protocols, run, update: medicineMutation.update, refresh, openSheet: openLinkSheet, closeSheet, notify,
   })
   const focused = useIsFocused()
+  const questions = useSetupQuestions({ setup, run, updateProtocol: protocolMutation.update, updateMedicine: medicineMutation.update })
 
   // RC6 #973 (HIGH): "Revisar" navega para a aba Tratamentos e o Modal do PRÓXIMO item cobria o form. A folha
   // só aparece com a Hoje em foco, e independe do card (o reload do foco pode zerá-lo com a fila ainda cheia).
@@ -119,6 +127,7 @@ export default function TodaySetupSlot({ setup, protocols, today, nowTime, refre
   return (
     <>
       <SetupCard
+        key={cardKey(card)}
         card={card}
         protocol={protocol}
         medicine={medicine}
@@ -139,6 +148,9 @@ export default function TodaySetupSlot({ setup, protocols, today, nowTime, refre
         onFixForm={() => { void fixForm() }}
         onKeepForm={() => { void setup.confirmForm() }}
         onKeepDose={() => { void keep() }}
+        onDoseUnit={(unitClass) => { void questions.answerDoseUnit(unitClass) }}
+        onKeepFrequency={() => { void setup.keepFrequency() }}
+        onDeclareMolecule={(choice: MoleculeChoice) => { void questions.declareMolecule(choice) }}
       />
       {sheet === 'link' && medicine ? (
         <MedicineAnvisaSheet

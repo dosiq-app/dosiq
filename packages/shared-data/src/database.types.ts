@@ -2008,6 +2008,10 @@ export type Database = {
         }
         Returns: Json
       }
+      register_past_dose_atomic: {
+        Args: { p_dose_instance_id: string; p_user_id: string }
+        Returns: Json
+      }
       report_dose_days: {
         Args: { p_from: string; p_to: string }
         Returns: {

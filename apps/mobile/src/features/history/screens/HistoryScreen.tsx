@@ -17,6 +17,7 @@ import MeasureDetailSheet from '@features/measures/components/MeasureDetailSheet
 import MeasureLogSheet from '@features/measures/components/MeasureLogSheet'
 import { measuresRepo } from '@features/measures/services/measuresRepo'
 import { useToast } from '@shared/components/feedback/Toast'
+import { usePenDeviceSubscription } from '@shared/hooks/usePenDevice'
 
 const WEEK_DAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado']
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
@@ -27,6 +28,7 @@ function formatDayHeader(dateStr) {
 }
 
 export default function HistoryScreen() {
+  usePenDeviceSubscription()
   const navigation = useNavigation()
   const route = useRoute<any>()
   const { show } = useToast()
