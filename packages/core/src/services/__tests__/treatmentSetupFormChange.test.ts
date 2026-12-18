@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { convertCountDoseOnFormChange, strengthClassChanged, classCodeOrigin } from '../treatmentSetup'
+import { convertCountDoseOnFormChange, strengthClassChanged, classCodeOrigin, doseCountKey, doseCountChanged } from '../treatmentSetup'
 
 // Mounjaro 2,5 mg dose única: 5 mg/mL × 0,5 mL (sidecar: d=5, u=mg/ml, lv=0,5, dd=[]).
 const ENTRY = { d: 5, u: 'mg/ml', lv: 0.5, amb: false, dd: [] as number[] }
@@ -142,5 +142,103 @@ describe('strengthEntriesAtPosition — C1 (PO-135-7)', () => {
     expect(strengthEntriesAtPosition(strengths, 2)).toEqual([])
     expect(strengthEntriesAtPosition(strengths, -1)).toEqual([])
     expect(strengthEntriesAtPosition(strengths, null)).toEqual([])
+  })
+})
+
+describe('doseCountKey / doseCountChanged', () => {
+  describe('doseCountKey', () => {
+    it.each([
+      ['comprimido', undefined, 'solido'],
+      ['capsula', 'mg', 'solido'],
+      ['pomada', undefined, 'topico'],
+      ['spray', 'un', 'topico'],
+      ['outro', null, 'topico'],
+      [null, undefined, 'topico'],
+      [undefined, undefined, 'topico'],
+      ['', undefined, 'topico'],
+      ['liquido', 'mg/ml', 'liquido'],
+      ['liquido', 'ui/ml', 'liquido'],
+      ['liquido', null, 'liquido'],
+      ['injetavel', 'mg', 'injetavel:aplicacao'],
+      ['injetavel', 'mcg', 'injetavel:aplicacao'],
+      ['injetavel', 'ui', 'injetavel:aplicacao'],
+      ['injetavel', 'UI', 'injetavel:aplicacao'],
+      ['injetavel', 'mg/ml', 'injetavel:mg'],
+      ['injetavel', 'mg/mL', 'injetavel:mg'],
+      ['injetavel', 'ui/ml', 'injetavel:UI'],
+      ['injetavel', 'UI/mL', 'injetavel:UI'],
+      ['injetavel', null, null],
+      ['injetavel', undefined, null],
+      ['injetavel', '', null],
+      ['injetavel', 'g', null],
+      ['injetavel', 'un', null],
+      ['adesivo', 'mg', null],
+    ])('(%s, %s) ⇒ %s', (presentation, dosageUnit, expected) => {
+      expect(doseCountKey(presentation, dosageUnit)).toBe(expected)
+    })
+  })
+
+  describe('doseCountChanged', () => {
+    it('trocas silenciosas devolvem false', () => {
+      expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, { presentation: 'capsula', dosage_unit: 'mg' })).toBe(false)
+      expect(doseCountChanged({ presentation: 'capsula', dosage_unit: 'mcg' }, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(false)
+
+      const topical = ['pomada', 'spray', 'outro', null] as const
+      for (const a of topical) {
+        for (const b of topical) {
+          expect(doseCountChanged({ presentation: a }, { presentation: b })).toBe(false)
+        }
+      }
+
+      expect(doseCountChanged({ presentation: 'liquido', dosage_unit: 'mg/ml' }, { presentation: 'liquido', dosage_unit: 'ui/ml' })).toBe(false)
+      expect(doseCountChanged({ presentation: 'liquido', dosage_unit: 'ui/ml' }, { presentation: 'liquido', dosage_unit: 'mg/ml' })).toBe(false)
+
+      const injInteiro = ['mg', 'mcg', 'ui'] as const
+      for (const a of injInteiro) {
+        for (const b of injInteiro) {
+          expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: a }, { presentation: 'injetavel', dosage_unit: b })).toBe(false)
+        }
+      }
+
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg/ml' }, { presentation: 'injetavel', dosage_unit: 'mg/ml' })).toBe(false)
+    })
+
+    it('mudanças de família ou casos indetermináveis devolvem true', () => {
+      expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, { presentation: 'liquido', dosage_unit: 'mg/ml' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'liquido', dosage_unit: 'mg/ml' }, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(true)
+
+      expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, { presentation: 'injetavel', dosage_unit: 'mg' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg' }, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, { presentation: 'injetavel', dosage_unit: 'mg/ml' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg/ml' }, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(true)
+
+      expect(doseCountChanged({ presentation: 'liquido', dosage_unit: 'mg/ml' }, { presentation: 'injetavel', dosage_unit: 'mg/ml' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg/ml' }, { presentation: 'liquido', dosage_unit: 'mg/ml' })).toBe(true)
+
+      expect(doseCountChanged({ presentation: 'spray', dosage_unit: 'un' }, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, { presentation: 'spray', dosage_unit: 'un' })).toBe(true)
+
+      for (const other of ['pomada', 'spray', 'outro', null] as const) {
+        expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg' }, { presentation: other })).toBe(true)
+        expect(doseCountChanged({ presentation: other }, { presentation: 'injetavel', dosage_unit: 'mg' })).toBe(true)
+      }
+
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg' }, { presentation: 'injetavel', dosage_unit: 'mg/ml' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg/ml' }, { presentation: 'injetavel', dosage_unit: 'mg' })).toBe(true)
+
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg/ml' }, { presentation: 'injetavel', dosage_unit: 'ui/ml' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'ui/ml' }, { presentation: 'injetavel', dosage_unit: 'mg/ml' })).toBe(true)
+
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: null }, { presentation: 'injetavel', dosage_unit: 'mg' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'injetavel', dosage_unit: 'mg' }, { presentation: 'injetavel', dosage_unit: null })).toBe(true)
+
+      expect(doseCountChanged({ presentation: 'adesivo', dosage_unit: 'mg' }, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, { presentation: 'adesivo', dosage_unit: 'mg' })).toBe(true)
+
+      expect(doseCountChanged(null, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, null)).toBe(true)
+      expect(doseCountChanged(undefined, { presentation: 'comprimido', dosage_unit: 'mg' })).toBe(true)
+      expect(doseCountChanged({ presentation: 'comprimido', dosage_unit: 'mg' }, undefined)).toBe(true)
+    })
   })
 })

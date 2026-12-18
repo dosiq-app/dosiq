@@ -1108,6 +1108,64 @@ export function strengthClassChanged(before: string | null | undefined, after: s
   return a !== null && b !== null && a !== b
 }
 
+export type DoseCountKey =
+  | 'solido'
+  | 'topico'
+  | 'liquido'
+  | 'injetavel:aplicacao'
+  | 'injetavel:mg'
+  | 'injetavel:UI'
+
+export interface DoseCountMedicineLike {
+  presentation?: string | null
+  dosage_unit?: string | null
+}
+
+const STATIC_COUNT_KEYS: Record<Exclude<SetupPresentation, 'injetavel'>, DoseCountKey> = {
+  comprimido: 'solido',
+  capsula: 'solido',
+  pomada: 'topico',
+  spray: 'topico',
+  outro: 'topico',
+  liquido: 'liquido',
+}
+
+function injectableCountKey(dosageUnit: string | null | undefined): DoseCountKey | null {
+  const unit = typeof dosageUnit === 'string' ? dosageUnit.trim().toLowerCase() : ''
+  if (injectableUseFromUnit(unit) === 'inteiro') return 'injetavel:aplicacao'
+  if (unit === 'mg/ml') return 'injetavel:mg'
+  if (unit === 'ui/ml') return 'injetavel:UI'
+  return null
+}
+
+/**
+ * Família de contagem da dose de um remédio, derivada da forma e da unidade da dosagem.
+ * Formas sem unidade determinável ou desconhecidas devolvem null para falha fechada.
+ */
+export function doseCountKey(
+  presentation: string | null | undefined,
+  dosageUnit?: string | null,
+): DoseCountKey | null {
+  if (!presentation) return 'topico'
+  if (!PRESENTATION_SET.has(presentation)) return null
+  if (presentation === 'injetavel') return injectableCountKey(dosageUnit)
+  return STATIC_COUNT_KEYS[presentation as Exclude<SetupPresentation, 'injetavel'>]
+}
+
+/**
+ * Indica se a edição mudou em que a dose do tratamento é contada.
+ * Indeterminável em qualquer lado devolve true (falha fechada).
+ */
+export function doseCountChanged(
+  before: DoseCountMedicineLike | null | undefined,
+  after: DoseCountMedicineLike | null | undefined,
+): boolean {
+  if (!before || !after) return true
+  const a = doseCountKey(before.presentation, before.dosage_unit)
+  const b = doseCountKey(after.presentation, after.dosage_unit)
+  return a === null || b === null || a !== b
+}
+
 export interface FormChangeConversionInput {
   before: { presentation?: string | null; dosage_per_pill?: number | string | null; dosage_unit?: string | null } | null | undefined
   after: { presentation?: string | null; dosage_per_pill?: number | string | null; dosage_unit?: string | null; concentration_volume_ml?: number | string | null } | null | undefined

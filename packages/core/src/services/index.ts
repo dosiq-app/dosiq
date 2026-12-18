@@ -133,6 +133,8 @@ export {
   SETUP_WINDOW_DAYS,
   diffCatalogBox,
   strengthClassChanged,
+  doseCountKey,
+  doseCountChanged,
   convertCountDoseOnFormChange,
   classCodeOrigin,
   entriesHaveDose,
@@ -167,6 +169,8 @@ export type {
   FormMismatch,
   InjectableUse,
   SetupDefaultsOptions,
+  DoseCountKey,
+  DoseCountMedicineLike,
 } from './treatmentSetup'
 
 // Medida × etapa do tratamento (contrato 069 FR-010/FR-012; criado pela 097 DS-7)

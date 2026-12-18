@@ -7,6 +7,13 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Revisão de troca de forma: avisa só quando a unidade da dose muda (spec 142 — mobile + core)
+
+- **Mobile** (`Fixed`, **patch interno** `0.35.7 → 0.35.8` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** no trem `v0.36.0` (elegível a OTA por R-314 §1, mas entra na `main` do trem aberto); `Store Note Readiness: sim`):
+  - Corrigir a forma de um medicamento entre equivalentes (comprimido ↔ cápsula, pomada/spray/outro) ou alterar a concentração de líquidos (mg/mL ↔ UI/mL) deixa de abrir a folha de revisão da dose sem necessidade.
+  - A folha continua abrindo sempre que a mudança altera o sentido da dose (por exemplo, comprimido ↔ líquido, qualquer troca envolvendo injetável ou mudança entre `mg/mL` e `UI/mL` em injetáveis que dividem) ou quando surge um novo aviso de plausibilidade.
+- **Core** (`@dosiq/core`): `doseCountKey` e `doseCountChanged` (`DoseCountKey`, `DoseCountMedicineLike`) em `treatmentSetup.ts`, fonte única da família de contagem da dose.
+
 ### Tratamento novo: perguntas que faltavam e "Você já tomou hoje?" (spec 135, Fatia B — mobile + core + banco)
 
 - **Mobile** (`Added`, **patch interno** `0.35.6 → 0.35.7` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** (R-314: perguntas e tela novas); `Store Note Readiness: sim`):
