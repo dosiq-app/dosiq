@@ -9,6 +9,7 @@
 --   4. ocorrência de 3 dias atrás               ⇒ P0001
 --   4b. ocorrência de 30 h atrás (ontem)        ⇒ registra
 --   5. conta B chamando para a ocorrência de A  ⇒ 'Acesso não autorizado'
+--   5b. authenticated sem `sub` no JWT          ⇒ 'Acesso não autorizado'
 --   6. delete_dose_log_atomic do log do caso 1  ⇒ saldo inalterado (nada a repor)
 
 CREATE TEMP TABLE t135p ON COMMIT DROP AS
@@ -34,6 +35,23 @@ BEGIN
   END;
 END $$;
 GRANT EXECUTE ON FUNCTION pg_temp.as_user(uuid, text) TO authenticated;
+
+-- JWT authenticated SEM `sub`: auth.uid() = NULL.
+CREATE FUNCTION pg_temp.as_no_sub(stmt text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE r text;
+BEGIN
+  PERFORM set_config('request.jwt.claims', json_build_object('role', 'authenticated')::text, true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  BEGIN
+    EXECUTE stmt INTO r;
+    EXECUTE 'RESET ROLE';
+    RETURN coalesce(r, 'ok');
+  EXCEPTION WHEN OTHERS THEN
+    EXECUTE 'RESET ROLE';
+    RETURN 'err:' || SQLERRM;
+  END;
+END $$;
+GRANT EXECUTE ON FUNCTION pg_temp.as_no_sub(text) TO authenticated;
 
 DO $$
 DECLARE
@@ -87,6 +105,10 @@ BEGIN
   -- 5
   r := pg_temp.as_user(t.b_uid, format('SELECT (public.register_past_dose_atomic(%L, %L))->>''id''', t.a_uid, i_future));
   IF r NOT LIKE 'err:Acesso não autorizado%' THEN RAISE EXCEPTION 'FALHA 5: outra conta passou (%)', r; END IF;
+
+  -- 5b
+  r := pg_temp.as_no_sub(format('SELECT (public.register_past_dose_atomic(%L, %L))->>''id''', t.a_uid, i_future));
+  IF r NOT LIKE 'err:Acesso não autorizado%' THEN RAISE EXCEPTION 'FALHA 5b: sem sub passou (%)', r; END IF;
 
   -- 6
   r := pg_temp.as_user(t.a_uid, format('SELECT public.delete_dose_log_atomic(%L, %L)::text', t.a_uid, v_log));

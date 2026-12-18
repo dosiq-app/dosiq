@@ -10,7 +10,7 @@ import { useState } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
 import * as LucideIcons from 'lucide-react-native'
-import { formatNumberPtBR, injectionVolumeText, normalizeText } from '@dosiq/core'
+import { applicationCountText, formatNumberPtBR, injectionVolumeText, normalizeText } from '@dosiq/core'
 import { boxText, linkReasonText, treatmentDoseLine, scheduleQuestion, formLabel, treatmentSetupLine, concentrationLabel } from '@dashboard/utils/setupCopy'
 import type { SetupCardPick } from '@dosiq/core'
 import { asksMolecule, massUnitFor, type MoleculeChoice } from '@dashboard/utils/setupQuestions'
@@ -307,7 +307,7 @@ function UnitCard({ protocol, medicine, onDoseUnit, emphasis }: SetupCardProps) 
       </View>
       <View style={[styles.buttons, styles.decide]}>
         <Button kind={main(emphasis)} label={`${dose} ${mass}`} onPress={() => onDoseUnit?.('mass')} testID="setup-unit-mass" />
-        <Button kind={main(emphasis)} label={`${dose} ${Number(protocol?.dosage_per_intake) <= 1 ? 'aplicação' : 'aplicações'}`} onPress={() => onDoseUnit?.('count')} testID="setup-unit-count" />
+        <Button kind={main(emphasis)} label={applicationCountText(protocol?.dosage_per_intake)} onPress={() => onDoseUnit?.('count')} testID="setup-unit-count" />
       </View>
     </Shell>
   )

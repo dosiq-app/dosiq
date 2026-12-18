@@ -40,7 +40,7 @@ END $$;
 GRANT EXECUTE ON FUNCTION pg_temp.as_a(text) TO authenticated;
 
 DO $$
-DECLARE t t135b%ROWTYPE; r text;
+DECLARE t t135b%ROWTYPE; r text; tol int;
 BEGIN
   SELECT * INTO t FROM t135b;
   IF t.a_uid IS NULL THEN RAISE EXCEPTION 'FALHA 0: sem par de contas no banco'; END IF;
@@ -59,6 +59,14 @@ BEGIN
   r := pg_temp.as_a(format($q$INSERT INTO public.dose_instances (user_id, protocol_id, medicine_id, scheduled_for, expected_dose, status)
        VALUES (%L, %L, %L, '2099-01-01T10:00:00Z', 1, 'pending')$q$, t.a_uid, t.a_protocol, t.a_medicine));
   IF r <> 'ok' THEN RAISE EXCEPTION 'FALHA 4: insert legítimo barrado'; END IF;
+
+  -- 5: UPDATE legítimo do dono (referências próprias) passa e grava — a policy filtra em silêncio, então confere a linha.
+  SELECT tolerance_minutes INTO tol FROM public.dose_instances WHERE id = t.a_instance;
+  r := pg_temp.as_a(format($q$UPDATE public.dose_instances SET tolerance_minutes = %s WHERE id = %L$q$, coalesce(tol, 0) + 1, t.a_instance));
+  IF r <> 'ok' THEN RAISE EXCEPTION 'FALHA 5: update legítimo barrado'; END IF;
+  IF (SELECT tolerance_minutes FROM public.dose_instances WHERE id = t.a_instance) IS DISTINCT FROM coalesce(tol, 0) + 1 THEN
+    RAISE EXCEPTION 'FALHA 5: update legítimo não gravou';
+  END IF;
 
   RAISE EXCEPTION 'TESTE 135 B OK';
 END $$;

@@ -69,8 +69,9 @@ async function resolveInlinePlan(planField, show) {
 
 /** Depois de salvar: primeiro "já tomou hoje?", depois o preparo de push — um de cada vez, sem segurar o submit. */
 async function followUpAfterSave(askToday: (() => Promise<void>) | null, primer: (() => Promise<unknown>) | null): Promise<void> {
-  if (askToday) await askToday()
-  if (primer) await primer()
+  // Falha da pergunta não pode engolir o preparo de push (nem virar rejeição sem dono).
+  if (askToday) await askToday().catch(() => {})
+  if (primer) await primer().catch(() => {})
 }
 
 export function useProtocolFormSubmit({ editId, existing = null, form, medicine = null, planField, mutation, show, onValidateFail }) {

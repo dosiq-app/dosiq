@@ -31,8 +31,9 @@ DECLARE
   v_scheduled_for timestamptz;
   v_expected numeric;
 BEGIN
-  IF auth.role() = 'anon'
-     OR (auth.role() = 'authenticated' AND auth.uid() <> p_user_id) THEN
+  -- Allowlist fechada: só service_role, ou authenticated com sub igual ao dono. Papel/sub ausente (NULL) bloqueia.
+  IF auth.role() IS DISTINCT FROM 'service_role'
+     AND (auth.role() IS DISTINCT FROM 'authenticated' OR auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM p_user_id) THEN
     RAISE EXCEPTION 'Acesso não autorizado';
   END IF;
 

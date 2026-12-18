@@ -43,8 +43,6 @@ const mockLogEvent = jest.fn()
 jest.mock('@platform/analytics/productAnalytics', () => ({ logEvent: (...a: any[]) => mockLogEvent(...a) }))
 
 import TodaySetupSlot from '../TodaySetupSlot'
-import { navigateCrossTab } from '@navigation/navigateCrossTab'
-import { ROUTES } from '@navigation/routes'
 
 const TODAY = '2026-11-19'
 const MOUNJARO = [5, 10].map((d) => ({ d, u: 'mg/ml', lv: 0.5, dd: [] as number[] })) as any
@@ -173,5 +171,11 @@ describe('TodaySetupSlot — perguntas da fatia B', () => {
     const r = renderSlot(setup({ card: { kind: 'vincular', medicineId: 'm9', protocolId: 'p1' }, medicine: { ...lipoless, presentation: 'comprimido' }, linkMatches: [{ name: 'X' }], dismissLink }))
     fireEvent.press(r.getByTestId('setup-link-dismiss'))
     expect(dismissLink).toHaveBeenCalled()
+
+    const dismissCoded = jest.fn(() => Promise.resolve())
+    const coded = renderSlot(setup({ card: { kind: 'vincular', medicineId: 'm9', protocolId: 'p1' }, medicine: { ...lipoless, therapeutic_class_code: 'A10S' }, linkMatches: [{ name: 'X', activeIngredient: 'Tirzepatida' }], dismissLink: dismissCoded }))
+    fireEvent.press(coded.getByTestId('setup-link-dismiss'))
+    expect(dismissCoded).toHaveBeenCalled()
+    expect(coded.queryByTestId('setup-card-molecula')).toBeNull()
   })
 })

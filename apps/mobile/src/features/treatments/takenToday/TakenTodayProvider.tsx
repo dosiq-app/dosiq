@@ -19,6 +19,7 @@ import { stockModeFor } from './stockModeFor'
 import { alreadyTakenToday } from './alreadyTakenToday'
 import { treatmentSummary } from './treatmentSummary'
 import { useStockTracking } from '@shared/hooks/useStockTracking'
+import { usePenDeviceSubscription } from '@shared/hooks/usePenDevice'
 import { TakenTodayContext, type AskTakenTodayArgs, type Ctx } from './takenTodayContext'
 
 const SNAPSHOTS_TAKEN = ['@dosiq/today-snapshot', '@dosiq/stock-snapshot', '@dosiq/treatments-snapshot']
@@ -43,15 +44,19 @@ async function openFor(
   resolver: { current: (() => void) | null },
   setBusy: (b: boolean) => void,
   setOpen: (o: OpenState) => void,
+  generation: { current: number },
 ): Promise<void> {
   resolver.current?.()
   resolver.current = null
+  const mine = ++generation.current
   const tz = getScheduleTimezoneNow()
   const instances = generateTodayPastInstances(args.protocol, getRawNow(), tz, args.protocol?.titration_steps ?? null, { sinceYesterday: args.newTreatment })
   if (instances.length === 0) return
   if (!args.newTreatment && (await alreadyTakenToday(args.protocol, tz))) return
   const stockMode = await stockModeFor(args, stockTracking)
   if (!stockMode) return
+  // Outra pergunta começou durante as leituras: esta ficou velha e não abre por cima dela.
+  if (mine !== generation.current) return
   return new Promise<void>((resolve) => {
     resolver.current = resolve
     setBusy(false)
@@ -64,11 +69,13 @@ export function TakenTodayProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<OpenState | null>(null)
   const [busy, setBusy] = useState(false)
   const resolver = useRef<(() => void) | null>(null)
+  const generation = useRef(0)
   const { show } = useToast()
   const { enabled: stockTracking } = useStockTracking()
+  usePenDeviceSubscription()
 
   // Memos
-  const value = useMemo<Ctx>(() => ({ askTakenToday: (args) => openFor(args, stockTracking, resolver, setBusy, setOpen) }), [stockTracking])
+  const value = useMemo<Ctx>(() => ({ askTakenToday: (args) => openFor(args, stockTracking, resolver, setBusy, setOpen, generation) }), [stockTracking])
   const slots = useMemo(
     () => (open ? open.instances.map((i) => slotOf(i, open.tz)) : []),
     [open]
@@ -91,8 +98,9 @@ export function TakenTodayProvider({ children }: { children: ReactNode }) {
 
   const onConfirm = useCallback(async (keys: string[]) => {
     if (!open || busy || keys.length === 0) return
-    setBusy(true)
     const chosen = open.instances.filter((i) => keys.includes(i.scheduled_for))
+    if (chosen.length === 0) return
+    setBusy(true)
     let failed = chosen.length
     try {
       const result = await registerTakenToday(chosen, { entryPoint: open.args.entryPoint, stockMode: open.stockMode })

@@ -6,7 +6,9 @@ const mockDeletePending = jest.fn()
 const mockRegisterDose = jest.fn()
 const mockRegisterPastDose = jest.fn()
 
+// Só a fronteira de I/O (o repositório) é trocada; o resto do core segue real.
 jest.mock('@dosiq/core', () => ({
+  ...jest.requireActual('@dosiq/core'),
   createDoseInstanceRepository: () => ({ upsertMany: mockUpsertMany, findByProtocolAt: mockFind, deletePendingByIds: mockDeletePending }),
 }))
 jest.mock('@platform/supabase/nativeSupabaseClient', () => ({ supabase: {} }))
@@ -22,7 +24,7 @@ const consume = (entryPoint: string) => ({ entryPoint, stockMode: 'consume' as c
 const preStock = (entryPoint: string) => ({ entryPoint, stockMode: 'pre_stock' as const })
 
 describe('registerTakenToday', () => {
-  afterEach(() => { jest.clearAllMocks() })
+  afterEach(() => { jest.clearAllMocks(); jest.clearAllTimers() })
 
   it('lista vazia ⇒ nada gravado', async () => {
     expect(await registerTakenToday([], preStock('onboarding'))).toEqual({ registered: 0, failed: 0 })
@@ -81,6 +83,14 @@ describe('registerTakenToday', () => {
     mockRegisterPastDose.mockRejectedValue(new Error('rede'))
     await expect(registerTakenToday([inst('11')], preStock('onboarding'))).rejects.toThrow('rede')
     expect(mockDeletePending).toHaveBeenCalledWith(['new'])
+  })
+
+  it('busca da preexistente falha: desfaz as que esta chamada criou e propaga', async () => {
+    mockUpsertMany.mockResolvedValue([{ id: 'i-new', scheduled_for: '2026-12-16T11:00:00+00:00', medicine_id: 'm1', expected_dose: 1 }])
+    mockFind.mockRejectedValue(new Error('rede'))
+    await expect(registerTakenToday([inst('11'), inst('20')], consume('treatment_form'))).rejects.toThrow('rede')
+    expect(mockDeletePending).toHaveBeenCalledWith(['i-new'])
+    expect(mockRegisterDose).not.toHaveBeenCalled()
   })
 
   it('ocorrência já resolvida: tomada conta como feita, perdida conta como falha, sem novo registro', async () => {

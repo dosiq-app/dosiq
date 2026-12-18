@@ -9,7 +9,7 @@ jest.mock('react-native-safe-area-context', () => {
 const base = { visible: true, summary: 'Ozempic · 0,25 mg · Semanal (Qui)', verb: 'aplicou' as const, origin: 'created' as const, busy: false }
 
 describe('TakenTodaySheet', () => {
-  afterEach(() => { jest.clearAllMocks() })
+  afterEach(() => { jest.clearAllMocks(); jest.clearAllTimers() })
 
   it('um horário: contexto do tratamento, horário no título, "Sim, já apliquei" confirma', () => {
     const onConfirm = jest.fn()
@@ -72,5 +72,23 @@ describe('TakenTodaySheet', () => {
     expect(many.getByText('Já aplicou alguma dessas doses?')).toBeTruthy()
     expect(many.getByText('Ontem, 08:00')).toBeTruthy()
     expect(many.getByText('Hoje, 08:00')).toBeTruthy()
+  })
+  it('marcação de outra pergunta não vale para os horários desta', () => {
+    const onConfirm = jest.fn()
+    const props = { ...base, onConfirm, onDismiss: jest.fn() }
+    const r = render(<TakenTodaySheet {...props} slots={[{ key: 'a', label: '08:00' }, { key: 'b', label: '12:00' }]} />)
+    fireEvent.press(r.getByTestId('taken-today-slot-12:00'))
+    r.rerender(<TakenTodaySheet {...props} slots={[{ key: 'c', label: '09:00' }, { key: 'd', label: '21:00' }]} />)
+    fireEvent.press(r.getByTestId('taken-today-yes'))
+    expect(onConfirm).not.toHaveBeenCalled()
+    fireEvent.press(r.getByTestId('taken-today-slot-21:00'))
+    fireEvent.press(r.getByTestId('taken-today-yes'))
+    expect(onConfirm).toHaveBeenCalledWith(['d'])
+  })
+
+  it('registrando: horários não mudam de marcação', () => {
+    const r = render(<TakenTodaySheet {...base} busy slots={[{ key: 'a', label: '08:00' }, { key: 'b', label: '12:00' }]} onConfirm={jest.fn()} onDismiss={jest.fn()} />)
+    fireEvent.press(r.getByTestId('taken-today-slot-12:00'))
+    expect(r.getByTestId('taken-today-slot-12:00').props.accessibilityState).toEqual(expect.objectContaining({ checked: false }))
   })
 })

@@ -3,7 +3,7 @@
 // de início: o app não presume que alguém tomou.
 
 import { useState } from 'react'
-import { View, Text, Pressable, Modal, StyleSheet, Platform, StatusBar, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable, Modal, StyleSheet, Platform, StatusBar, ActivityIndicator, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Info } from 'lucide-react-native'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
@@ -41,11 +41,13 @@ export default function TakenTodaySheet({ visible, summary, verb, origin, slots,
   // States
   const [picked, setPicked] = useState<string[]>([])
   const single = slots.length === 1
+  // Marcação de uma pergunta anterior não vale para os horários de outra.
+  const chosen = picked.filter((k) => slots.some((s) => s.key === k))
 
   // Handlers
   const toggle = (key: string) => setPicked((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
   const confirm = () => {
-    const keys = single ? [slots[0].key] : picked
+    const keys = single ? [slots[0].key] : chosen
     setPicked([])
     onConfirm(keys)
   }
@@ -81,13 +83,15 @@ export default function TakenTodaySheet({ visible, summary, verb, origin, slots,
           ) : (
             <>
               <Text style={styles.body}>{`Marque os horários que você já ${verb}. Eles entram no seu histórico.`}</Text>
+              <ScrollView style={styles.slotList} testID="taken-today-slots">
               {slots.map((s) => {
-                const on = picked.includes(s.key)
+                const on = chosen.includes(s.key)
                 return (
                   <Pressable
                     key={s.key}
                     style={[styles.slot, on && styles.slotOn]}
                     onPress={() => toggle(s.key)}
+                    disabled={busy}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: on }}
                     testID={`taken-today-slot-${s.yesterday ? 'ontem-' : ''}${s.label}`}
@@ -96,14 +100,15 @@ export default function TakenTodaySheet({ visible, summary, verb, origin, slots,
                   </Pressable>
                 )
               })}
+              </ScrollView>
             </>
           )}
           <Pressable
-            style={({ pressed }) => [styles.cta, (!single && picked.length === 0) && styles.ctaOff, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.cta, (!single && chosen.length === 0) && styles.ctaOff, pressed && styles.pressed]}
             onPress={confirm}
-            disabled={busy || (!single && picked.length === 0)}
+            disabled={busy || (!single && chosen.length === 0)}
             accessibilityRole="button"
-            accessibilityState={{ disabled: busy || (!single && picked.length === 0), busy }}
+            accessibilityState={{ disabled: busy || (!single && chosen.length === 0), busy }}
             testID="taken-today-yes"
           >
             {busy ? <ActivityIndicator size="small" color={colors.text.inverse} /> : <Text style={styles.ctaText}>{single ? `Sim, já ${firstPerson}` : 'Registrar'}</Text>}
@@ -133,6 +138,7 @@ const styles = StyleSheet.create({
   summary: { fontSize: 16, fontWeight: '600', color: colors.text.primary },
   title: { fontSize: 20, fontWeight: '700', fontFamily: typography.fontFamily.medium || 'System', color: colors.text.primary, marginBottom: spacing[3] },
   body: { fontSize: 15, color: colors.text.secondary, marginBottom: spacing[4] },
+  slotList: { maxHeight: 280 },
   slot: { borderWidth: 1, borderColor: colors.border.default, borderRadius: borderRadius.md, padding: spacing[3], marginBottom: spacing[2] },
   slotOn: { borderColor: colors.brand.primary, backgroundColor: colors.neutral[50] },
   slotText: { fontSize: 16, color: colors.text.primary },
