@@ -25,7 +25,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { usePlanProtocols } from '@dose/hooks/usePlanProtocols'
 import { registerDoseMany } from '../services/doseService'
 import { SURFACES } from '@platform/analytics/analyticsEvents'
-import { parseISO, cloneDate, formatIntakeDose, formatConcentration, isInjectable, getRawNow } from '@dosiq/core'
+import { parseISO, cloneDate, formatConcentration, isInjectable, getRawNow } from '@dosiq/core'
 import InjectionSitePicker from '@shared/components/form/InjectionSitePicker'
 import { useToast } from '@shared/components/feedback/Toast'
 import { useKeyboardVisible } from '@shared/hooks/useKeyboardVisible'
@@ -33,6 +33,7 @@ import { resolvePostDoseStep } from '../services/measurePrompt'
 import DoseWeightPrompt from './DoseWeightPrompt'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
 import { formatDateTime, buildBulkOutcome, buildBatchReceipt, useBulkLastSite, _buildConfirmLogs, _expandDoseItems } from '../utils/bulkDoseHelpers'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 
 /**
@@ -78,7 +79,7 @@ function BulkDoseProtocolList({ items, selected, loading, onToggle, isComplex, i
     const isChecked = !!selected[item.id]
     const medicineName = item.protocol?.medicine?.name ?? item.protocol?.name ?? 'Medicamento'
     // Líquido → "40 gotas (≈ 2 ml)"; sólido → "10 un. (1.000 mg)" (formatIntakeDose).
-    const dose = formatIntakeDose(item.protocol?.dosage_per_intake ?? 1, item.protocol?.intake_unit, item.protocol?.medicine)
+    const dose = formatScreenIntakeDose(item.protocol?.dosage_per_intake ?? 1, item.protocol?.intake_unit, item.protocol?.medicine)
     const injectable = isInjectable(item.protocol?.medicine)
 
     return (

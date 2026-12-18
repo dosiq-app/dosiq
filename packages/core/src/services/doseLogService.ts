@@ -118,6 +118,21 @@ async function registerDose(
 }
 
 /**
+ * Registra a dose de hoje já passada informada ao criar o tratamento. Nunca consome estoque: o saldo
+ * lançado no cadastro já vem sem ela. Remédio, dose e horário saem da própria ocorrência no banco.
+ */
+async function registerPastDose({ client, getUserId }: DoseLogDeps, instanceId: string): Promise<RegisteredDoseLog | null> {
+  if (!instanceId) throw new Error('Erro de validação: ocorrência obrigatória')
+  const userId = await getUserId()
+  const { data, error } = await client.rpc('register_past_dose_atomic', {
+    p_user_id: userId,
+    p_dose_instance_id: instanceId,
+  } as never)
+  if (error) throw error
+  return (data ?? null) as RegisteredDoseLog | null
+}
+
+/**
  * Desfaz o registro de uma dose agendada (reverte estoque, remove log e devolve a
  * ocorrência para pending/missed — atômico no banco).
  */
@@ -367,6 +382,7 @@ export function createDoseLogService({
   platform?: string | null
 }): {
   registerDose(logData: Record<string, unknown>, options?: { instanceId?: string | null }): Promise<any>
+  registerPastDose(instanceId: string): Promise<any>
   undoDose(instanceId: string): Promise<{ success: boolean }>
   updateOrphanLog(logId: string, updates: Record<string, unknown>): Promise<any>
   deleteOrphanLog(logId: string): Promise<{ success: boolean }>
@@ -402,6 +418,11 @@ export function createDoseLogService({
     registerDose: async (logData: Record<string, unknown>, options?: { instanceId?: string | null }) => {
       const data = await registerDose(deps, logData, options)
       await emitResolved(options?.instanceId ?? null)
+      return data
+    },
+    registerPastDose: async (instanceId: string) => {
+      const data = await registerPastDose(deps, instanceId)
+      await emitResolved(instanceId)
       return data
     },
     undoDose: (instanceId: string) => undoDose(deps, instanceId),

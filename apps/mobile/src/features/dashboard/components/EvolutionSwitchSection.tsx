@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react'
 import { Alert } from 'react-native'
-import { formatIntakeDose, formatDose, formatMedicineFullName, parseLocalDate } from '@dosiq/core'
+import { formatDose, formatMedicineFullName, parseLocalDate } from '@dosiq/core'
 import EvolutionSwitchCard from '@dashboard/components/EvolutionSwitchCard'
 import { isCoveredByWeekModule } from '@dashboard/utils/evolutionSwitchCover'
 import EvolutionSwitchOutcomeSheet, {
@@ -19,6 +19,7 @@ import { logEvent } from '@platform/analytics/productAnalytics'
 import { EVENTS, SURFACES, PLACEMENTS } from '@platform/analytics/analyticsEvents'
 import { ROUTES } from '../../../navigation/routes'
 import { navigateCrossTab } from '@navigation/navigateCrossTab'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 /**
  * EvolutionSwitchSection — o card de troca de etapa no Hoje (029 F5 / T024 · Decisões §3).
@@ -176,7 +177,7 @@ export default function EvolutionSwitchSection({
         <EvolutionSwitchCard
           stepNumber={view.info.pendingPosition + 1}
           medicineName={formatMedicineFullName(view.pendingStep.medicine)}
-          doseLabel={formatIntakeDose(
+          doseLabel={formatScreenIntakeDose(
             view.pendingStep.dose,
             view.pendingStep.intake_unit,
             view.pendingStep.medicine,

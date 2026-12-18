@@ -35,6 +35,7 @@ import { useOnboarding } from '../OnboardingContext'
 import { timed } from '@features/onboarding/hooks/useOnboardingSetupWrites'
 import { ONBOARDING_CONSENT_COPY as COPY } from '../onboardingConsentCopy'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
+import { useTakenToday } from '@treatments/takenToday/takenTodayContext'
 
 function summaryLines(medicine, treatment): { name: string; detail: string | null } | null {
   if (!medicine?.name) return null
@@ -66,6 +67,7 @@ export default function OnboardingConsentStep() {
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const { medicine, medicineSource, medicineInjectableUse, treatment, stockTracking, writeSetup, finish, markCompleted, skip } = useOnboarding()
+  const { askTakenToday } = useTakenToday()
   const gate = useConsentGate()
   const { refresh: refreshStockTracking } = useStockTracking()
   const { show } = useToast()
@@ -120,7 +122,7 @@ export default function OnboardingConsentStep() {
       }
 
       // Só remédio (AC1.1): `treatment` do contexto é rascunho do passo "quando" — não grava.
-      const { remind } = await writeSetup({ medicine, medicineSource, medicineInjectableUse, treatment: medicineOnly ? null : treatment, stockTracking })
+      const { remind, protocol: savedProtocol } = await writeSetup({ medicine, medicineSource, medicineInjectableUse, treatment: medicineOnly ? null : treatment, stockTracking })
       if (later) {
         logEvent(EVENTS.ONBOARDING_FINISH_LATER, {
           surface: SURFACES.MOBILE,
@@ -140,18 +142,20 @@ export default function OnboardingConsentStep() {
 
       // Opção 2 leva ao saldo inicial. Marca a conclusão ANTES de navegar: o setup já está gravado e o
       // saldo é opcional — matar o app ali reabriria o wizard (classe do AP-283, spec 044 F4b).
+      // "Você já tomou hoje?" só depois do estoque — com saldo, no fim do passo de saldo.
       if (stockTracking) {
         await timed(markCompleted())
         setSaving(false)
-        navigation.navigate(ROUTES.ONBOARDING_STOCK_INITIAL_BALANCE)
+        navigation.navigate(ROUTES.ONBOARDING_STOCK_INITIAL_BALANCE, { takenTodayProtocol: savedProtocol })
         return
       }
+      if (savedProtocol) await askTakenToday({ protocol: savedProtocol, medicine, entryPoint: 'onboarding', newTreatment: true })
       await timed(finish())
     } catch (err) {
       setSaving(false)
       setError(err?.message ?? 'Não foi possível concluir. Tente de novo.')
     }
-  }, [health, transfer, gate, show, empty, medicineOnly, later, finishStep, finish, writeSetup, medicine, medicineSource, medicineInjectableUse, treatment, stockTracking, refreshStockTracking, markCompleted, navigation])
+  }, [health, transfer, gate, show, empty, medicineOnly, later, finishStep, finish, writeSetup, medicine, medicineSource, medicineInjectableUse, treatment, stockTracking, refreshStockTracking, markCompleted, navigation, askTakenToday])
 
   // "Sair sem salvar" = descarta o remédio/tratamento em memória (nada gravado). 125-1a (smoke 18/11): com o A
   // já marcado, aproveita as caixas desta tela e conclui aqui (grant + finish) — antes reabria o MESMO

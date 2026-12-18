@@ -14,7 +14,7 @@ import {
 } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
-import { parseISO, getRawNow, cloneDate, formatActiveIngredientFormula, formatIntakeDose, formatConcentration, isLiquidMedicine, formatDose, isInjectable, getInjectionSiteLabel } from '@dosiq/core'
+import { parseISO, getRawNow, cloneDate, formatActiveIngredientFormula, formatConcentration, isLiquidMedicine, formatDose, isInjectable, getInjectionSiteLabel } from '@dosiq/core'
 import InjectionSitePicker from '@shared/components/form/InjectionSitePicker'
 import { buildSiteEventProps, buildEditChangeKind, EMPTY_SITE_META } from '@dose/utils/siteEventProps'
 // TODO(040-strict): named imports do lucide-react-native batem em TS2305 sob nodenext
@@ -23,6 +23,7 @@ const { X, CircleCheckBig, XCircle, RedoDot, Clock, Trash2, ChevronRight, AlertT
 import { getLastInjectionSite } from '@dose/services/doseService'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
 import { useStockTracking } from '@shared/hooks/useStockTracking'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 
 const STATUS_META = {
@@ -225,7 +226,7 @@ function SheetEditView({ instance, takenAtDate, quantityTaken, injectionSite, on
         {instance?.dosage_per_pill && instance?.dosage_unit && (
           <Text style={styles.inputHint}>
             ✨ {isLiquidMedicine(instance)
-              ? formatIntakeDose(quantityTaken || '1', instance.intake_unit, instance)
+              ? formatScreenIntakeDose(quantityTaken || '1', instance.intake_unit, instance)
               : formatActiveIngredientFormula(quantityTaken || '1', instance.dosage_per_pill, instance.dosage_unit)}
           </Text>
         )}

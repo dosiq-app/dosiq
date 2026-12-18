@@ -20,6 +20,7 @@ import { colors, spacing, typography, borderRadius, shadows } from '@shared/styl
 import { lightTap } from '@shared/utils/haptics'
 import { ROUTES } from '@navigation/routes'
 import StaleBanner from '@shared/components/feedback/StaleBanner'
+import { usePenDeviceSubscription } from '@shared/hooks/usePenDevice'
 
 
 const DEFAULT_COMPLEXITY = { isComplex: false, flatData: [] }
@@ -180,6 +181,7 @@ function GroupedProtocolSection({ group, isExpanded, onToggle, onOpenDetail, onC
 }
 
 export default function TreatmentsScreen() {
+  usePenDeviceSubscription()
   const state = useTreatmentsScreenState()
 
   if (!state.hasLoaded) {

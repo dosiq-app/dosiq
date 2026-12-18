@@ -42,8 +42,10 @@ import { usePresetMedicine } from '@treatments/hooks/usePresetMedicine'
 import { useTitrationTimeline } from '@treatments/hooks/useTitrationTimeline'
 import { ROUTES } from '@navigation/routes'
 import { getScheduleTimezoneNow } from '@shared/timezone'
+import { usePenDeviceSubscription } from '@shared/hooks/usePenDevice'
 
 export default function ProtocolFormScreen() {
+  usePenDeviceSubscription()
   // States (R-010 — States → Memos → Effects → Handlers)
   const navigation = useNavigation<any>()
   const route = useRoute<any>()

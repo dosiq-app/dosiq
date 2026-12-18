@@ -73,6 +73,7 @@ import TodayPushPermission from '@dashboard/components/TodayPushPermission'
 import { useTodayPushPermission } from '@dashboard/hooks/useTodayPushPermission'
 import StockUpsellCard from '@dashboard/components/StockUpsellCard'
 import { colors, spacing, typography, borderRadius, shadows } from '@shared/styles/tokens'
+import { usePenDeviceSubscription } from '@shared/hooks/usePenDevice'
 
 
 // HH:MM local de uma medida (p/ posicionar no período da agenda).
@@ -929,6 +930,7 @@ function _extractTodayScreenData(data, scheduleTz: string) {
 }
 
 export default function TodayScreen({ route, navigation }) {
+  usePenDeviceSubscription()
   // States
   const [modalProtocol, setModalProtocol] = useState(null)
   const [modalScheduledTime, setModalScheduledTime] = useState(null)

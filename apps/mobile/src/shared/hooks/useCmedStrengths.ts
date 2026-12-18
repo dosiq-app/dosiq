@@ -199,4 +199,9 @@ export function useCmedStrengths({
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
+/** Estado atual do sidecar sem assinar nem disparar carga — para funções puras de render. */
+export function getCmedStrengthsSnapshot(baseUrl: string = ANVISA_BASE_URL): CmedStrengthsState {
+  return stores.get(baseUrl)?.state ?? IDLE
+}
+
 export default useCmedStrengths

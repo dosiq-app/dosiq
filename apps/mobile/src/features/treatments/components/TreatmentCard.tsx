@@ -5,58 +5,12 @@ import { View, Text, StyleSheet, Pressable } from 'react-native'
 import SectionCard from '@shared/components/ui/SectionCard'
 import EvolutionBadge from './EvolutionBadge'
 import { colors, spacing } from '@shared/styles/tokens'
-import { formatDatePtBR, formatDayMonthPtBR, isTreatmentScheduled, getProtocolDays, formatIntakeDose, formatConcentration, frequencyRequiresWeekdays, formatFrequencyLabel, getTodayLocal } from '@dosiq/core'
+import { formatDatePtBR, formatDayMonthPtBR, isTreatmentScheduled, formatConcentration, getTodayLocal } from '@dosiq/core'
 import { getScheduleTimezoneNow } from '@shared/timezone'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
+import { treatmentFrequencyLabel } from '@treatments/utils/treatmentFrequencyLabel'
 
 const VALID_TAB_STATUSES = ['ativo', 'pausado', 'finalizado']
-
-/**
- * @param {{
- *   treatment: {
- *     name: string,
- *     frequency: string,
- *     time_schedule: string[],
- *     dosage_per_intake: number,
- *     titration_status: string,
- *     medicine: { name: string, type: string }
- *   },
- *   tabStatus?: 'ativo'|'pausado'|'finalizado',
- *   endDate?: string|null,
- *   onPress?: () => void
- * }} props
- */
-function getFrequencyLabel(freq, treatment) {
-  const map = {
-    'diário': 'Todos os dias',
-    'dias_alternados': 'Dias alternados',
-    'semanal': 'Semanal',
-    'quando_necessário': 'Quando necessário',
-    'personalizado': 'Personalizado'
-  }
-  // 085 C2: `intervalo_dias` vira "A cada 30 dias"; as demais mantêm o texto desta tela.
-  const label = formatFrequencyLabel(freq, treatment?.interval_days, map)
-  if (frequencyRequiresWeekdays(freq)) {
-    const daysSource = getProtocolDays(treatment)
-    if (daysSource.length > 0) {
-      const WEEKDAY_ABBREVIATIONS = {
-        domingo: 'Dom',
-        segunda: 'Seg',
-        terça: 'Ter',
-        quarta: 'Qua',
-        quinta: 'Qui',
-        sexta: 'Sex',
-        sábado: 'Sáb',
-      }
-      const VISUAL_ORDER = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
-      const sorted = [...daysSource].sort(
-        (a, b) => VISUAL_ORDER.indexOf(a) - VISUAL_ORDER.indexOf(b)
-      )
-      const daysText = sorted.map((d) => WEEKDAY_ABBREVIATIONS[d] || d).join(', ')
-      return `${label} (${daysText})`
-    }
-  }
-  return label
-}
 
 // Fora do componente: mantém a complexidade do TreatmentCard abaixo do teto do lint.
 function scheduledStartOf(treatment, resolvedStatus) {
@@ -87,12 +41,27 @@ function renderStatusBadge(isPaused, isFinished, endDate, scheduledStart = null)
   return null
 }
 
+/**
+ * @param {{
+ *   treatment: {
+ *     name: string,
+ *     frequency: string,
+ *     time_schedule: string[],
+ *     dosage_per_intake: number,
+ *     titration_status: string,
+ *     medicine: { name: string, type: string }
+ *   },
+ *   tabStatus?: 'ativo'|'pausado'|'finalizado',
+ *   endDate?: string|null,
+ *   onPress?: () => void
+ * }} props
+ */
 export default function TreatmentCard({ treatment, onPress, tabStatus = 'ativo', endDate = null }) {
   const { name, frequency, time_schedule, dosage_per_intake, intake_unit, medicine } = treatment
 
 
   // Dose exibida (022): helper único líquido/sólido (evita drift entre telas).
-  const doseDisplay = formatIntakeDose(dosage_per_intake, intake_unit, medicine)
+  const doseDisplay = formatScreenIntakeDose(dosage_per_intake, intake_unit, medicine)
 
   // Normalizar tabStatus; fallback defensivo para valores inválidos
   const resolvedStatus = VALID_TAB_STATUSES.includes(tabStatus) ? tabStatus : 'ativo'
@@ -133,7 +102,7 @@ export default function TreatmentCard({ treatment, onPress, tabStatus = 'ativo',
       <View style={[styles.content, contentMutedStyle]}>
         <View style={styles.row}>
           <Text style={styles.label}>Frequência:</Text>
-          <Text style={styles.value}>{getFrequencyLabel(frequency, treatment)}</Text>
+          <Text style={styles.value}>{treatmentFrequencyLabel(frequency, treatment)}</Text>
         </View>
 
         <View style={styles.row}>

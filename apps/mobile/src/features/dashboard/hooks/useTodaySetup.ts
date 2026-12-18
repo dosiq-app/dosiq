@@ -19,8 +19,8 @@
 //     dosiq:form-mismatch-dismissed:<id>     ("Está certo")
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { classCodeOrigin, classifyCoherence, coherenceKey, formMismatch, normalizeText, pickSetupCard, strengthEntriesAtPosition, strengthEntriesFor, SETUP_WINDOW_DAYS, getTodayLocal, getScheduleTimezone } from '@dosiq/core'
-import type { CoherenceVerdict, FormMismatch, SetupCardPick, StrengthEntry } from '@dosiq/core'
+import { classCodeOrigin, classifyCoherence, frequencyContradiction, needsDoseUnitQuestion, coherenceKey, formMismatch, normalizeText, pickSetupCard, strengthEntriesAtPosition, strengthEntriesFor, SETUP_WINDOW_DAYS, getTodayLocal, getScheduleTimezone } from '@dosiq/core'
+import type { CoherenceVerdict, FormMismatch, FrequencyContradiction, SetupCardPick, StrengthEntry } from '@dosiq/core'
 import { nativeStorageAdapter } from '@platform/storage/nativeStorageAdapter'
 import { useCmedStrengths } from '@shared/hooks/useCmedStrengths'
 import { useMedicineDatabase } from '@shared/hooks/useMedicineDatabase'
@@ -34,6 +34,13 @@ export const SETUP_VERDICT_TIMEOUT_MS = 2000
 const CONFIRMED_PREFIX = 'dosiq:setup-confirmed:'
 const SCHEDULE_PREFIX = 'dosiq:setup-schedule:'
 export const FORM_DISMISSED_PREFIX = 'dosiq:form-mismatch-dismissed:'
+/** "Aplicações" no card da unidade: o nulo continua (é a contagem), a pergunta não volta. */
+export const UNIT_ANSWERED_PREFIX = 'dosiq:setup-unit-count:'
+/** "Está certo" no card de frequência: vale para a agenda de agora; agenda nova ⇒ pergunta de novo. */
+export const FREQUENCY_KEPT_PREFIX = 'dosiq:setup-frequency-kept:'
+function frequencyKey(p: any): string {
+  return FREQUENCY_KEPT_PREFIX + scheduleKey(p).slice(SCHEDULE_PREFIX.length)
+}
 export function scheduleKey(p: any): string {
   const days = Array.isArray(p?.weekdays) ? [...p.weekdays].sort().join(',') : ''
   const times = Array.isArray(p?.time_schedule) ? [...p.time_schedule].sort().join(',') : ''
@@ -103,6 +110,10 @@ export interface TodaySetupState {
   confirmForm: () => Promise<void>
   /** `next` = tratamento com a agenda nova (após "Mudar" salvo), para não perguntar de novo. */
   confirmSchedule: (next?: any) => Promise<void>
+  /** "Aplicações" no card da unidade (o "mg" grava no tratamento, pelo slot). */
+  keepCountUnit: () => Promise<void>
+  /** "Está certo" no card de frequência. */
+  keepFrequency: () => Promise<void>
 }
 
 /** Marca local do "Não é" desta sessão (a releitura da loja não desfaz o toque). */
@@ -157,6 +168,7 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
     () => [
       ...protocols.flatMap((p) => [CONFIRMED_PREFIX + coherenceKey(p, p.medicine ?? {}), scheduleKey(p)]),
       ...medicines.filter(isCatalogCoded).map((m) => FORM_DISMISSED_PREFIX + m.id),
+      ...protocols.flatMap((p) => [UNIT_ANSWERED_PREFIX + p.id, frequencyKey(p)]),
     ],
     [protocols, medicines],
   )
@@ -228,6 +240,19 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
     return out
   }, [medicines, stored, strengths, sidecarReady, brandByName])
 
+  const unitQuestionIds = useMemo(
+    () => (stored ? protocols.filter((p) => !stored[UNIT_ANSWERED_PREFIX + p.id] && needsDoseUnitQuestion(p.medicine, p)).map((p) => p.id) : []),
+    [protocols, stored],
+  )
+  const frequencyContradictions = useMemo(() => {
+    const out: Record<string, FrequencyContradiction | null> = {}
+    if (!stored) return out
+    for (const p of protocols) {
+      if (!stored[frequencyKey(p)]) out[p.id] = frequencyContradiction(p.medicine, p)
+    }
+    return out
+  }, [protocols, stored])
+
   const linkMatchesById = useMemo(() => {
     const out: Record<string, any[]> = {}
     if (!database.items) return out
@@ -263,6 +288,8 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
       // C-2a-16 (PO 22/11): um card de identidade por remédio — vínculo pendente ABSORVE a forma (a conferência
       // do vínculo já mostra "Forma: antes → depois"; a caixa vence, FR-039). "Não é" ⇒ a forma volta.
       formMismatches: Object.fromEntries(Object.entries(formMismatches).filter(([id]) => !linkMatchesById[id])),
+      unitQuestionIds,
+      frequencyContradictions,
       linkCandidateIds: Object.keys(linkMatchesById),
       // Sem NENHUM tratamento (pausado conta — smoke 20/11). Campo ausente (resposta antiga) ⇒ não entra.
       // Fix smoke 124 B (24/11): etapa de escada (passada ou futura) ou com dose registrada ⇒ já foi
@@ -274,7 +301,7 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
     if (pick?.kind !== 'cadastrado' || !onScreen.has(pick.protocolId)) return pick
     // Confira já foi descartado acima (pick seria ele) ⇒ refazer sem os da tela só muda o "cadastrado".
     return pickSetupCard({ ...input, protocols: protocols.filter((p) => !onScreen.has(p.id)) })
-  }, [data, stale, stored, recent, linkDismissed, verdictSettled, protocols, verdicts, formMismatches, linkMatchesById, onScreenKey])
+  }, [data, stale, stored, recent, linkDismissed, verdictSettled, protocols, verdicts, formMismatches, unitQuestionIds, frequencyContradictions, linkMatchesById, onScreenKey])
 
   const protocol = useMemo(
     () => (card && card.kind !== 'falta' ? protocols.find((p) => p.id === card.protocolId) ?? null : null),
@@ -375,7 +402,14 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
     (next?: any) => (protocol ? remember(scheduleKey({ ...protocol, ...(next ?? {}) })) : Promise.resolve()),
     [protocol, remember],
   )
-
+  const keepCountUnit = useCallback(
+    () => (card?.kind === 'unidade' ? remember(UNIT_ANSWERED_PREFIX + card.protocolId) : Promise.resolve()),
+    [card, remember],
+  )
+  const keepFrequency = useCallback(
+    () => (card?.kind === 'frequencia' && protocol ? remember(frequencyKey(protocol)) : Promise.resolve()),
+    [card, protocol, remember],
+  )
 
   return {
     card,
@@ -388,6 +422,8 @@ export function useTodaySetup({ data, stale, onScreenProtocolIds = EMPTY }: {
     dismissLink,
     confirmForm,
     confirmSchedule,
+    keepCountUnit,
+    keepFrequency,
   }
 }
 

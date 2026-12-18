@@ -15,7 +15,6 @@ import { View, Text, Pressable, StyleSheet } from 'react-native'
 import * as LucideIcons from 'lucide-react-native'
 const { ChevronsUpDown } = LucideIcons as any
 import {
-  formatIntakeDose,
   formatLocalDate,
   getRawNow,
   parseTimestamp,
@@ -59,6 +58,7 @@ import {
 import { treatmentSetupRows } from '@dashboard/utils/setupCopy'
 import { moduleConcentration, widgetMeasure } from '@dashboard/utils/trackedSelection'
 import { colors, spacing, borderRadius } from '@shared/styles/tokens'
+import { formatScreenIntakeDose } from '@shared/hooks/usePenDevice'
 
 type Props = {
   userId: string | null
@@ -200,7 +200,7 @@ function useWeekDoseView({ protocol, isWedge, userId, timezone, today, reloadKey
     () => evolutionDetail(dose.ladder, nextDay, cadence, timezone, today, isDaily ? 'daily' : 'weekly'),
     [dose.ladder, nextDay, cadence, timezone, today, isDaily]
   )
-  const nextDoseLabel = protocol ? formatIntakeDose(protocol.dosage_per_intake, protocol.intake_unit, protocol.medicine) || null : null
+  const nextDoseLabel = protocol ? formatScreenIntakeDose(protocol.dosage_per_intake, protocol.intake_unit, protocol.medicine) || null : null
   return { doseEligible, injectable, daily, dose, doseSummary, earlyAnchor, evolution, evolutionOpen, nextDoseLabel, todayOpen }
 }
 

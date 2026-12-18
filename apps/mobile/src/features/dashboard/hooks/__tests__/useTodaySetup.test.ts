@@ -382,3 +382,29 @@ describe('useTodaySetup', () => {
     })
   })
 })
+
+describe('fatia B 135 — perguntas na fila', () => {
+  afterEach(() => { jest.clearAllMocks(); jest.clearAllTimers() })
+  const anon = { name: null, presentation: 'injetavel', dosage_per_pill: 5, dosage_unit: 'mg/ml', anvisa_registration: null }
+
+  it('AC5.1: injetável sem unidade e dose ≠ 1 ⇒ card unidade; "aplicações" tira a pergunta', async () => {
+    const p = proto({ medicine: anon, medicine_id: 'm3', intake_unit: null, dosage_per_intake: 2.5 })
+    const { result } = renderHook(() => useTodaySetup({ data: data([p], { logs: [{ protocol_id: 'p1' }] }), stale: false }))
+    await waitFor(() => expect(result.current.card).toEqual({ kind: 'unidade', protocolId: 'p1' }))
+    await act(async () => { await result.current.keepCountUnit() })
+    await waitFor(() => expect(result.current.card).toBeNull())
+  })
+
+  it('AC6.1: semaglutida declarada em diário ⇒ card frequência; "Ozempic" sem princípio ⇒ nada', async () => {
+    const sema = { ...anon, active_ingredient: 'Semaglutida', therapeutic_class_code: 'A10S' }
+    const p = proto({ medicine: sema, medicine_id: 'm4', frequency: 'diário', weekdays: null })
+    const r1 = renderHook(() => useTodaySetup({ data: data([p], { logs: [{ protocol_id: 'p1' }] }), stale: false }))
+    await waitFor(() => expect(r1.result.current.card).toEqual({ kind: 'frequencia', protocolId: 'p1', contradiction: 'not_weekly' }))
+    await act(async () => { await r1.result.current.keepFrequency() })
+    await waitFor(() => expect(r1.result.current.card).toBeNull())
+
+    const oz = proto({ medicine: { ...anon, name: null, therapeutic_class_code: 'A10S' }, medicine_id: 'm5', frequency: 'diário', weekdays: null })
+    const r2 = renderHook(() => useTodaySetup({ data: data([oz], { logs: [{ protocol_id: 'p1' }] }), stale: false }))
+    await waitFor(() => expect(r2.result.current.card).toBeNull())
+  })
+})

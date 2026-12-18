@@ -67,7 +67,7 @@ describe('useOnboardingSetupWrites', () => {
     expect(mockProtocolCreate.mock.calls[0][0]).toEqual({ frequency: 'diário', medicine_id: 'med-1', tracked_measure: 'nenhum' })
     expect(mockProtocolCreate.mock.calls[0][1]).toMatchObject({ measureSource: 'inferred' })
     expect(mockChooseStockMode).toHaveBeenCalledWith(false)
-    expect(out).toEqual({ remind: true })
+    expect(out).toEqual({ remind: true, protocol: { id: 'prot-1' } })
   })
 
   it('100 B · D-11: caixa com classe CMED infere pela matriz (insulina ⇒ glicemia)', async () => {
@@ -158,7 +158,7 @@ describe('useOnboardingSetupWrites', () => {
     expect(mockMedicineCreate).toHaveBeenCalledTimes(1)
     expect(mockProtocolCreate).not.toHaveBeenCalled()
     expect(mockChooseStockMode).not.toHaveBeenCalled()
-    expect(out).toEqual({ remind: false })
+    expect(out).toEqual({ remind: false, protocol: null })
   })
 
   // Emenda PO smoke 18/11 (AC1.1b): "Terminar depois" não escolheu modo ⇒ null ⇒ a preferência fica no

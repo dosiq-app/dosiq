@@ -13,6 +13,7 @@ import * as LucideIcons from 'lucide-react-native'
 import { formatNumberPtBR, injectionVolumeText, normalizeText } from '@dosiq/core'
 import { boxText, linkReasonText, treatmentDoseLine, scheduleQuestion, formLabel, treatmentSetupLine, concentrationLabel } from '@dashboard/utils/setupCopy'
 import type { SetupCardPick } from '@dosiq/core'
+import { asksMolecule, massUnitFor, type MoleculeChoice } from '@dashboard/utils/setupQuestions'
 import { colors, spacing, borderRadius, typography } from '@shared/styles/tokens'
 
 
@@ -39,9 +40,16 @@ interface SetupCardProps {
   onKeepForm?: () => void
   /** "Está certo" do Confira a dose por volume: confirma o tratamento como está. */
   onKeepDose?: () => void
+  /** Card da unidade: `mass` grava mg/UI no tratamento; `count` mantém o nulo (aplicações). */
+  onDoseUnit?: (unitClass: 'mass' | 'count') => void
+  /** "Está certo" do card de frequência. */
+  onKeepFrequency?: () => void
+  /** Depois do "Não é": princípio ativo declarado (ou não sabe). */
+  onDeclareMolecule?: (choice: MoleculeChoice) => void
   /** Foco da Hoje (emenda PO 20/11): só o foco tem botão cheio; fora dele, contorno. */
   emphasis?: boolean
 }
+
 
 export default function SetupCard(props: SetupCardProps) {
   const { card } = props
@@ -49,6 +57,8 @@ export default function SetupCard(props: SetupCardProps) {
   if (card.kind === 'confira') return <CheckCard {...props} />
   if (card.kind === 'vincular') return <LinkCard {...props} />
   if (card.kind === 'forma') return <FormCard {...props} />
+  if (card.kind === 'unidade') return <UnitCard {...props} />
+  if (card.kind === 'frequencia') return <FrequencyCard {...props} />
   return <RegisteredCard {...props} />
 }
 
@@ -258,7 +268,74 @@ function FactTable({ rows, children }: { rows: Array<[string, string]>; children
 
 // PO 22/11 (Lipoless → Lipless, um fibrato): a pergunta vem com a FICHA do proposto — princípio ativo, para que
 // serve (classe) e forma —, na gramática rótulo·valor dos outros Confira, para o "Sim" não passar batido.
-function LinkCard({ medicine, linkMatches = [], onLink, onDismissLink, emphasis }: SetupCardProps) {
+function LinkCard(props: SetupCardProps) {
+  const [step, setStep] = useState<'link' | 'molecule'>('link')
+  if (step === 'molecule') return <MoleculeStep {...props} />
+  return <LinkAsk {...props} onNotThis={() => (asksMolecule(props.medicine, props.linkMatches?.[0], props.protocol) ? setStep('molecule') : props.onDismissLink?.())} />
+}
+
+function MoleculeStep({ medicine, onDeclareMolecule, emphasis }: SetupCardProps) {
+  return (
+    <Shell tone="link" eyebrow="Confira o remédio" testID="setup-card-molecula" emphasis={emphasis}>
+      <View style={styles.head}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>{medicine?.name ?? 'Remédio'}</Text>
+          <ConcentrationChip medicine={medicine} />
+        </View>
+        <Text style={styles.muted}>Qual é o princípio ativo? Está escrito na caixa ou na receita.</Text>
+      </View>
+      <View style={[styles.stack, styles.decide]}>
+        <Button kind={main(emphasis)} label="Tirzepatida" onPress={() => onDeclareMolecule?.('tirzepatida')} testID="setup-molecule-tirzepatida" />
+        <Button kind={main(emphasis)} label="Semaglutida" onPress={() => onDeclareMolecule?.('semaglutida')} testID="setup-molecule-semaglutida" />
+        <Button kind="secondary" label="Outro / não sei" onPress={() => onDeclareMolecule?.('unknown')} testID="setup-molecule-unknown" />
+      </View>
+    </Shell>
+  )
+}
+
+function UnitCard({ protocol, medicine, onDoseUnit, emphasis }: SetupCardProps) {
+  const dose = formatNumberPtBR(protocol?.dosage_per_intake ?? '')
+  const mass = massUnitFor(medicine)
+  return (
+    <Shell tone="warning" eyebrow="Confira a dose" testID="setup-card-unidade" emphasis={emphasis}>
+      <View style={styles.head}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>{medicine?.name ?? 'Remédio'}</Text>
+          <ConcentrationChip medicine={medicine} />
+        </View>
+        <Text style={styles.muted}>{`A dose está cadastrada como ${dose}, sem unidade. A dose está em quê?`}</Text>
+      </View>
+      <View style={[styles.buttons, styles.decide]}>
+        <Button kind={main(emphasis)} label={`${dose} ${mass}`} onPress={() => onDoseUnit?.('mass')} testID="setup-unit-mass" />
+        <Button kind={main(emphasis)} label={`${dose} ${Number(protocol?.dosage_per_intake) <= 1 ? 'aplicação' : 'aplicações'}`} onPress={() => onDoseUnit?.('count')} testID="setup-unit-count" />
+      </View>
+    </Shell>
+  )
+}
+
+function FrequencyCard({ card, medicine, onAdjust, onKeepFrequency, emphasis }: SetupCardProps) {
+  if (card.kind !== 'frequencia') return null
+  const text = card.contradiction === 'weekly_multiple_times'
+    ? 'Está cadastrado mais de uma vez na semana. Confira na receita quantas vezes você aplica.'
+    : 'A frequência cadastrada não é a que este remédio costuma ter. Confira na receita de quanto em quanto tempo você aplica.'
+  return (
+    <Shell tone="warning" eyebrow="Confira a frequência" testID="setup-card-frequencia" emphasis={emphasis}>
+      <View style={styles.head}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>{medicine?.name ?? 'Remédio'}</Text>
+          <ConcentrationChip medicine={medicine} />
+        </View>
+        <Text style={styles.muted}>{text}</Text>
+      </View>
+      <View style={[styles.buttons, styles.decide]}>
+        <Button kind={main(emphasis)} label="Ajustar" onPress={() => onAdjust()} testID="setup-frequency-adjust" />
+        <Button kind="secondary" label="Está certo" onPress={() => onKeepFrequency?.()} testID="setup-frequency-keep" />
+      </View>
+    </Shell>
+  )
+}
+
+function LinkAsk({ medicine, linkMatches = [], onLink, onNotThis, emphasis }: SetupCardProps & { onNotThis: () => void }) {
   const item = linkMatches[0] ?? null
   const saved = medicine?.name ?? 'Remédio'
   const sameName = !!item?.name && normalizeText(item.name).trim() === normalizeText(saved).trim()
@@ -294,7 +371,7 @@ function LinkCard({ medicine, linkMatches = [], onLink, onDismissLink, emphasis 
       </FactTable>
       <View style={[styles.buttons, styles.decide]}>
         <Button kind={main(emphasis)} label="Sim, é esse" onPress={() => onLink?.()} testID="setup-link" />
-        <Button kind="secondary" label="Não é" onPress={() => onDismissLink?.()} testID="setup-link-dismiss" />
+        <Button kind="secondary" label="Não é" onPress={onNotThis} testID="setup-link-dismiss" />
       </View>
     </Shell>
   )
@@ -365,6 +442,8 @@ const styles = StyleSheet.create({
   ask: { backgroundColor: colors.brand.mint, borderRadius: borderRadius.md, padding: spacing[3], gap: spacing[3], marginTop: spacing[1] },
   askText: { fontSize: 16, fontWeight: '700', color: colors.text.primary },
   buttons: { flexDirection: 'row', gap: spacing[2], marginTop: spacing[1] },
+  // Opções de texto longo (escolha 1 de N): uma por linha, largura total — nada trunca com fonte grande.
+  stack: { gap: spacing[2] },
   button: { flex: 1, minHeight: 48, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing[3] },
   buttonPrimary: { backgroundColor: colors.brand.primary },
   buttonSecondary: { backgroundColor: colors.bg.card, borderWidth: 1, borderColor: colors.border.default },

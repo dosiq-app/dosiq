@@ -51,7 +51,7 @@ const WINDOW_SELECT = `
   medicine_log_id, tolerance_minutes, early_window_minutes, notified_at, snoozed_until, created_at,
   critical_alarm, la_push_started_at, la_push_token, la_push_state,
   medicine:medicines(id, name, type, presentation, dosage_per_pill, dosage_unit,
-                     concentration_volume_ml, units_per_ml)
+                     concentration_volume_ml, units_per_ml, anvisa_registration)
 `
 
 /** Converte Date|ISO em ISO string (R-020: sem `new Date()` fora de dateUtils). */
@@ -192,6 +192,32 @@ export function createDoseInstanceRepository({ client }: CreateDoseInstanceRepos
 
       if (error) throw error
       return data ?? []
+    },
+
+    /**
+     * Instâncias de um protocolo nos instantes dados (a chave única `protocol_id,scheduled_for`).
+     * Complementa o `upsertMany` com `ignoreDuplicates`, que não devolve a linha que já existia.
+     */
+    async findByProtocolAt(protocolId: string, scheduledFor: string[]) {
+      if (!protocolId || !Array.isArray(scheduledFor) || scheduledFor.length === 0) return []
+      const { data, error } = await client
+        .from(TABLE)
+        .select('id, protocol_id, medicine_id, scheduled_for, expected_dose, status')
+        .eq('protocol_id', protocolId)
+        .in('scheduled_for', scheduledFor)
+
+      if (error) throw error
+      return data ?? []
+    },
+
+    /**
+     * Remove as ocorrências dadas que ainda estão `pending` — desfaz a materialização de uma ocorrência
+     * cujo registro falhou, para ela não virar `missed` sem a pessoa ter faltado. Outro status fica.
+     */
+    async deletePendingByIds(ids: string[]) {
+      if (!Array.isArray(ids) || ids.length === 0) return
+      const { error } = await client.from(TABLE).delete().in('id', ids).eq('status', 'pending')
+      if (error) throw error
     },
 
     /**

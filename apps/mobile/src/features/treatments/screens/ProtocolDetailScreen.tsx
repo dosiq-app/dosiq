@@ -20,7 +20,6 @@ import {
   resolveTreatmentStatus,
   TREATMENT_STATUS,
   getProtocolDays,
-  formatIntakeDose,
   formatConcentration,
   frequencyRequiresWeekdays,
   formatFrequencyLabel,
@@ -54,6 +53,7 @@ import { colors, spacing, typography } from '@shared/styles/tokens'
 import { ROUTES } from '@navigation/routes'
 import { useScheduleTimezone } from '@shared/timezone'
 import { useMinuteClock } from '@shared/hooks/useMinuteClock'
+import { formatScreenIntakeDose, usePenDeviceSubscription } from '@shared/hooks/usePenDevice'
 
 const FREQUENCY_LABEL = {
   'diário': 'Todos os dias',
@@ -346,6 +346,7 @@ function ProtocolDetailAppBar({ name, goBack, goEdit }) {
 }
 
 export default function ProtocolDetailScreen() {
+  usePenDeviceSubscription()
   const {
     id,
     protocol,
@@ -597,7 +598,7 @@ function DosageFrequencySection({ protocol, medicine, frequencyLabel, dailyIntak
     <SectionCard title="DOSAGEM & FREQUÊNCIA">
       <DetailRow
         label="Dose por tomada"
-        value={formatIntakeDose(protocol.dosage_per_intake, protocol.intake_unit, medicine)}
+        value={formatScreenIntakeDose(protocol.dosage_per_intake, protocol.intake_unit, medicine)}
       />
       <DetailRow label="Frequência" value={frequencyLabel} />
       {frequencyRequiresWeekdays(protocol.frequency) && (
@@ -670,7 +671,7 @@ function DosageFrequencySection({ protocol, medicine, frequencyLabel, dailyIntak
       {dailyIntakeTotal !== null ? (
         <DetailRow
           label={consumptionLabel(protocol.frequency, protocol.interval_days, getProtocolDays(protocol).length)}
-          value={formatIntakeDose(dailyIntakeTotal, protocol.intake_unit, medicine)}
+          value={formatScreenIntakeDose(dailyIntakeTotal, protocol.intake_unit, medicine)}
         />
       ) : null}
     </SectionCard>

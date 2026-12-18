@@ -56,6 +56,7 @@ export function useOnboardingSetupWrites() {
   const createdMedicineId = useRef<string | null>(null)
   const protocolCreated = useRef(false)
   const createdProtocolId = useRef<string | null>(null)
+  const savedProtocol = useRef<Record<string, unknown> | null>(null)
   // O que já foi gravado (referência do objeto do contexto). Voltar e editar depois de uma falha
   // parcial troca o objeto: aí o registro existente é ATUALIZADO, em vez de pulado (RC6 #900) ou
   // duplicado (comportamento antigo, estado local do passo de estoque).
@@ -93,7 +94,7 @@ export function useOnboardingSetupWrites() {
     // depois" não escolheu modo ⇒ a preferência fica no default do banco (estoque ligado), sem gravar.
     if (!treatment) {
       if (stockTracking !== null) await timed(chooseStockModeInOnboarding(stockTracking))
-      return { remind: false }
+      return { remind: false, protocol: null }
     }
 
     // Campos `_` são do wizard (intenção, medição — spec 125 T017), nunca colunas (R-295).
@@ -124,14 +125,17 @@ export function useOnboardingSetupWrites() {
       )
       protocolCreated.current = true
       createdProtocolId.current = createdProtocol?.id ?? null
+      savedProtocol.current = createdProtocol ?? null
       writtenTreatment.current = treatment
     } else if (writtenTreatment.current !== treatment && createdProtocolId.current) {
-      await timed(protocolService.update(createdProtocolId.current, protocolData, { surface: SURFACES.MOBILE }))
+      const updated = await timed(protocolService.update(createdProtocolId.current, protocolData, { surface: SURFACES.MOBILE }))
+      savedProtocol.current = (updated as Record<string, unknown>) ?? savedProtocol.current
       writtenTreatment.current = treatment
     }
 
     if (stockTracking !== null) await timed(chooseStockModeInOnboarding(stockTracking))
-    return { remind: Boolean(_remind) }
+    // O tratamento salvo vai para "Você já tomou hoje?" no fim do onboarding.
+    return { remind: Boolean(_remind), protocol: savedProtocol.current }
   }, [])
 
   return { writeSetup }

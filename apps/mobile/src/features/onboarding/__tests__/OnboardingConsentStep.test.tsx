@@ -141,7 +141,7 @@ describe('OnboardingConsentStep (S1)', () => {
     await press(HEALTH_CONSENT_COPY.label)
     await press(COPY.cta)
     expect(ctx.markCompleted).toHaveBeenCalled()
-    expect(mockNav.navigate).toHaveBeenCalledWith('OnboardingStockInitialBalance')
+    expect(mockNav.navigate).toHaveBeenCalledWith('OnboardingStockInitialBalance', expect.objectContaining({}))
   })
 
   it('variante empty ("Pular") ⇒ sem escrita de remédio, conclui', async () => {

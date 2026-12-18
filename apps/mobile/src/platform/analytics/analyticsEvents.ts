@@ -141,6 +141,12 @@ export const EVENTS = {
   // Emitidos SÓ pelo reportDownload (origem comum).
   REPORT_GENERATED: 'report_generated',
   REPORT_GENERATION_ERROR: 'report_generation_error',
+
+  // Perguntas de cadastro na Hoje e ao salvar (spec 135 B · PO-SEC-135-1). Só escolha categórica:
+  // NUNCA molécula, dose nem nome de remédio (CON-034 inv. 6).
+  SETUP_DOSE_UNIT_ANSWERED: 'setup_dose_unit_answered',   // unit_class: mass|count, treatment_id
+  SETUP_MOLECULE_DECLARED: 'setup_molecule_declared',     // choice: declared|unknown
+  TAKEN_TODAY_ANSWERED: 'taken_today_answered',           // answer: yes|no, slots_count, surface
 }
 
 // Superfície de ORIGEM da ação (spec 065 / US1). Responde a pergunta da tese: o usuário que

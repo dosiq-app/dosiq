@@ -22,6 +22,7 @@ jest.mock('@shared/hooks/useCmedStrengths', () => ({
     byRegistration: new Map([['112600202', 0]]),
     reason: null,
   }),
+  getCmedStrengthsSnapshot: () => ({ status: 'idle', strengths: null, byRegistration: null, reason: null }),
 }))
 
 const mockService = jest.requireMock('@treatments/services/protocolService').protocolService
