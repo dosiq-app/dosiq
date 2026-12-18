@@ -36,8 +36,13 @@ async function instanceRows(repo: Repo, chosen: GeneratedInstance[]) {
   for (const row of inserted) byInstant.set(instantKey(row.scheduled_for), row)
   const missing = chosen.filter((c) => !byInstant.has(instantKey(c.scheduled_for)))
   if (missing.length > 0) {
-    const found = (await repo.findByProtocolAt(chosen[0].protocol_id, missing.map((m) => m.scheduled_for))) as any[]
-    for (const row of found) byInstant.set(instantKey(row.scheduled_for), row)
+    try {
+      const found = (await repo.findByProtocolAt(chosen[0].protocol_id, missing.map((m) => m.scheduled_for))) as any[]
+      for (const row of found) byInstant.set(instantKey(row.scheduled_for), row)
+    } catch (err) {
+      await undoCreated(repo, inserted.map((r) => r.id).filter(Boolean))
+      throw err
+    }
   }
   return {
     rows: chosen.map((c) => byInstant.get(instantKey(c.scheduled_for)) ?? null),

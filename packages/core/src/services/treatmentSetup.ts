@@ -315,7 +315,9 @@ function singleUsePenWarning(
   pen: number | null,
   current: DosePlausibilityWarning[],
 ): DosePlausibilityWarning | null {
-  if (device !== 'caneta_unica' || unit === '' || pen === null || pen <= 0 || dose >= pen) return null
+  // O conteúdo da caneta é massa (mg/UI): dose em mL ou gotas não se compara com ele.
+  const mass = unit.toLowerCase()
+  if (device !== 'caneta_unica' || (mass !== 'mg' && mass !== 'ui') || pen === null || pen <= 0 || dose >= pen) return null
   if (current.some((w) => w.kind === 'looks_like_ml')) return null
   return {
     kind: 'single_use_pen_partial',

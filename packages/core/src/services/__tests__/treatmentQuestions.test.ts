@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { needsDoseUnitQuestion, moleculeOf, frequencyContradiction } from '../treatmentQuestions'
 
-const inj = { presentation: 'injetavel' }
+const inj = { presentation: 'injetavel', dosage_unit: 'mg/ml' }
 
 describe('needsDoseUnitQuestion (PO-135-10)', () => {
   it('injetável, unidade nula, dose ≠ 1 ⇒ pergunta', () => {
@@ -17,6 +17,12 @@ describe('needsDoseUnitQuestion (PO-135-10)', () => {
     expect(needsDoseUnitQuestion(inj, { dosage_per_intake: 2.5, intake_unit: 'mg' })).toBe(false)
     expect(needsDoseUnitQuestion({ presentation: 'comprimido' }, { dosage_per_intake: 2 })).toBe(false)
     expect(needsDoseUnitQuestion(null, { dosage_per_intake: 2 })).toBe(false)
+  })
+  it('só com concentração em mg ou UI (as opções do card): mcg, g, un ou sem unidade ⇒ sem pergunta', () => {
+    expect(needsDoseUnitQuestion({ presentation: 'injetavel', dosage_unit: 'ui/ml' }, { dosage_per_intake: 10 })).toBe(true)
+    for (const dosage_unit of ['mcg', 'g', 'un', null]) {
+      expect(needsDoseUnitQuestion({ presentation: 'injetavel', dosage_unit }, { dosage_per_intake: 2.5 })).toBe(false)
+    }
   })
 })
 

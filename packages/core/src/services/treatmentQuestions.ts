@@ -16,6 +16,7 @@ export interface QuestionMedicineInput {
   presentation?: string | null
   active_ingredient?: string | null
   therapeutic_class_code?: string | null
+  dosage_unit?: string | null
 }
 
 function toNumber(value: number | string | null | undefined): number | null {
@@ -32,6 +33,9 @@ function toNumber(value: number | string | null | undefined): number | null {
 export function needsDoseUnitQuestion(medicine: QuestionMedicineInput | null | undefined, protocol: QuestionProtocolInput | null | undefined): boolean {
   if (!medicine || !protocol || medicine.presentation !== 'injetavel') return false
   if (protocol.intake_unit) return false
+  // O card oferece mg ou UI (a unidade da concentração): mcg, g, un ou sem unidade não têm opção certa.
+  const strength = String(medicine.dosage_unit ?? '').toLowerCase()
+  if (!strength.startsWith('mg') && !strength.startsWith('ui')) return false
   const dose = toNumber(protocol.dosage_per_intake)
   return dose !== null && dose > 0 && dose !== 1
 }

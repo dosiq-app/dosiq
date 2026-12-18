@@ -66,6 +66,8 @@ describe('aviso single_use_pen_partial (PO-135-14)', () => {
     expect(kinds({ ...base, dose: '', penContent: 15 })).toEqual([])
     expect(kinds({ ...base, dose: 0, penContent: 15 })).toEqual([])
     expect(kinds({ ...base, dose: 2, doseUnit: '', penContent: 15 })).not.toContain('single_use_pen_partial')
+    expect(kinds({ ...base, dose: 0.5, doseUnit: 'ml', penContent: 15 })).not.toContain('single_use_pen_partial')
+    expect(kinds({ ...base, dose: 5, doseUnit: 'gotas', penContent: 15 })).not.toContain('single_use_pen_partial')
     expect(kinds({ ...base, dose: 2.5, penContent: null })).toEqual([])
   })
 })
