@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@dosiq/shared-data'
-import { createConsentService, CONSENT_READ_TIMEOUT_MS } from '../consentService'
+import { createConsentService, CONSENT_READ_TIMEOUT_MS, clearConsentReadCache } from '../consentService'
 import { CURRENT_POLICY_VERSION } from '../../schemas/consentSchema'
 
 // 046 Slice A — consentService.
@@ -447,5 +447,86 @@ describe('createConsentService — leitura reaproveitada e teto de tempo', () =>
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('createConsentService — materializeSignupIntent single-flight', () => {
+  it('execuções concorrentes no mesmo client compartilham uma única materialização em voo', async () => {
+    const { client, rpc } = makeTypedClient({})
+    const a = createConsentService({ client })
+    const b = createConsentService({ client })
+
+    let resolveHealth!: (v: { data: string; error: null }) => void
+    const healthDeferred = new Promise<{ data: string; error: null }>((resolve) => {
+      resolveHealth = resolve
+    })
+
+    rpc.mockImplementation((_fn: string, args: Record<string, unknown>) => {
+      if (args.p_consent_type === 'health_data') return healthDeferred
+      return Promise.resolve({ data: EVENT.id, error: null })
+    })
+
+    const p1 = a.materializeSignupIntent({ health_consent: true, transfer_consent: true }, 'web')
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1))
+    const p2 = b.materializeSignupIntent({ health_consent: true, transfer_consent: true }, 'mobile')
+
+    resolveHealth({ data: EVENT.id, error: null })
+    const [r1, r2] = await Promise.all([p1, p2])
+
+    expect(r1).toEqual({ materialized: true })
+    expect(r2).toEqual({ materialized: true })
+    expect(rpc).toHaveBeenCalledTimes(3)
+    expect(rpc.mock.calls.map((c) => c[1].p_consent_type)).toEqual([
+      'health_data',
+      'terms_privacy',
+      'international_transfer',
+    ])
+  })
+
+  it('falha limpa a entrada em voo para que a chamada seguinte tente novamente', async () => {
+    const { client, rpc } = makeTypedClient({})
+    const service = createConsentService({ client })
+
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'boom' } } as unknown as {
+      data: string
+      error: null
+    })
+
+    const first = await service.materializeSignupIntent({ health_consent: true }, 'web')
+    expect(first).toEqual({ materialized: false })
+
+    const second = await service.materializeSignupIntent({ health_consent: true }, 'web')
+    expect(second).toEqual({ materialized: true })
+    expect(rpc.mock.calls.map((c) => c[1].p_consent_type)).toEqual([
+      'health_data',
+      'health_data',
+      'terms_privacy',
+    ])
+  })
+
+  it('clearConsentReadCache(client) limpa a execução em voo sem interferir em uma nova', async () => {
+    const { client, rpc } = makeTypedClient({})
+    const service = createConsentService({ client })
+
+    let resolveFirst!: (v: { data: string; error: null }) => void
+    const firstDeferred = new Promise<{ data: string; error: null }>((resolve) => {
+      resolveFirst = resolve
+    })
+    rpc.mockImplementationOnce(() => firstDeferred)
+
+    const p1 = service.materializeSignupIntent({ health_consent: true }, 'web')
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1))
+
+    clearConsentReadCache(client)
+
+    const p2 = service.materializeSignupIntent({ health_consent: true }, 'web')
+    await expect(p2).resolves.toEqual({ materialized: true })
+
+    resolveFirst({ data: EVENT.id, error: null })
+    await expect(p1).resolves.toEqual({ materialized: true })
+
+    expect(rpc).toHaveBeenCalledTimes(4)
+    expect(rpc.mock.calls.map((c) => c[1].p_consent_type).filter((t) => t === 'health_data')).toHaveLength(2)
+    expect(rpc.mock.calls.map((c) => c[1].p_consent_type).filter((t) => t === 'terms_privacy')).toHaveLength(2)
   })
 })

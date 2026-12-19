@@ -2,7 +2,7 @@
 // confirmar que a conta existe. Serviços REAIS do core; só o client do Supabase é falso — a prova é
 // "o RPC `consent_grant` não saiu", não "uma função mockada não foi chamada".
 import React from 'react'
-import { renderHook, waitFor } from '@testing-library/react-native'
+import { act, renderHook, waitFor } from '@testing-library/react-native'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import { clearConsentReadCache } from '@dosiq/core'
 import { ConsentGateProvider, useConsentGate } from '../useConsentGate'
@@ -98,4 +98,46 @@ it('grant do pedido grava A E o aceite dos Termos (nessa ordem)', async () => {
     .filter((c) => c[0] === 'consent_grant')
     .map((c) => (c[1] as { p_consent_type: string }).p_consent_type)
   expect(types).toEqual(['health_data', 'terms_privacy'])
+})
+
+it('dois refresh concorrentes materializam o consentimento uma única vez (single-flight do core)', async () => {
+  let resolveHealth!: (value: { data: unknown; error: null }) => void
+  const healthDeferred = new Promise<{ data: unknown; error: null }>((resolve) => {
+    resolveHealth = resolve
+  })
+  const prevImpl = rpc.getMockImplementation()
+  rpc.mockImplementation((fn: string, args?: { p_consent_type?: string }) => {
+    if (fn === 'consent_grant' && args?.p_consent_type === 'health_data') {
+      return healthDeferred
+    }
+    return Promise.resolve({ data: { sessions: 1 }, error: null })
+  })
+
+  try {
+    const { result } = renderHook(() => useConsentGate(), { wrapper: wrap(true) })
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        'consent_grant',
+        expect.objectContaining({ p_consent_type: 'health_data' }),
+      ),
+    )
+
+    const p2 = result.current.refresh()
+    await act(async () => {
+      resolveHealth({ data: { sessions: 1 }, error: null })
+      await p2
+    })
+    await waitFor(() => expect(result.current.ready).toBe(true))
+
+    const types = rpc.mock.calls
+      .filter((c) => c[0] === 'consent_grant')
+      .map((c) => (c[1] as { p_consent_type: string }).p_consent_type)
+    expect(types).toEqual(['health_data', 'terms_privacy'])
+  } finally {
+    if (prevImpl) {
+      rpc.mockImplementation(prevImpl)
+    } else {
+      rpc.mockImplementation(() => Promise.resolve({ data: { sessions: 1 }, error: null }))
+    }
+  }
 })
