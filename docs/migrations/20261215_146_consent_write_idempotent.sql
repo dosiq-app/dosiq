@@ -30,9 +30,9 @@ DECLARE
   v_id uuid;
 BEGIN
   IF v_uid IS NULL THEN RAISE EXCEPTION 'not_authenticated'; END IF;
-  IF p_action NOT IN ('granted', 'revoked') THEN RAISE EXCEPTION 'consent_action_not_allowed'; END IF;
-  IF p_consent_type NOT IN ('health_data', 'terms_privacy', 'international_transfer') THEN RAISE EXCEPTION 'consent_type_invalid'; END IF;
-  IF p_platform NOT IN ('web', 'mobile', 'server') THEN RAISE EXCEPTION 'consent_platform_invalid'; END IF;
+  IF p_action IS NULL OR p_action NOT IN ('granted', 'revoked') THEN RAISE EXCEPTION 'consent_action_not_allowed'; END IF;
+  IF p_consent_type IS NULL OR p_consent_type NOT IN ('health_data', 'terms_privacy', 'international_transfer') THEN RAISE EXCEPTION 'consent_type_invalid'; END IF;
+  IF p_platform IS NULL OR p_platform NOT IN ('web', 'mobile', 'server') THEN RAISE EXCEPTION 'consent_platform_invalid'; END IF;
 
   PERFORM pg_catalog.pg_advisory_xact_lock(146, pg_catalog.hashtext(v_uid::text || ':' || p_consent_type));
 

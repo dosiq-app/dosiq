@@ -111,7 +111,8 @@ try {
   const maxStart = Math.max(...results.map((r) => r.startedAt))
   const minFinish = Math.min(...results.map((r) => r.finishedAt))
   const badStatus = results.filter((r) => r.status !== 200)
-  const distinctIds = [...new Set(results.map((r) => r.id).filter(Boolean))]
+  const missingIds = results.filter((r) => typeof r.id !== 'string' || r.id.length === 0)
+  const distinctIds = [...new Set(results.map((r) => r.id))]
 
   // 4. R-295 curl como authenticated
   const authSel = await jsonReq(
@@ -142,6 +143,7 @@ try {
 
   console.log(`uid=${uid}`)
   console.log(`requests=${N - badStatus.length}/${N} HTTP 200`)
+  console.log(`missing_ids=${missingIds.length}`)
   console.log(`distinct_ids=${distinctIds.length} (${distinctIds.join(',')})`)
   console.log(`launch_span_ms=${maxStart - minStart}`)
   console.log(`first_finish_after_last_launch_ms=${minFinish - maxStart}`)
@@ -150,6 +152,7 @@ try {
 
   const ok =
     badStatus.length === 0 &&
+    missingIds.length === 0 &&
     distinctIds.length === 1 &&
     authSel.status === 200 &&
     authRows.length === 1 &&

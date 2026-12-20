@@ -70,6 +70,8 @@ BEGIN
 END; $fn$;
 GRANT EXECUTE ON FUNCTION public._as_user_146(uuid) TO authenticated, service_role;
 
+UPDATE public.consent_policy SET version = '0.4' WHERE id = 1;
+
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- GRUPO 0 — FR-014 (spec 108)
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -816,6 +818,31 @@ BEGIN
     NOT v_trunc_srv AND v_sel_action AND NOT v_sel_hash
   );
 END $$;
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- GRUPO 11 — Guardas contra argumentos NULL em consent_write (R1-F2 / R-270)
+-- ═══════════════════════════════════════════════════════════════════════════════
+SELECT public._as_user_146((SELECT v FROM public._ids146 WHERE k = 'u1'));
+SET LOCAL ROLE authenticated;
+
+DO $$
+BEGIN
+  BEGIN
+    PERFORM public.consent_grant('health_data', NULL);
+    INSERT INTO public._r146 VALUES (37, '[11a] R1-F2: consent_grant(health_data, NULL) recusa no idempotente', 'consent_platform_invalid', 'RETORNOU SEM ERRO', false);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO public._r146 VALUES (37, '[11a] R1-F2: consent_grant(health_data, NULL) recusa no idempotente', 'consent_platform_invalid', SQLERRM, SQLERRM = 'consent_platform_invalid');
+  END;
+
+  BEGIN
+    PERFORM public.consent_grant(NULL, 'web');
+    INSERT INTO public._r146 VALUES (38, '[11b] R1-F2: consent_grant(NULL, web) recusa antes do lock', 'consent_type_invalid', 'RETORNOU SEM ERRO', false);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO public._r146 VALUES (38, '[11b] R1-F2: consent_grant(NULL, web) recusa antes do lock', 'consent_type_invalid', SQLERRM, SQLERRM = 'consent_type_invalid');
+  END;
+END $$;
+
+RESET ROLE;
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- RESULTADO

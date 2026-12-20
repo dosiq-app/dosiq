@@ -512,7 +512,13 @@ describe('createConsentService — materializeSignupIntent single-flight', () =>
     const firstDeferred = new Promise<{ data: string; error: null }>((resolve) => {
       resolveFirst = resolve
     })
-    rpc.mockImplementationOnce(() => firstDeferred)
+    let resolveSecond!: (v: { data: string; error: null }) => void
+    const secondDeferred = new Promise<{ data: string; error: null }>((resolve) => {
+      resolveSecond = resolve
+    })
+    rpc
+      .mockImplementationOnce(() => firstDeferred)
+      .mockImplementationOnce(() => secondDeferred)
 
     const p1 = service.materializeSignupIntent({ health_consent: true }, 'web')
     await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1))
@@ -520,13 +526,20 @@ describe('createConsentService — materializeSignupIntent single-flight', () =>
     clearConsentReadCache(client)
 
     const p2 = service.materializeSignupIntent({ health_consent: true }, 'web')
-    await expect(p2).resolves.toEqual({ materialized: true })
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(2))
 
     resolveFirst({ data: EVENT.id, error: null })
     await expect(p1).resolves.toEqual({ materialized: true })
 
-    expect(rpc).toHaveBeenCalledTimes(4)
+    // p3 entra enquanto p2 ainda está pendente: garante que o finally de p1 não limpou p2.
+    const p3 = service.materializeSignupIntent({ health_consent: true }, 'web')
+
+    resolveSecond({ data: EVENT.id, error: null })
+    await expect(Promise.all([p2, p3])).resolves.toEqual([
+      { materialized: true },
+      { materialized: true },
+    ])
+
     expect(rpc.mock.calls.map((c) => c[1].p_consent_type).filter((t) => t === 'health_data')).toHaveLength(2)
-    expect(rpc.mock.calls.map((c) => c[1].p_consent_type).filter((t) => t === 'terms_privacy')).toHaveLength(2)
   })
 })

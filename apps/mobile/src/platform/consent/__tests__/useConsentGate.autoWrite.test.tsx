@@ -134,6 +134,7 @@ it('dois refresh concorrentes materializam o consentimento uma única vez (singl
       .map((c) => (c[1] as { p_consent_type: string }).p_consent_type)
     expect(types).toEqual(['health_data', 'terms_privacy'])
   } finally {
+    resolveHealth({ data: { sessions: 1 }, error: null })
     if (prevImpl) {
       rpc.mockImplementation(prevImpl)
     } else {
