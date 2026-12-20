@@ -238,6 +238,26 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
       await waitFor(() => expect(dashboardProviderSpy).toHaveBeenCalled())
     })
 
+    it('SIGNED_OUT na recuperação (Cancelar) leva ao login sem montar o shell nem esperar getSession no callback', async () => {
+      mockUser = USER
+      mockAmr = [{ method: 'recovery', timestamp: 1 }]
+      window.localStorage.setItem(SESSION_KEY, '{}')
+      render(<App />)
+      await expectOnlyResetScreen()
+
+      const sb = await import('@shared/utils/supabase')
+      // getSession que nunca resolve = lock preso; o callback não pode depender dele
+      vi.mocked(sb.supabase.auth.getSession).mockImplementation(() => new Promise(() => {}))
+      mockUser = null
+      await act(async () => {
+        await authStateCallback('SIGNED_OUT', null)
+      })
+
+      expect(screen.getAllByText(/Criar conta|Entrar/i).length).toBeGreaterThan(0)
+      expect(dashboardProviderSpy).not.toHaveBeenCalled()
+      expect(vi.mocked(useConsentGate)).not.toHaveBeenCalled()
+    })
+
     it('evento PASSWORD_RECOVERY grava o marcador e troca para a tela de nova senha', async () => {
       mockUser = USER
       window.localStorage.setItem(SESSION_KEY, '{}')

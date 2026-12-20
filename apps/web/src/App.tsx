@@ -158,12 +158,21 @@ function AppInner() {
           }
 
           if (event === 'SIGNED_OUT') {
+            // Sessão e recuperação caem JUNTAS: desligar só a recuperação com o usuário ainda em
+            // estado monta o shell logado por um render.
             setIsPasswordRecovery(false)
-            // Verificar race condition (PWA + aba concorrente) antes de deslogar
-            const {
-              data: { session: latestSession },
-            } = await supabase.auth.getSession()
-            setSession(latestSession?.user ?? null)
+            setSession(null)
+            // Corrida PWA + aba concorrente (outra aba entrou de novo): conferida FORA do callback.
+            // `getSession` dentro do `onAuthStateChange` espera o lock que o próprio `signOut` segura
+            // — trava esta aba e, pelo Web Lock, todas as outras da mesma origem.
+            setTimeout(() => {
+              supabase.auth
+                .getSession()
+                .then(({ data: { session: latestSession } }) => {
+                  if (!cancelled && latestSession?.user) setSession(latestSession.user)
+                })
+                .catch(() => {})
+            }, 0)
             return
           }
           // Eventos só LIGAM a recuperação; quem desliga é a troca concluída, o cancelar ou o
