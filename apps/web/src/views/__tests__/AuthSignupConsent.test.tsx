@@ -10,6 +10,7 @@ vi.mock('@dashboard/services/analyticsService', () => ({ analyticsService: { tra
 
 import { HEALTH_CONSENT_COPY, TRANSFER_CONSENT_COPY } from '@dosiq/core'
 import Auth from '../Auth'
+import { signupOtpErrorMessage } from '../signupOtpErrorMessage'
 
 afterEach(() => {
   vi.clearAllMocks()
@@ -51,5 +52,16 @@ describe('Auth — signup v0.4', () => {
     fireEvent.click(screen.getByLabelText(TRANSFER_CONSENT_COPY.label))
     fillAndSubmit()
     await waitFor(() => expect(signUpMock).toHaveBeenCalledWith('a@b.com', 'secret123', { healthConsent: true, transferConsent: true }))
+  })
+})
+
+describe('código do cadastro (spec 144, FR-009)', () => {
+  it('otp_expired orienta a entrar com a senha (conta pode já estar confirmada pelo link)', () => {
+    expect(signupOtpErrorMessage({ code: 'otp_expired' })).toMatch(/já abriu o link do e-mail, sua conta está confirmada/)
+  })
+
+  it('código errado de verdade segue recusado com a mensagem genérica', () => {
+    expect(signupOtpErrorMessage({ code: 'invalid_credentials' })).toBe('Código inválido ou expirado. Verifique o código enviado no e-mail.')
+    expect(signupOtpErrorMessage(null)).toBe('Código inválido ou expirado. Verifique o código enviado no e-mail.')
   })
 })

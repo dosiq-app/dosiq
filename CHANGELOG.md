@@ -7,6 +7,16 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Recuperação de senha segura no web (spec 144, fatia A — web + core + mobile)
+
+- **Web** (`Security` / `Fixed`, **minor** `4.47.1 → 4.48.0`; `Store Note Readiness: N/A`):
+  - O link de recuperação de senha deixa de valer como login: até a senha ser trocada (ou a recuperação cancelada), o app abre só a tela de nova senha, em tela cheia, sem menu e sem carregar nenhum dado, mesmo depois de recarregar a página ou abrir outra aba.
+  - Trocar a senha pela recuperação entra de novo com a senha nova e encerra as outras sessões da conta, inclusive a aberta pelo link; os outros aparelhos saem na próxima renovação do acesso (até 1 h).
+  - Novo botão "Cancelar" na tela de nova senha: sai da conta só neste navegador.
+  - No código de confirmação do cadastro, código expirado ou já usado passa a orientar quem já abriu o link do e-mail a entrar com e-mail e senha.
+- **Core** (`@dosiq/core`, **minor** `0.24.1 → 0.25.0`): `isRecoveryPending` + marcador `@dosiq/recovery-pending` (só `user_id` e horário) e `redactAuthUrl` (remove tokens de URL de auth em qualquer scheme).
+- **Mobile** (`Security`, **patch interno** `0.35.9 → 0.35.10` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** no trem `v0.36.0`; `Store Note Readiness: não`): o relatório de erros passa a cortar a query e o fragmento de URL de qualquer scheme (`dosiq://`), não só `https://`.
+
 ### Consentimento idempotente e trilha só-acréscimo (spec 146 — banco + core + web + mobile)
 
 - **Banco** (`Fixed` / `Security`, migração `20261215_146_consent_write_idempotent`):

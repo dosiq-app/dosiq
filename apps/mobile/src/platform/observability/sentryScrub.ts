@@ -12,8 +12,9 @@ const REDACTED = '[redigido]'
 const EMAIL_RE = /[^\s@"'<>(),;]+@[^\s@"'<>(),;]+\.[^\s@"'<>(),;]+/g
 // Valor citado em mensagem de erro (ex.: Zod `name: "Losartana"`) — é dado digitado, não diagnóstico.
 const QUOTED_RE = /"[^"\n]{1,200}"/g
-// URL com query: mantém o caminho, corta a partir do `?`/`#`.
-const URL_QUERY_RE = /(https?:\/\/[^\s?#"']+)[?#][^\s"']*/g
+// URL com query, de QUALQUER scheme (`https://`, `dosiq://`): mantém o caminho, corta a partir do
+// `?`/`#` — o retorno de auth do app traz tokens no fragmento do scheme próprio.
+const URL_QUERY_RE = /([a-z][a-z0-9+.-]*:\/\/[^\s?#"']+)[?#][^\s"']*/gi
 // Query solta (`?select=...`) e filtros PostgREST (`col=eq.valor`, `in.(...)`, `ilike.%x%`).
 const BARE_QUERY_RE = /\?[A-Za-z_][\w.]*=[^\s"']*/g
 const POSTGREST_FILTER_RE =

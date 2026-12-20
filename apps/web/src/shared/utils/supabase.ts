@@ -1,5 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
-import { getDeviceTimezone, resolveSupportedTz, CURRENT_POLICY_VERSION } from '@dosiq/core'
+import {
+  getDeviceTimezone,
+  resolveSupportedTz,
+  CURRENT_POLICY_VERSION,
+  RECOVERY_MARKER_KEY,
+  isRecoveryPending,
+  parseRecoveryMarker,
+  serializeRecoveryMarker,
+} from '@dosiq/core'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -134,9 +142,104 @@ export const sendPasswordReset = async (email) => {
   if (error) throw error
 }
 
+// Logout normal: escopo explícito, o mesmo padrão do supabase-js (encerra todos os aparelhos).
 export const signOut = async () => {
-  const { error } = await supabase.auth.signOut()
+  const { error } = await supabase.auth.signOut({ scope: 'global' })
   if (error) throw error
+}
+
+function readRecoveryMarker() {
+  try {
+    return parseRecoveryMarker(window.localStorage.getItem(RECOVERY_MARKER_KEY))
+  } catch {
+    return null
+  }
+}
+
+export const markPasswordRecovery = (userId: string | null | undefined) => {
+  if (!userId) return
+  try {
+    window.localStorage.setItem(RECOVERY_MARKER_KEY, serializeRecoveryMarker(userId, Date.now()))
+  } catch {
+    // Storage indisponível: o `amr` da sessão segue como fonte
+  }
+}
+
+export const clearPasswordRecovery = () => {
+  try {
+    window.localStorage.removeItem(RECOVERY_MARKER_KEY)
+  } catch {
+    // Storage indisponível: nada a limpar
+  }
+}
+
+// `amr` do JWT da sessão, decodificado localmente (sem verificar assinatura): é o que
+// `auth.mfa.getAuthenticatorAssuranceLevel()` faz, sem passar pelo lock do auth — seguro dentro do
+// `onAuthStateChange`. Gate de interface, não autorização.
+type RecoverySessionLike = { access_token?: string; user?: { id?: string } | null } | null | undefined
+
+function sessionAmr(session: RecoverySessionLike) {
+  const token = session?.access_token
+  if (typeof token !== 'string') return null
+  try {
+    const part = token.split('.')[1]
+    if (!part) return null
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')
+    const payload = JSON.parse(atob(b64))
+    return Array.isArray(payload?.amr) ? payload.amr : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Recuperação de senha pendente para a sessão: `amr` + marcador do mesmo usuário. Marcador de
+ * outro usuário é removido.
+ */
+export const isPasswordRecoveryPending = (session: RecoverySessionLike) => {
+  const userId = session?.user?.id
+  if (!userId) return false
+  const marker = readRecoveryMarker()
+  if (marker && marker.user_id !== userId) clearPasswordRecovery()
+  return isRecoveryPending({ amr: sessionAmr(session), marker, userId })
+}
+
+export const getCurrentSession = async () => {
+  const { data } = await supabase.auth.getSession()
+  return data?.session ?? null
+}
+
+/** Cancelar a recuperação: encerra só a sessão deste navegador, aberta pelo link. */
+export const cancelPasswordRecovery = async () => {
+  clearPasswordRecovery()
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
+  if (error) throw error
+}
+
+/**
+ * Troca de senha pela recuperação. Ordem obrigatória: troca → novo login com a senha nova →
+ * revoga as outras sessões (inclusive a do link). Falha do novo login encerra a sessão local:
+ * nunca seguir na sessão de recuperação.
+ * Erro do `updateUser` é lançado (a tela mostra e a recuperação continua pendente).
+ */
+export const completePasswordRecovery = async (
+  email: string,
+  newPassword: string
+): Promise<'done' | 'relogin_required'> => {
+  const { error: updateError } = await supabase.auth.updateUser({ password: newPassword })
+  if (updateError) throw updateError
+
+  const { error: signInError } = await supabase.auth.signInWithPassword({ email, password: newPassword })
+  if (signInError) {
+    clearPasswordRecovery()
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+    return 'relogin_required'
+  }
+
+  const { error: othersError } = await supabase.auth.signOut({ scope: 'others' })
+  if (othersError) console.error('Falha ao encerrar outras sessões após trocar a senha:', othersError.code ?? 'unknown')
+  clearPasswordRecovery()
+  return 'done'
 }
 
 export const onAuthStateChange = (callback) => {

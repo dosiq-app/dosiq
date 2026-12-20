@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { signIn, signUp, sendPasswordReset, verifyOtp, captureDeviceTimezone } from '@shared/utils/supabase'
+import { signupOtpErrorMessage } from './signupOtpErrorMessage'
 import HealthConsentBlock from '@features/consent/components/HealthConsentBlock'
 import TransferConsentBlock from '@features/consent/components/TransferConsentBlock'
 import { CURRENT_POLICY_VERSION } from '@dosiq/core'
@@ -62,11 +63,10 @@ function ForgotPasswordCard({ email, setEmail, onBack, onClose }) {
       return
     }
     try {
-      localStorage.setItem('@dosiq/recovery-flow', 'true')
+      // O PASSWORD_RECOVERY emitido pelo verifyOtp grava o marcador com o user_id (App.tsx)
       await verifyOtp(email, tokenClean, 'recovery')
     } catch (err) {
       console.error(err)
-      localStorage.removeItem('@dosiq/recovery-flow')
       setError('Código inválido ou expirado. Verifique o e-mail ou solicite novo link.')
     } finally {
       setIsLoading(false)
@@ -263,7 +263,7 @@ function resolveAuthErrorMessage(err) {
   return 'Ocorreu um erro.'
 }
 
-export default function Auth({ onAuthSuccess, onClose, defaultLogin = true }) {
+export default function Auth({ onAuthSuccess, onClose, defaultLogin = true, initialMessage = null }: { onAuthSuccess?: () => void; onClose?: () => void; defaultLogin?: boolean; initialMessage?: string | null }) {
   // Produto recém-lançado: o happy path da landing é o cadastro (defaultLogin=false).
   // Usuários antigos alternam para login pelo "Já tem uma conta? Entrar".
   const [isLogin, setIsLogin] = useState(defaultLogin)
@@ -271,7 +271,7 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true }) {
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [message, setMessage] = useState(null)
+  const [message, setMessage] = useState<string | null>(initialMessage)
   const [isForgotPassword, setIsForgotPassword] = useState(false)
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false)
   const [otpToken, setOtpToken] = useState('')
@@ -353,7 +353,7 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true }) {
       if (onAuthSuccess) onAuthSuccess()
     } catch (err) {
       console.error(err)
-      setError('Código inválido ou expirado. Verifique o código enviado no e-mail.')
+      setError(signupOtpErrorMessage(err))
     } finally {
       setIsLoading(false)
     }

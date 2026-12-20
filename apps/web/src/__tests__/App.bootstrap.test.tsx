@@ -1,8 +1,12 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { isRecoveryPending, parseRecoveryMarker, serializeRecoveryMarker, RECOVERY_MARKER_KEY } from '@dosiq/core'
+import { useConsentGate } from '@shared/hooks/useConsentGate'
+import { useNotificationLog } from '@shared/hooks/useNotificationLog'
 
 let mockUser: any = null
+let mockAmr: any = null
 let authStateCallback: any = null
 const SESSION_KEY = 'sb-testref-auth-token'
 
@@ -17,6 +21,20 @@ vi.mock('@shared/utils/supabase', () => {
     })),
   },
   getCurrentUser: vi.fn(() => Promise.resolve(mockUser)),
+  getUserId: vi.fn(() => Promise.resolve(mockUser?.id ?? null)),
+  getCurrentSession: vi.fn(() => Promise.resolve(mockUser ? { user: mockUser, amr: mockAmr } : null)),
+  // Mesma regra do real: amr da sessão + marcador do core no localStorage
+  isPasswordRecoveryPending: vi.fn((session: any) => {
+    const userId = session?.user?.id
+    if (!userId) return false
+    const marker = parseRecoveryMarker(window.localStorage.getItem(RECOVERY_MARKER_KEY))
+    return isRecoveryPending({ amr: session.amr ?? null, marker, userId })
+  }),
+  markPasswordRecovery: vi.fn((userId: string) => {
+    window.localStorage.setItem(RECOVERY_MARKER_KEY, serializeRecoveryMarker(userId, 1))
+  }),
+  completePasswordRecovery: vi.fn(),
+  cancelPasswordRecovery: vi.fn(),
   onAuthStateChange: vi.fn((cb) => {
     authStateCallback = cb
     return { data: { subscription: { unsubscribe: vi.fn() } } }
@@ -90,6 +108,11 @@ vi.mock('@shared/components/pwa/InstallPrompt', () => ({
   default: () => installPromptSpy(),
 }))
 
+// Teste do gate de boot: a view real (Dashboard e cia.) fica fora
+vi.mock('../AppViewRouter', () => ({
+  default: () => <div data-testid="view-router-mock" />,
+}))
+
 const registerPwaSpy = vi.fn()
 vi.mock('@shared/components/pwa/pwaRegistration', () => ({
   registerPwa: () => registerPwaSpy(),
@@ -101,6 +124,7 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockUser = null
+    mockAmr = null
     authStateCallback = null
     window.localStorage.clear()
     window.history.replaceState({}, '', '/app')
@@ -166,23 +190,66 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
     }, { timeout: 3000 })
   })
 
-  it('quando em fluxo de recuperação de senha, monta os providers de autenticado', async () => {
-    mockUser = { id: 'test-user-uuid', email: 'test@dosiq.app' }
-    window.localStorage.setItem(SESSION_KEY, '{}')
-    render(<App />)
+  // Spec 144 (PO-144-1/PO-144-4): recuperação pendente decide ANTES do shell — nada logado monta.
+  describe('recuperação de senha pendente', () => {
+    const USER = { id: 'test-user-uuid', email: 'test@dosiq.app' }
 
-    await waitFor(() => {
-      expect(dashboardProviderSpy).toHaveBeenCalled()
-    })
-
-    // Simula transição para PASSWORD_RECOVERY
-    if (authStateCallback) {
-      authStateCallback('PASSWORD_RECOVERY', { user: mockUser })
+    async function expectOnlyResetScreen() {
+      await screen.findByText('Nova senha', {}, { timeout: 3000 })
+      expect(dashboardProviderSpy).not.toHaveBeenCalled()
+      expect(onboardingProviderSpy).not.toHaveBeenCalled()
+      expect(vi.mocked(useConsentGate)).not.toHaveBeenCalled()
+      expect(vi.mocked(useNotificationLog)).not.toHaveBeenCalled()
+      expect(registerPwaSpy).not.toHaveBeenCalled()
     }
 
-    await waitFor(() => {
-      expect(dashboardProviderSpy).toHaveBeenCalled()
-      expect(onboardingProviderSpy).toHaveBeenCalled()
+    it('boot com sessão de recuperação (amr) abre só a tela de nova senha', async () => {
+      mockUser = USER
+      mockAmr = [{ method: 'recovery', timestamp: 1 }]
+      window.localStorage.setItem(SESSION_KEY, '{}')
+      render(<App />)
+      await expectOnlyResetScreen()
+    })
+
+    it('recarregar com marcador do mesmo usuário continua na tela de nova senha', async () => {
+      mockUser = USER
+      mockAmr = [{ method: 'otp', timestamp: 1 }]
+      window.localStorage.setItem(SESSION_KEY, '{}')
+      window.localStorage.setItem(RECOVERY_MARKER_KEY, serializeRecoveryMarker(USER.id, 1))
+      render(<App />)
+      await expectOnlyResetScreen()
+    })
+
+    it('marcador de outro usuário não prende a conta atual (SEC-7)', async () => {
+      mockUser = USER
+      mockAmr = [{ method: 'otp', timestamp: 1 }]
+      window.localStorage.setItem(SESSION_KEY, '{}')
+      window.localStorage.setItem(RECOVERY_MARKER_KEY, serializeRecoveryMarker('other-user', 1))
+      render(<App />)
+      await waitFor(() => expect(dashboardProviderSpy).toHaveBeenCalled())
+    })
+
+    it('login com senha vence marcador antigo do mesmo usuário', async () => {
+      mockUser = USER
+      mockAmr = [{ method: 'password', timestamp: 1 }]
+      window.localStorage.setItem(SESSION_KEY, '{}')
+      window.localStorage.setItem(RECOVERY_MARKER_KEY, serializeRecoveryMarker(USER.id, 1))
+      render(<App />)
+      await waitFor(() => expect(dashboardProviderSpy).toHaveBeenCalled())
+    })
+
+    it('evento PASSWORD_RECOVERY grava o marcador e troca para a tela de nova senha', async () => {
+      mockUser = USER
+      window.localStorage.setItem(SESSION_KEY, '{}')
+      render(<App />)
+      await waitFor(() => expect(dashboardProviderSpy).toHaveBeenCalled())
+
+      await act(async () => {
+        await authStateCallback('PASSWORD_RECOVERY', { user: USER })
+      })
+
+      await screen.findByText('Nova senha', {}, { timeout: 3000 })
+      expect(parseRecoveryMarker(window.localStorage.getItem(RECOVERY_MARKER_KEY))?.user_id).toBe(USER.id)
     })
   })
 
@@ -206,9 +273,8 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
 
     await waitFor(() => {
       expect(installPromptSpy).toHaveBeenCalled()
+      expect(registerPwaSpy).toHaveBeenCalledTimes(1)
     })
-
-    expect(registerPwaSpy).toHaveBeenCalledTimes(1)
   })
 
   // Spec 143: a página pública sem Supabase é a home estática (`/`). Em /app, sem sessão, o

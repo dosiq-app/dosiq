@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { supabase } from '@shared/utils/supabase'
+import { cancelPasswordRecovery, completePasswordRecovery } from '@shared/utils/supabase'
 
 // Mensagem por código do Supabase Auth (AuthApiError.code); desconhecido cai no genérico
 export function resetPasswordErrorMessage(error: { code?: string } | null | undefined): string {
@@ -18,11 +18,17 @@ export function resetPasswordErrorMessage(error: { code?: string } | null | unde
   }
 }
 
-export default function ResetPasswordView({ onComplete }) {
+type ResetPasswordViewProps = {
+  email: string
+  onComplete: () => void
+  onReloginRequired?: () => void
+}
+
+export default function ResetPasswordView({ email, onComplete, onReloginRequired }: ResetPasswordViewProps) {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
 
   async function handleSubmit(e) {
@@ -39,15 +45,29 @@ export default function ResetPasswordView({ onComplete }) {
     }
 
     setLoading(true)
-    const { error: updateError } = await supabase.auth.updateUser({ password })
-    setLoading(false)
-
-    if (updateError) {
-      setError(resetPasswordErrorMessage(updateError))
-      return
+    try {
+      const result = await completePasswordRecovery(email, password)
+      if (result === 'relogin_required') {
+        onReloginRequired?.()
+        return
+      }
+      setSuccess(true)
+    } catch (updateError) {
+      setError(resetPasswordErrorMessage(updateError as { code?: string }))
+    } finally {
+      setLoading(false)
     }
+  }
 
-    setSuccess(true)
+  async function handleCancel() {
+    setError(null)
+    setLoading(true)
+    try {
+      await cancelPasswordRecovery()
+    } catch {
+      setError('Não foi possível cancelar. Tente de novo.')
+      setLoading(false)
+    }
   }
 
   if (success) {
@@ -72,6 +92,8 @@ export default function ResetPasswordView({ onComplete }) {
           <input
             type="password"
             placeholder="Nova senha (mínimo 8 caracteres)"
+            aria-label="Nova senha"
+            autoComplete="new-password"
             value={password}
             onChange={e => setPassword(e.target.value)}
             style={styles.input}
@@ -80,14 +102,19 @@ export default function ResetPasswordView({ onComplete }) {
           <input
             type="password"
             placeholder="Confirmar nova senha"
+            aria-label="Confirmar nova senha"
+            autoComplete="new-password"
             value={confirmPassword}
             onChange={e => setConfirmPassword(e.target.value)}
             style={styles.input}
             disabled={loading}
           />
-          {error && <p style={styles.error}>{error}</p>}
+          {error && <p style={styles.error} role="alert">{error}</p>}
           <button type="submit" style={styles.btn} disabled={loading}>
             {loading ? 'Salvando...' : 'Salvar nova senha'}
+          </button>
+          <button type="button" style={styles.cancelBtn} onClick={handleCancel} disabled={loading}>
+            Cancelar
           </button>
         </form>
       </div>
@@ -97,7 +124,7 @@ export default function ResetPasswordView({ onComplete }) {
 
 const styles: Record<string, CSSProperties> = {
   container: {
-    minHeight: '80vh',
+    minHeight: '100vh',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -163,5 +190,15 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: '600',
     cursor: 'pointer',
     marginTop: '4px',
+  },
+  cancelBtn: {
+    width: '100%',
+    padding: '12px',
+    background: 'transparent',
+    color: 'var(--color-text-secondary)',
+    border: 'none',
+    fontSize: '15px',
+    cursor: 'pointer',
+    marginTop: '8px',
   },
 }

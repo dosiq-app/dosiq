@@ -11,7 +11,9 @@
  */
 
 export const AUTH_STORAGE_KEY_RE = /^sb-.+-auth-token$/
-export const RECOVERY_FLOW_KEY = '@dosiq/recovery-flow'
+// Marcador de recuperação de senha pendente (mesma chave do `@dosiq/core`; literal aqui para este
+// módulo seguir leve no bundle da home).
+export const RECOVERY_FLOW_KEY = '@dosiq/recovery-pending'
 
 // Parâmetros que o Supabase devolve na URL ao voltar de e-mail/OAuth
 const URL_AUTH_PARAM_RE =
@@ -23,7 +25,7 @@ type LocationLike = Pick<Location, 'search' | 'hash'>
 function storageHasSignal(storage: StorageLike | undefined): boolean {
   if (!storage) return false
   try {
-    if (storage.getItem(RECOVERY_FLOW_KEY) === 'true') return true
+    if (storage.getItem(RECOVERY_FLOW_KEY) !== null) return true
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i)
       if (key && AUTH_STORAGE_KEY_RE.test(key)) return true

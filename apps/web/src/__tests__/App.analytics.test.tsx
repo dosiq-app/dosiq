@@ -8,6 +8,9 @@ const SESSION_KEY = 'sb-testref-auth-token'
 vi.mock('@shared/utils/supabase', () => ({
   supabase: { auth: { getSession: vi.fn(() => Promise.resolve({ data: { session: null } })) } },
   getCurrentUser: vi.fn(() => Promise.resolve(mockUser)),
+  getCurrentSession: vi.fn(() => Promise.resolve(null)),
+  isPasswordRecoveryPending: vi.fn(() => false),
+  markPasswordRecovery: vi.fn(),
   onAuthStateChange: vi.fn((cb) => {
     authCallback = cb
     return { data: { subscription: { unsubscribe: vi.fn() } } }

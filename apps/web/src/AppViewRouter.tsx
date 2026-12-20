@@ -27,7 +27,6 @@ const ReactivationAdmin = lazy(() => import('./views/admin/ReactivationAdmin'))
 const GrowthAdmin = lazy(() => import('./views/admin/GrowthAdmin'))
 const Dashboard = lazy(() => import('./views/Dashboard'))
 const NotificationInbox = lazy(() => import('./views/NotificationInbox'))
-const ResetPassword = lazy(() => import('./views/ResetPasswordView'))
 const ConsentResolution = lazy(() => import('./views/ConsentResolution'))
 
 const SKELETON = (
@@ -109,8 +108,6 @@ export default function AppViewRouter({
   setInitialTreatmentMedicineId,
   setIsDoseModalOpen,
   setDoseModalInitialValues,
-  isPasswordRecovery,
-  onResetComplete,
   regularizationDeclined = false,
   setRegularizationDeclined = (() => {}) as (declined: boolean) => void,
 }) {
@@ -156,10 +153,6 @@ export default function AppViewRouter({
       }
     }
   }, [])
-
-  if (isPasswordRecovery) {
-    return W(<ResetPassword onComplete={onResetComplete} />)
-  }
 
   if (!session) {
     return (

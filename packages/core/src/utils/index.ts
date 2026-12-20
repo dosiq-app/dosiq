@@ -467,3 +467,13 @@ export type { PruneEmailVariant } from './pruneEmail'
 // 117 Fatia A: próximas doses com horário e dose da etapa (mesmo walk do gerador, CON-036).
 export { listUpcomingDoses } from './upcomingDoses'
 export type { UpcomingDose, UpcomingDoseProtocol } from './upcomingDoses'
+
+// 144: recuperação de senha pendente (amr + marcador por user_id) e redação de token em URL.
+export {
+  RECOVERY_MARKER_KEY,
+  isRecoveryPending,
+  serializeRecoveryMarker,
+  parseRecoveryMarker,
+} from './passwordRecovery'
+export type { AmrLike, RecoveryMarker } from './passwordRecovery'
+export { redactAuthUrl, REDACTED_VALUE } from './authUrlRedaction'
