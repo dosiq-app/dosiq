@@ -7,6 +7,16 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Consentimento idempotente e trilha só-acréscimo (spec 146 — banco + core + web + mobile)
+
+- **Banco** (`Fixed` / `Security`, migração `20261215_146_consent_write_idempotent`):
+  - `public.consent_write` passa a serializar a escrita por titular e tipo (`pg_advisory_xact_lock`) e a comparar o último ato do titular (`action` + `policy_version`, sem janela de tempo), evitando eventos duplicados em logins ou reenvios concorrentes sem impedir nova concessão após revogação ou em nova versão da política.
+  - Em repetições sem novo evento, o estado derivado em `user_settings` (`consent_revoked_at` e `international_transfer_granted_at`) só é reparado onde diverge e sempre com a data do evento existente (`COALESCE`), nunca `now()`.
+  - `public.consent_log` ganha proteção de banco só-acréscimo (`trg_consent_log_append_only` + `REVOKE TRUNCATE` de `service_role`), recusando `UPDATE`/`DELETE` exceto a anonimização `user_id → NULL` disparada pela exclusão de conta.
+- **Core** (`@dosiq/core`, **patch** `0.24.0 → 0.24.1`): `materializeSignupIntent` passa a usar single-flight por client para evitar chamadas RPC duplicadas concorrentes no primeiro login.
+- **Web** (`Fixed`, **patch** `4.47.0 → 4.47.1`; `Store Note Readiness: N/A`): herda o single-flight do `@dosiq/core` na materialização do consentimento do cadastro.
+- **Mobile** (`Fixed`, **patch interno** `0.35.8 → 0.35.9` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** no trem `v0.36.0` (elegível a OTA por R-314 §1, mas entra na `main` do trem aberto); `Store Note Readiness: não`): herda o single-flight do `@dosiq/core` na materialização do consentimento do cadastro.
+
 ### Revisão de troca de forma: avisa só quando a unidade da dose muda (spec 142 — mobile + core)
 
 - **Mobile** (`Fixed`, **patch interno** `0.35.7 → 0.35.8` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** no trem `v0.36.0` (elegível a OTA por R-314 §1, mas entra na `main` do trem aberto); `Store Note Readiness: sim`):

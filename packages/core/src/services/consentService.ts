@@ -39,6 +39,7 @@ const CONSENT_READ_REUSE_MS = 2_000
 // de gravar sempre vai ao banco.
 type ReadEntry = { promise: Promise<ConsentState>; at: number }
 const readCache = new WeakMap<object, Map<ConsentType, ReadEntry>>()
+const materializeInFlight = new WeakMap<object, Promise<{ materialized: boolean }>>()
 
 function cacheFor(client: object): Map<ConsentType, ReadEntry> {
   let m = readCache.get(client)
@@ -49,9 +50,10 @@ function cacheFor(client: object): Map<ConsentType, ReadEntry> {
   return m
 }
 
-/** Esquece as leituras reaproveitáveis (troca de conta, testes). */
+/** Esquece as leituras reaproveitáveis e materializações em voo (troca de conta, testes). */
 export function clearConsentReadCache(client: object): void {
   readCache.delete(client)
+  materializeInFlight.delete(client)
 }
 
 /** Formato da intenção de consentimento carregada no `user_metadata` durante o signup. */
@@ -133,28 +135,35 @@ export function createConsentService({ client }: CreateConsentServiceDeps): Cons
 
   async function readStatus(consentType: ConsentType): Promise<ConsentState> {
     let timer: ReturnType<typeof setTimeout> | undefined
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Falha ao ler a trilha de consentimento: tempo esgotado')), CONSENT_READ_TIMEOUT_MS)
-    })
-    // Sem `.eq('user_id', ...)` — de propósito. Ver cabeçalho (2).
-    const query = client
-      .from('consent_log')
-      .select(CONSENT_COLUMNS)
-      .eq('consent_type', consentType)
-      .order('created_at', { ascending: false })
-      .limit(20)
-    const res = await Promise.race([query, timeout]).finally(() => clearTimeout(timer))
+    try {
+      // Sem `.eq('user_id', ...)` — de propósito. Ver cabeçalho (2).
+      const query = client
+        .from('consent_log')
+        .select(CONSENT_COLUMNS)
+        .eq('consent_type', consentType)
+        .order('created_at', { ascending: false })
+        .limit(20)
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Falha ao ler a trilha de consentimento: tempo esgotado')),
+          CONSENT_READ_TIMEOUT_MS,
+        )
+      })
+      const res = await Promise.race([query, timeout])
 
-    const error = res?.error
-    const data = res?.data
-    if (error) {
-      throw new Error(`Falha ao ler a trilha de consentimento: ${error.message}`)
-    }
-    if (!data) {
-      throw new Error('Falha ao ler a trilha de consentimento: resposta sem dados')
-    }
+      const error = res?.error
+      const data = res?.data
+      if (error) {
+        throw new Error(`Falha ao ler a trilha de consentimento: ${error.message}`)
+      }
+      if (!data) {
+        throw new Error('Falha ao ler a trilha de consentimento: resposta sem dados')
+      }
 
-    return deriveConsentState(data as unknown as ConsentEvent[])
+      return deriveConsentState(data as unknown as ConsentEvent[])
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /** Grava B da intenção do signup — só sobre `missing` (nunca ressuscita um `revoked`). */
@@ -187,37 +196,47 @@ export function createConsentService({ client }: CreateConsentServiceDeps): Cons
      * Idempotente por duas camadas: só grava se o estado ainda é `missing`, e o servidor tem o
      * anti-flood. Rodar isso a cada bootstrap é seguro.
      */
-    async materializeSignupIntent(intent, platform) {
-      if (!intent || intent.health_consent !== true) return { materialized: false }
+    materializeSignupIntent(intent, platform) {
+      if (!intent || intent.health_consent !== true) return Promise.resolve({ materialized: false })
 
-      let current: ConsentState
-      try {
-        current = await getStatus('health_data')
-      } catch {
-        // Não conseguimos LER a trilha ⇒ não sabemos se ele já revogou ⇒ NÃO escrevemos.
-        // Materializar no escuro seria ressuscitar um consentimento retirado. A intenção do
-        // signup não expira: o próximo bootstrap tenta de novo, com a leitura funcionando.
-        return { materialized: false }
-      }
+      const existing = materializeInFlight.get(client)
+      if (existing) return existing
 
-      // Já existe ato do titular (granted OU revoked) — a intenção do signup é história velha.
-      // Materializar sobre um `revoked` RESSUSCITARIA um consentimento que o titular retirou.
-      if (current.status !== 'missing') return { materialized: false }
+      const run = (async (): Promise<{ materialized: boolean }> => {
+        let current: ConsentState
+        try {
+          current = await getStatus('health_data')
+        } catch {
+          // Não conseguimos LER a trilha ⇒ não sabemos se ele já revogou ⇒ NÃO escrevemos.
+          // Materializar no escuro seria ressuscitar um consentimento retirado. A intenção do
+          // signup não expira: o próximo bootstrap tenta de novo, com a leitura funcionando.
+          return { materialized: false }
+        }
 
-      const res = await callRpc('consent_grant', 'health_data', platform)
-      if (res.ok !== true) return { materialized: false }
+        // Já existe ato do titular (granted OU revoked) — a intenção do signup é história velha.
+        // Materializar sobre um `revoked` RESSUSCITARIA um consentimento que o titular retirou.
+        if (current.status !== 'missing') return { materialized: false }
 
-      // Spec 096 (T051): o rodapé do signup v0.4 diz "ao criar a conta, você aceita os Termos e a
-      // Política" — o aceite vira evento próprio, separado de A (guarda 3).
-      // Falha não desfaz A (já gravado) — 1 nova tentativa e, persistindo, log para reprocessar (RC6 #898).
-      const terms = await callRpc('consent_grant', 'terms_privacy', platform)
-      if (terms.ok !== true) {
-        const retry = await callRpc('consent_grant', 'terms_privacy', platform)
-        if (retry.ok !== true) console.error('[consent] terms_privacy não gravado no cadastro:', retry.error)
-      }
-      // Caixa B: só se marcada E ainda sem ato do titular. Falha aqui não desfaz A (B é opcional).
-      if (intent.transfer_consent === true) await materializeTransfer(platform)
-      return { materialized: true }
+        const res = await callRpc('consent_grant', 'health_data', platform)
+        if (res.ok !== true) return { materialized: false }
+
+        // Spec 096 (T051): o rodapé do signup v0.4 diz "ao criar a conta, você aceita os Termos e a
+        // Política" — o aceite vira evento próprio, separado de A (guarda 3).
+        // Falha não desfaz A (já gravado) — 1 nova tentativa e, persistindo, log para reprocessar (RC6 #898).
+        const terms = await callRpc('consent_grant', 'terms_privacy', platform)
+        if (terms.ok !== true) {
+          const retry = await callRpc('consent_grant', 'terms_privacy', platform)
+          if (retry.ok !== true) console.error('[consent] terms_privacy não gravado no cadastro:', retry.error)
+        }
+        // Caixa B: só se marcada E ainda sem ato do titular. Falha aqui não desfaz A (B é opcional).
+        if (intent.transfer_consent === true) await materializeTransfer(platform)
+        return { materialized: true }
+      })().finally(() => {
+        if (materializeInFlight.get(client) === run) materializeInFlight.delete(client)
+      })
+
+      materializeInFlight.set(client, run)
+      return run
     },
   }
 }
