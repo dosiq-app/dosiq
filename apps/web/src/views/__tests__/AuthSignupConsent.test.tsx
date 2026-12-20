@@ -65,3 +65,12 @@ describe('código do cadastro (spec 144, FR-009)', () => {
     expect(signupOtpErrorMessage(null)).toBe('Código inválido ou expirado. Verifique o código enviado no e-mail.')
   })
 })
+
+describe('ver/ocultar senha (spec 144)', () => {
+  it.each([[false, 'cadastro'], [true, 'login']])('campo de senha tem o olho (defaultLogin=%s, %s)', (defaultLogin) => {
+    render(<Auth defaultLogin={defaultLogin} onAuthSuccess={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByLabelText('Senha')).toHaveAttribute('type', 'password')
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
+    expect(screen.getByLabelText('Senha')).toHaveAttribute('type', 'text')
+  })
+})

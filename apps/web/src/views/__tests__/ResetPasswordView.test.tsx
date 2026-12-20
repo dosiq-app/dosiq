@@ -60,6 +60,13 @@ describe('ResetPasswordView (spec 144)', () => {
     expect(completePasswordRecovery).not.toHaveBeenCalled()
   })
 
+  it('os dois campos têm o olho e começam ocultos', () => {
+    render(<ResetPasswordView email="a@b.c" onComplete={vi.fn()} />)
+    expect(screen.getAllByRole('button', { name: 'Mostrar senha' })).toHaveLength(2)
+    expect(screen.getByLabelText('Nova senha')).toHaveAttribute('type', 'password')
+    expect(screen.getByLabelText('Confirmar nova senha')).toHaveAttribute('type', 'password')
+  })
+
   it('Cancelar encerra a sessão do link', async () => {
     cancelPasswordRecovery.mockResolvedValueOnce(undefined)
     render(<ResetPasswordView email="a@b.c" onComplete={vi.fn()} />)

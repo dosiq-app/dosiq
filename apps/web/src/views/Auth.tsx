@@ -2,6 +2,7 @@ import { useRef, useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { signIn, signUp, sendPasswordReset, verifyOtp, captureDeviceTimezone } from '@shared/utils/supabase'
 import { signupOtpErrorMessage } from './signupOtpErrorMessage'
+import PasswordField from '@shared/components/ui/PasswordField'
 import HealthConsentBlock from '@features/consent/components/HealthConsentBlock'
 import TransferConsentBlock from '@features/consent/components/TransferConsentBlock'
 import { CURRENT_POLICY_VERSION } from '@dosiq/core'
@@ -421,10 +422,9 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true, init
 
           <div className="form-group">
             <label htmlFor="password">Senha</label>
-            <input
+            <PasswordField
               ref={passwordRef}
               id="password"
-              type="password"
               autoComplete={isLogin ? 'current-password' : 'new-password'}
               value={password}
               onChange={(e) => { setPassword(e.target.value); if (fieldErrors.password) setFieldErrors((f) => ({ ...f, password: undefined })) }}

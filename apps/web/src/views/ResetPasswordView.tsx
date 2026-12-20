@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react'
+import PasswordField from '@shared/components/ui/PasswordField'
 import { cancelPasswordRecovery, completePasswordRecovery } from '@shared/utils/supabase'
 
 // Mensagem por código do Supabase Auth (AuthApiError.code); desconhecido cai no genérico
@@ -89,24 +90,24 @@ export default function ResetPasswordView({ email, onComplete, onReloginRequired
         <h2 style={styles.title}>Nova senha</h2>
         <p style={styles.desc}>Escolha uma senha segura para sua conta.</p>
         <form onSubmit={handleSubmit}>
-          <input
-            type="password"
+          <PasswordField
             placeholder="Nova senha (mínimo 8 caracteres)"
             aria-label="Nova senha"
             autoComplete="new-password"
             value={password}
             onChange={e => setPassword(e.target.value)}
-            style={styles.input}
+            style={styles.field}
+            inputStyle={styles.input}
             disabled={loading}
           />
-          <input
-            type="password"
+          <PasswordField
             placeholder="Confirmar nova senha"
             aria-label="Confirmar nova senha"
             autoComplete="new-password"
             value={confirmPassword}
             onChange={e => setConfirmPassword(e.target.value)}
-            style={styles.input}
+            style={styles.field}
+            inputStyle={styles.input}
             disabled={loading}
           />
           {error && <p style={styles.error} role="alert">{error}</p>}
@@ -163,13 +164,15 @@ const styles: Record<string, CSSProperties> = {
     marginBottom: '24px',
     lineHeight: '1.5',
   },
+  field: {
+    marginBottom: '12px',
+  },
   input: {
     width: '100%',
     padding: '12px 16px',
     borderRadius: '8px',
     border: '1px solid var(--color-border)',
     fontSize: '15px',
-    marginBottom: '12px',
     background: 'var(--color-surface-elevated, #fff)',
     color: 'var(--color-text-primary)',
     boxSizing: 'border-box',
