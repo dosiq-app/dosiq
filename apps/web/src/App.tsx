@@ -220,7 +220,7 @@ function AppInner() {
       <PublicShell key={authNotice ?? 'auth'} onAuthSuccess={() => {}} notice={authNotice} />
     )
   } else if (isPasswordRecovery) {
-    // Tela cheia, sem o shell: nada logado monta nem busca dado antes da troca (INV-1).
+    // Tela cheia, sem o shell: nada logado monta nem busca dado antes da troca.
     content = (
       <Suspense fallback={<AppLoading />}>
         <ResetPasswordView
