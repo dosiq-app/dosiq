@@ -11,6 +11,7 @@ vi.mock('@shared/utils/supabase', () => ({
   getCurrentSession: vi.fn(() => Promise.resolve(null)),
   isPasswordRecoveryPending: vi.fn(() => false),
   markPasswordRecovery: vi.fn(),
+  clearPasswordRecovery: vi.fn(),
   onAuthStateChange: vi.fn((cb) => {
     authCallback = cb
     return { data: { subscription: { unsubscribe: vi.fn() } } }

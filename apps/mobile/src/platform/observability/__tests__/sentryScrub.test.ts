@@ -128,6 +128,11 @@ describe('URL de auth em scheme próprio (PO-SEC-144-3)', () => {
     expect(text).toContain('dosiq://auth/callback')
   })
 
+  it('scheme próprio sem caminho (dosiq://#...) também perde o fragmento', () => {
+    expect(redactText('x dosiq://#access_token=SEGREDO_A y')).not.toContain('SEGREDO')
+    expect(redactText('x dosiq://?code=SEGREDO_C y')).not.toContain('SEGREDO')
+  })
+
   it('URL https continua cortada como antes', () => {
     expect(redactText(`x ${POSTGREST_URL} y`)).toBe('x https://abc.supabase.co/rest/v1/medicines y')
   })

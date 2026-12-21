@@ -118,7 +118,7 @@ function AppInner() {
     let unsubscribe: (() => void) | null = null
 
     import('@shared/utils/supabase')
-      .then(({ getCurrentUser, getCurrentSession, isPasswordRecoveryPending, markPasswordRecovery, onAuthStateChange, supabase }) => {
+      .then(({ getCurrentUser, getCurrentSession, isPasswordRecoveryPending, markPasswordRecovery, clearPasswordRecovery, onAuthStateChange, supabase }) => {
         if (cancelled) return
 
         // Recuperação pendente decide no boot, ANTES de montar qualquer tela logada (sobrevive a
@@ -126,7 +126,10 @@ function AppInner() {
         Promise.all([getCurrentUser(), getCurrentSession().catch(() => null)])
           .then(([user, currentSession]) => {
             if (cancelled) return
-            setIsPasswordRecovery(user ? isPasswordRecoveryPending(currentSession) : false)
+            // Sem a sessão (falha no getSession), o marcador do usuário ainda decide. Um
+            // PASSWORD_RECOVERY que chegou antes do boot não é desligado por ele.
+            const pending = user ? isPasswordRecoveryPending(currentSession ?? { user }) : false
+            setIsPasswordRecovery((prev) => (user ? prev || pending : false))
             setSession(user)
             setIsLoading(false)
           })
@@ -160,6 +163,7 @@ function AppInner() {
           if (event === 'SIGNED_OUT') {
             // Sessão e recuperação caem JUNTAS: desligar só a recuperação com o usuário ainda em
             // estado monta o shell logado por um render.
+            clearPasswordRecovery()
             setIsPasswordRecovery(false)
             setSession(null)
             // Corrida PWA + aba concorrente (outra aba entrou de novo): conferida FORA do callback.
@@ -169,7 +173,9 @@ function AppInner() {
               supabase.auth
                 .getSession()
                 .then(({ data: { session: latestSession } }) => {
-                  if (!cancelled && latestSession?.user) setSession(latestSession.user)
+                  if (cancelled || !latestSession?.user) return
+                  if (isPasswordRecoveryPending(latestSession)) setIsPasswordRecovery(true)
+                  setSession(latestSession.user)
                 })
                 .catch(() => {})
             }, 0)
@@ -178,6 +184,7 @@ function AppInner() {
           // Eventos só LIGAM a recuperação; quem desliga é a troca concluída, o cancelar ou o
           // SIGNED_OUT — a tela de sucesso continua visível depois do novo login com a senha nova.
           if (isPasswordRecoveryPending(session)) setIsPasswordRecovery(true)
+          if (session?.user) setAuthNotice(null)
           setSession(session?.user ?? null)
         })
         unsubscribe = () => subscription.unsubscribe()

@@ -33,6 +33,7 @@ vi.mock('@shared/utils/supabase', () => {
   markPasswordRecovery: vi.fn((userId: string) => {
     window.localStorage.setItem(RECOVERY_MARKER_KEY, serializeRecoveryMarker(userId, 1))
   }),
+  clearPasswordRecovery: vi.fn(() => window.localStorage.removeItem(RECOVERY_MARKER_KEY)),
   completePasswordRecovery: vi.fn(),
   cancelPasswordRecovery: vi.fn(),
   onAuthStateChange: vi.fn((cb) => {
@@ -247,15 +248,50 @@ describe('App Bootstrap & Gating (Spec 110 / PO-110-3)', () => {
 
       const sb = await import('@shared/utils/supabase')
       // getSession que nunca resolve = lock preso; o callback não pode depender dele
-      vi.mocked(sb.supabase.auth.getSession).mockImplementation(() => new Promise(() => {}))
-      mockUser = null
+      const getSessionMock = vi.mocked(sb.supabase.auth.getSession)
+      const previousImpl = getSessionMock.getMockImplementation()
+      getSessionMock.mockImplementation(() => new Promise(() => {}))
+      try {
+        mockUser = null
+        await act(async () => {
+          await authStateCallback('SIGNED_OUT', null)
+        })
+
+        expect(screen.getAllByText(/Criar conta|Entrar/i).length).toBeGreaterThan(0)
+        expect(dashboardProviderSpy).not.toHaveBeenCalled()
+        expect(vi.mocked(useConsentGate)).not.toHaveBeenCalled()
+        expect(window.localStorage.getItem(RECOVERY_MARKER_KEY)).toBeNull()
+      } finally {
+        if (previousImpl) getSessionMock.mockImplementation(previousImpl)
+      }
+    })
+
+    it('getSession falhando no boot ainda consulta o marcador (não abre o shell)', async () => {
+      mockUser = USER
+      window.localStorage.setItem(SESSION_KEY, '{}')
+      window.localStorage.setItem(RECOVERY_MARKER_KEY, serializeRecoveryMarker(USER.id, 1))
+      const sb = await import('@shared/utils/supabase')
+      vi.mocked(sb.getCurrentSession).mockRejectedValueOnce(new Error('lock'))
+      render(<App />)
+      await expectOnlyResetScreen()
+    })
+
+    it('sessão restaurada após SIGNED_OUT com recuperação pendente volta à tela de nova senha', async () => {
+      mockUser = USER
+      window.localStorage.setItem(SESSION_KEY, '{}')
+      render(<App />)
+      await waitFor(() => expect(dashboardProviderSpy).toHaveBeenCalled())
       await act(async () => {
         await authStateCallback('SIGNED_OUT', null)
       })
-
-      expect(screen.getAllByText(/Criar conta|Entrar/i).length).toBeGreaterThan(0)
+      // outra aba abriu um link de recuperação enquanto esta saía
+      window.localStorage.setItem(RECOVERY_MARKER_KEY, serializeRecoveryMarker(USER.id, 1))
+      dashboardProviderSpy.mockClear()
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 10))
+      })
+      expect(await screen.findByText('Nova senha')).toBeInTheDocument()
       expect(dashboardProviderSpy).not.toHaveBeenCalled()
-      expect(vi.mocked(useConsentGate)).not.toHaveBeenCalled()
     })
 
     it('evento PASSWORD_RECOVERY grava o marcador e troca para a tela de nova senha', async () => {
