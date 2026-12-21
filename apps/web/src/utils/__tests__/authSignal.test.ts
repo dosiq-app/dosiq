@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import { RECOVERY_MARKER_KEY } from '@dosiq/core'
 import { hasAuthSignal, AUTH_STORAGE_KEY_RE, RECOVERY_FLOW_KEY } from '../authSignal'
 
 function makeStorage(entries: Record<string, string> = {}) {
@@ -52,8 +53,12 @@ describe('hasAuthSignal (spec 112 PO-112-2)', () => {
     expect(hasAuthSignal(makeStorage(), loc('', '#type=recovery'))).toBe(true)
   })
 
-  it('flag de recovery no storage → true', () => {
-    expect(hasAuthSignal(makeStorage({ [RECOVERY_FLOW_KEY]: 'true' }), loc())).toBe(true)
+  it('marcador de recuperação pendente no storage → true', () => {
+    expect(hasAuthSignal(makeStorage({ [RECOVERY_FLOW_KEY]: '{"user_id":"u","ts":1}' }), loc())).toBe(true)
+  })
+
+  it('chave do marcador é a mesma do @dosiq/core', () => {
+    expect(RECOVERY_FLOW_KEY).toBe(RECOVERY_MARKER_KEY)
   })
 
   it('hash de âncora comum (#solucoes) e query de marketing → false', () => {

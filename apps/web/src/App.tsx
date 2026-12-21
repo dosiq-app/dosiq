@@ -14,6 +14,9 @@ import {
 
 const AuthenticatedShell = lazy(() => import('./AuthenticatedShell'))
 const Auth = lazy(() => import('./views/Auth'))
+const ResetPasswordView = lazy(() => import('./views/ResetPasswordView'))
+
+const RELOGIN_NOTICE = 'Sua senha foi alterada. Entre com a nova senha.'
 
 function AppLoading() {
   return (
@@ -26,8 +29,9 @@ function AppLoading() {
   )
 }
 
-function PublicShell({ onAuthSuccess }: { onAuthSuccess: () => void }) {
+function PublicShell({ onAuthSuccess, notice = null }: { onAuthSuccess: () => void; notice?: string | null }) {
   const [authDefaultLogin] = useState(() => {
+    if (notice) return true
     if (typeof window === 'undefined') return false
     try {
       return resolveAuthDefaultLogin(window.location.search, window.localStorage)
@@ -71,6 +75,7 @@ function PublicShell({ onAuthSuccess }: { onAuthSuccess: () => void }) {
           <Suspense fallback={<AppLoading />}>
             <Auth
               defaultLogin={authDefaultLogin}
+              initialMessage={notice}
               onAuthSuccess={onAuthSuccess}
               onClose={() => window.location.assign(authCloseDestination(document.referrer, window.location.origin))}
             />
@@ -104,6 +109,7 @@ function AppInner() {
   // (a home pública mora em `/`, sem React e sem Supabase).
   const [isLoading, setIsLoading] = useState(true)
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
+  const [authNotice, setAuthNotice] = useState<string | null>(null)
   // Sinal de sessão no boot ⇒ o script de analytics nem é baixado
   const [analyticsAllowed] = useState(() => !readAuthSignal())
 
@@ -112,15 +118,20 @@ function AppInner() {
     let unsubscribe: (() => void) | null = null
 
     import('@shared/utils/supabase')
-      .then(({ getCurrentUser, onAuthStateChange, supabase }) => {
+      .then(({ getCurrentUser, getCurrentSession, isPasswordRecoveryPending, markPasswordRecovery, clearPasswordRecovery, onAuthStateChange, supabase }) => {
         if (cancelled) return
 
-        getCurrentUser()
-          .then((user) => {
-            if (!cancelled) {
-              setSession(user)
-              setIsLoading(false)
-            }
+        // Recuperação pendente decide no boot, ANTES de montar qualquer tela logada (sobrevive a
+        // reload e nova aba: `amr` da sessão + marcador local).
+        Promise.all([getCurrentUser(), getCurrentSession().catch(() => null)])
+          .then(([user, currentSession]) => {
+            if (cancelled) return
+            // Sem a sessão (falha no getSession), o marcador do usuário ainda decide. Um
+            // PASSWORD_RECOVERY que chegou antes do boot não é desligado por ele.
+            const pending = user ? isPasswordRecoveryPending(currentSession ?? { user }) : false
+            setIsPasswordRecovery((prev) => (user ? prev || pending : false))
+            setSession(user)
+            setIsLoading(false)
           })
           .catch(() => {
             if (!cancelled) {
@@ -133,9 +144,8 @@ function AppInner() {
           data: { subscription },
         } = onAuthStateChange(async (event, session) => {
           stopPublicTrackingOnSession(session)
-          const isRecoveryFlow = localStorage.getItem('@dosiq/recovery-flow')
-          if (event === 'PASSWORD_RECOVERY' || isRecoveryFlow === 'true') {
-            localStorage.removeItem('@dosiq/recovery-flow')
+          if (event === 'PASSWORD_RECOVERY') {
+            markPasswordRecovery(session?.user?.id)
             setIsPasswordRecovery(true)
             setSession(session?.user ?? null)
 
@@ -150,37 +160,31 @@ function AppInner() {
             return
           }
 
-          try {
-            const isRecoveryFlow = localStorage.getItem('@dosiq/recovery-flow')
-            if (isRecoveryFlow === 'true') {
-              localStorage.removeItem('@dosiq/recovery-flow')
-              setIsPasswordRecovery(true)
-              setSession(session?.user ?? null)
-
-              if (window.history && window.history.replaceState) {
-                window.history.replaceState(
-                  null,
-                  null,
-                  window.location.pathname + window.location.search
-                )
-              }
-              return
-            }
-          } catch (error) {
-            if (process.env.NODE_ENV === 'development') {
-              console.error('Erro ao acessar localStorage no fluxo de recuperação:', error)
-            }
-          }
-
           if (event === 'SIGNED_OUT') {
+            // Sessão e recuperação caem JUNTAS: desligar só a recuperação com o usuário ainda em
+            // estado monta o shell logado por um render.
+            clearPasswordRecovery()
             setIsPasswordRecovery(false)
-            // Verificar race condition (PWA + aba concorrente) antes de deslogar
-            const {
-              data: { session: latestSession },
-            } = await supabase.auth.getSession()
-            setSession(latestSession?.user ?? null)
+            setSession(null)
+            // Corrida PWA + aba concorrente (outra aba entrou de novo): conferida FORA do callback.
+            // `getSession` dentro do `onAuthStateChange` espera o lock que o próprio `signOut` segura
+            // — trava esta aba e, pelo Web Lock, todas as outras da mesma origem.
+            setTimeout(() => {
+              supabase.auth
+                .getSession()
+                .then(({ data: { session: latestSession } }) => {
+                  if (cancelled || !latestSession?.user) return
+                  if (isPasswordRecoveryPending(latestSession)) setIsPasswordRecovery(true)
+                  setSession(latestSession.user)
+                })
+                .catch(() => {})
+            }, 0)
             return
           }
+          // Eventos só LIGAM a recuperação; quem desliga é a troca concluída, o cancelar ou o
+          // SIGNED_OUT — a tela de sucesso continua visível depois do novo login com a senha nova.
+          if (isPasswordRecoveryPending(session)) setIsPasswordRecovery(true)
+          if (session?.user) setAuthNotice(null)
           setSession(session?.user ?? null)
         })
         unsubscribe = () => subscription.unsubscribe()
@@ -220,16 +224,23 @@ function AppInner() {
     content = <AppLoading />
   } else if (!session) {
     content = (
-      <PublicShell onAuthSuccess={() => {}} />
+      <PublicShell key={authNotice ?? 'auth'} onAuthSuccess={() => {}} notice={authNotice} />
+    )
+  } else if (isPasswordRecovery) {
+    // Tela cheia, sem o shell: nada logado monta nem busca dado antes da troca.
+    content = (
+      <Suspense fallback={<AppLoading />}>
+        <ResetPasswordView
+          email={session.email ?? ''}
+          onComplete={() => setIsPasswordRecovery(false)}
+          onReloginRequired={() => setAuthNotice(RELOGIN_NOTICE)}
+        />
+      </Suspense>
     )
   } else {
     content = (
       <Suspense fallback={<AppLoading />}>
-        <AuthenticatedShell
-          session={session}
-          isPasswordRecovery={isPasswordRecovery}
-          onResetComplete={() => setIsPasswordRecovery(false)}
-        />
+        <AuthenticatedShell session={session} />
       </Suspense>
     )
   }

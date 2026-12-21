@@ -23,8 +23,6 @@ const Sidebar = lazy(() => import('@shared/components/ui/Sidebar'))
 
 export interface AuthenticatedShellProps {
   session: any
-  isPasswordRecovery?: boolean
-  onResetComplete?: () => void
 }
 
 /** Tratar navegação profunda via URL (clique em push notificações PWA) */
@@ -81,11 +79,7 @@ function useDeepLinkNavigation(
   }, [userId, setCurrentView, setDoseModalInitialValues, setIsDoseModalOpen])
 }
 
-function AuthenticatedShellContent({
-  session,
-  isPasswordRecovery = false,
-  onResetComplete = () => {},
-}: AuthenticatedShellProps) {
+function AuthenticatedShellContent({ session }: AuthenticatedShellProps) {
   // 1. States & Refs (R-010)
   const [currentView, setCurrentView] = useState('dashboard')
   const [isChatOpen, setIsChatOpen] = useState(false)
@@ -126,11 +120,6 @@ function AuthenticatedShellContent({
     registerPwa()
   }, [])
 
-  const handleResetComplete = () => {
-    onResetComplete?.()
-    setCurrentView('dashboard')
-  }
-
   return (
     <OnboardingProvider>
       <DashboardProvider>
@@ -162,8 +151,6 @@ function AuthenticatedShellContent({
                 <AppViewRouter
                   session={session}
                   currentView={currentView}
-                  isPasswordRecovery={isPasswordRecovery}
-                  onResetComplete={handleResetComplete}
                   initialStockParams={initialStockParams}
                   initialTreatmentMedicineId={initialTreatmentMedicineId}
                   setShowAuth={() => {}}
@@ -184,7 +171,7 @@ function AuthenticatedShellContent({
 
           <OfflineBanner />
 
-          {!isPasswordRecovery && !consentLocked && (
+          {!consentLocked && (
             <Suspense fallback={null}>
               <BottomNav currentView={currentView} setCurrentView={setCurrentView} unreadCount={unreadCount} />
             </Suspense>
@@ -198,7 +185,7 @@ function AuthenticatedShellContent({
             />
           )}
 
-          {!isPasswordRecovery && !consentLocked && !needsRegularization && (
+          {!consentLocked && !needsRegularization && (
             <AppAuthOverlays
               isChatOpen={isChatOpen}
               setIsChatOpen={setIsChatOpen}
@@ -219,19 +206,11 @@ function AuthenticatedShellContent({
   )
 }
 
-export default function AuthenticatedShell({
-  session,
-  isPasswordRecovery = false,
-  onResetComplete = () => {},
-}: AuthenticatedShellProps) {
+export default function AuthenticatedShell({ session }: AuthenticatedShellProps) {
   return (
     <ConsentGateProvider session={session}>
       <StockTrackingProvider session={session}>
-        <AuthenticatedShellContent
-          session={session}
-          isPasswordRecovery={isPasswordRecovery}
-          onResetComplete={onResetComplete}
-        />
+        <AuthenticatedShellContent session={session} />
       </StockTrackingProvider>
     </ConsentGateProvider>
   )

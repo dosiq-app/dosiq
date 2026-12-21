@@ -108,3 +108,32 @@ describe('redactText', () => {
     expect(redactText(undefined)).toBeUndefined()
   })
 })
+
+describe('URL de auth em scheme próprio (PO-SEC-144-3)', () => {
+  const AUTH_URL = 'dosiq://auth/callback#access_token=SEGREDO_A&refresh_token=SEGREDO_R&type=recovery'
+
+  it('breadcrumb de console com a URL do link é descartado inteiro', () => {
+    expect(scrubBreadcrumb({ category: 'console', message: `[deep-link] ${AUTH_URL}` })).toBeNull()
+  })
+
+  it('mensagem de breadcrumb, de evento e de exceção perdem o fragmento', () => {
+    const crumb = scrubBreadcrumb({ category: 'auth', message: `abrindo ${AUTH_URL}` })
+    const event = scrub({
+      message: `falhou ${AUTH_URL}`,
+      exception: { values: [{ type: 'Error', value: `setSession: ${AUTH_URL}` }] },
+      breadcrumbs: [{ category: 'navigation', data: { to: AUTH_URL } }],
+    })
+    const text = JSON.stringify([crumb, event])
+    expect(text).not.toContain('SEGREDO')
+    expect(text).toContain('dosiq://auth/callback')
+  })
+
+  it('scheme próprio sem caminho (dosiq://#...) também perde o fragmento', () => {
+    expect(redactText('x dosiq://#access_token=SEGREDO_A y')).not.toContain('SEGREDO')
+    expect(redactText('x dosiq://?code=SEGREDO_C y')).not.toContain('SEGREDO')
+  })
+
+  it('URL https continua cortada como antes', () => {
+    expect(redactText(`x ${POSTGREST_URL} y`)).toBe('x https://abc.supabase.co/rest/v1/medicines y')
+  })
+})
