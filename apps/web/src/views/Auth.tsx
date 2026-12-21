@@ -342,6 +342,7 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true, init
     setError(null)
     const tokenClean = otpToken.trim()
     if ((tokenClean.length !== 6 && tokenClean.length !== 8) || isNaN(Number(tokenClean))) {
+      setMessage(null)
       setError('O código deve conter 6 ou 8 dígitos numéricos.')
       setIsLoading(false)
       return
@@ -354,6 +355,7 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true, init
       if (onAuthSuccess) onAuthSuccess()
     } catch (err) {
       console.error(err)
+      setMessage(null)
       setError(signupOtpErrorMessage(err))
     } finally {
       setIsLoading(false)
