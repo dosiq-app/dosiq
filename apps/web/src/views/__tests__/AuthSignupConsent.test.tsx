@@ -13,7 +13,7 @@ vi.mock('@dashboard/services/analyticsService', () => ({ analyticsService: { tra
 
 import { HEALTH_CONSENT_COPY, TRANSFER_CONSENT_COPY } from '@dosiq/core'
 import Auth from '../Auth'
-import { signupOtpErrorMessage } from '../signupOtpErrorMessage'
+import { SIGNUP_OTP_ERROR_MESSAGE } from '../signupOtpErrorMessage'
 
 afterEach(() => {
   vi.clearAllMocks()
@@ -59,13 +59,15 @@ describe('Auth — signup v0.4', () => {
 })
 
 describe('código do cadastro (spec 144, FR-009)', () => {
-  it('otp_expired orienta a entrar com a senha (conta pode já estar confirmada pelo link)', () => {
-    expect(signupOtpErrorMessage({ code: 'otp_expired' })).toMatch(/já abriu o link do e-mail, sua conta está confirmada/)
-  })
-
-  it('código errado de verdade segue recusado com a mensagem genérica', () => {
-    expect(signupOtpErrorMessage({ code: 'invalid_credentials' })).toBe('Código inválido ou expirado. Verifique o código enviado no e-mail.')
-    expect(signupOtpErrorMessage(null)).toBe('Código inválido ou expirado. Verifique o código enviado no e-mail.')
+  it.each([{ code: 'otp_expired' }, { code: 'invalid_credentials' }])('mesma mensagem para qualquer recusa do código (%o) — não revela qual', async (err) => {
+    verifyOtpMock.mockRejectedValueOnce(err)
+    render(<Auth defaultLogin={false} onAuthSuccess={vi.fn()} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByLabelText(HEALTH_CONSENT_COPY.label))
+    fillAndSubmit()
+    await screen.findByText(/Conta criada!/)
+    fireEvent.change(screen.getByLabelText('Código de Confirmação'), { target: { value: '12345678' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar e entrar' }))
+    expect(await screen.findByText(SIGNUP_OTP_ERROR_MESSAGE)).toBeInTheDocument()
   })
 
   it('erro do código apaga o aviso verde de conta criada (uma mensagem só)', async () => {
@@ -76,7 +78,7 @@ describe('código do cadastro (spec 144, FR-009)', () => {
     await screen.findByText(/Conta criada!/)
     fireEvent.change(screen.getByLabelText('Código de Confirmação'), { target: { value: '12345678' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar e entrar' }))
-    await screen.findByText(/já abriu o link do e-mail/)
+    await screen.findByText(SIGNUP_OTP_ERROR_MESSAGE)
     expect(screen.queryByText(/Conta criada!/)).toBeNull()
   })
 })

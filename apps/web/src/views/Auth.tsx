@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { signIn, signUp, sendPasswordReset, verifyOtp, captureDeviceTimezone } from '@shared/utils/supabase'
-import { signupOtpErrorMessage } from './signupOtpErrorMessage'
+import { SIGNUP_OTP_ERROR_MESSAGE } from './signupOtpErrorMessage'
 import PasswordField from '@shared/components/ui/PasswordField'
 import HealthConsentBlock from '@features/consent/components/HealthConsentBlock'
 import TransferConsentBlock from '@features/consent/components/TransferConsentBlock'
@@ -356,7 +356,7 @@ export default function Auth({ onAuthSuccess, onClose, defaultLogin = true, init
     } catch (err) {
       console.error(err)
       setMessage(null)
-      setError(signupOtpErrorMessage(err))
+      setError(SIGNUP_OTP_ERROR_MESSAGE)
     } finally {
       setIsLoading(false)
     }

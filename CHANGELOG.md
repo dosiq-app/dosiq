@@ -14,7 +14,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   - Trocar a senha pela recuperação entra de novo com a senha nova e encerra as outras sessões da conta, inclusive a aberta pelo link; os outros aparelhos saem na próxima renovação do acesso (até 1 h).
   - Novo botão "Cancelar" na tela de nova senha: sai da conta só neste navegador.
   - Campos de senha do login, do cadastro e da tela de nova senha ganham o botão de ver/ocultar a senha (começa oculta).
-  - No código de confirmação do cadastro, código expirado ou já usado passa a orientar quem já abriu o link do e-mail a entrar com e-mail e senha.
+  - No código de confirmação do cadastro, qualquer recusa (código errado, expirado ou já usado) mostra uma mensagem só, que cobre os dois caminhos sem revelar qual ocorreu: conferir os dígitos e tentar de novo, ou, para quem já abriu o link do e-mail, entrar com e-mail e senha. O aviso de conta criada some quando o erro aparece.
 - **Core** (`@dosiq/core`, **minor** `0.24.1 → 0.25.0`): `isRecoveryPending` + marcador `@dosiq/recovery-pending` (só `user_id` e horário) e `redactAuthUrl` (remove tokens de URL de auth em qualquer scheme).
 - **Mobile** (`Security`, **patch interno** `0.35.9 → 0.35.10` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** no trem `v0.36.0`; `Store Note Readiness: não`): o relatório de erros passa a cortar a query e o fragmento de URL de qualquer scheme (`dosiq://`), não só `https://`.
 
