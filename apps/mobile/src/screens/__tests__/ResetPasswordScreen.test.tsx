@@ -5,7 +5,7 @@ import { Alert } from 'react-native'
 import { render, screen, fireEvent, act } from '@testing-library/react-native'
 
 const mockComplete = jest.fn((..._a: any[]) => Promise.resolve({ success: true, outcome: 'done', error: null } as any))
-const mockCancel = jest.fn(() => Promise.resolve())
+const mockCancel = jest.fn(() => Promise.resolve({ success: true }))
 jest.mock('../../platform/auth/authService', () => ({
   completePasswordRecovery: (...a: any[]) => mockComplete(...a),
   cancelPasswordRecovery: () => mockCancel(),

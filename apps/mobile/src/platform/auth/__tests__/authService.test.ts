@@ -327,6 +327,12 @@ describe('authService', () => {
       expect(result.success).toBe(false)
       expect(result.error).not.toBe(SIGNUP_OTP_ERROR_MESSAGE)
     })
+
+    it('limite identificado só pelo code vira mensagem de tentativas', async () => {
+      mockedAuth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'Too many requests', code: 'over_request_rate_limit' } as AuthError })
+      const result = await verifyOtpWithEmail('fulano@example.com', '19971511', 'signup')
+      expect(result.error).toBe('Muitas tentativas. Tente novamente mais tarde.')
+    })
   })
 
   describe('completePasswordRecovery', () => {
@@ -387,6 +393,31 @@ describe('authService', () => {
       expect(isRecoveryActive()).toBe(false)
     })
 
+    it('novo login lança exceção: senha já trocada ⇒ pede login, não reporta erro', async () => {
+      mockedAuth.signInWithPassword.mockRejectedValue(new Error('storage'))
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: true, outcome: 'relogin_required', error: null })
+      expect(mockedAuth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    })
+
+    it('gate só desliga depois que a sessão do link encerra', async () => {
+      mockedAuth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'x' } as AuthError } as never)
+      let gateDuringSignOut: boolean | null = null
+      mockedAuth.signOut.mockImplementation(async () => {
+        gateDuringSignOut = isRecoveryActive()
+        return { error: null }
+      })
+      await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(gateDuringSignOut).toBe(true)
+      expect(isRecoveryActive()).toBe(false)
+    })
+
+    it('encerrar as outras sessões lança exceção: troca segue concluída', async () => {
+      mockedAuth.signOut.mockRejectedValue(new Error('net'))
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: true, outcome: 'done', error: null })
+    })
+
     it('falha ao encerrar as outras sessões não desfaz a troca', async () => {
       mockedAuth.signOut.mockResolvedValue({ error: { message: 'x', code: 'unexpected' } as AuthError })
       const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
@@ -398,9 +429,17 @@ describe('authService', () => {
     it('sai só deste aparelho e desliga a recuperação', async () => {
       setRecoveryActive(true)
       mockedAuth.signOut.mockResolvedValue({ error: null })
-      await cancelPasswordRecovery()
+      expect(await cancelPasswordRecovery()).toEqual({ success: true })
       expect(mockedAuth.signOut).toHaveBeenCalledWith({ scope: 'local' })
       expect(isRecoveryActive()).toBe(false)
+    })
+
+    it('saída falha: gate continua ligado e devolve falha', async () => {
+      setRecoveryActive(true)
+      mockedAuth.signOut.mockResolvedValue({ error: { message: 'x', code: 'unexpected' } as AuthError })
+      expect(await cancelPasswordRecovery()).toEqual({ success: false })
+      expect(isRecoveryActive()).toBe(true)
+      setRecoveryActive(false)
     })
   })
 

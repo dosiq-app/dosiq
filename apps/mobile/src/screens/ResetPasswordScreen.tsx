@@ -60,7 +60,11 @@ export default function ResetPasswordScreen({ route }) {
   async function handleCancel() {
     if (busy) return
     setCancelling(true)
-    await cancelPasswordRecovery()
+    const { success } = await cancelPasswordRecovery()
+    if (!success) {
+      setCancelling(false)
+      setError('Não foi possível sair agora. Tente de novo.')
+    }
   }
 
   if (done) {

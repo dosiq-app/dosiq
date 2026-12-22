@@ -65,7 +65,7 @@ function translateAuthError(authError, context = 'login') {
   if (SEND_CONTEXTS.has(context)) {
     const sendLimit = translateSendLimit(authError)
     if (sendLimit) return sendLimit
-  } else if (message.includes('rate limit')) {
+  } else if (authError.code === 'over_request_rate_limit' || message.includes('rate limit')) {
     return 'Muitas tentativas. Tente novamente mais tarde.'
   }
 
@@ -228,33 +228,60 @@ export async function completePasswordRecovery(newPassword, confirmPassword): Pr
   }
   const password = validation.data.password
 
+  let email: string
   try {
     const { data: userData, error: userError } = await supabase.auth.getUser()
-    const email = userData?.user?.email
-    if (userError || !email) {
+    const userEmail = userData?.user?.email
+    if (userError || !userEmail) {
       return { success: false, outcome: null, error: 'Sessão expirada. Peça um novo link de recuperação.' }
     }
+    email = userEmail
 
     const { error: updateError } = await supabase.auth.updateUser({ password })
     if (updateError) {
       return { success: false, outcome: null, error: translateAuthError(updateError, 'reset') }
     }
+  } catch {
+    return { success: false, outcome: null, error: 'Erro inesperado ao atualizar senha' }
+  }
 
+  // Daqui em diante a senha já mudou no servidor: nenhuma falha pode virar "erro na troca".
+  let signedIn = false
+  try {
     const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
-    if (signInError) {
-      await clearRecovery()
-      await endSession('logout')
-      return { success: true, outcome: 'relogin_required', error: null }
-    }
+    signedIn = !signInError
+  } catch {
+    signedIn = false
+  }
+  if (!signedIn) {
+    await leaveRecoverySession()
+    return { success: true, outcome: 'relogin_required', error: null }
+  }
 
+  try {
     const { error: othersError } = await supabase.auth.signOut({ scope: 'others' })
     if (othersError && __DEV__) {
       console.error('Falha ao encerrar outras sessões após trocar a senha:', othersError.code ?? 'unknown')
     }
-    return { success: true, outcome: 'done', error: null }
-  } catch {
-    return { success: false, outcome: null, error: 'Erro inesperado ao atualizar senha' }
+  } catch (err) {
+    if (__DEV__) console.error('Falha ao encerrar outras sessões após trocar a senha:', err)
   }
+  return { success: true, outcome: 'done', error: null }
+}
+
+/**
+ * Encerra a sessão do link ANTES de desligar o gate: com o gate desligado e a sessão ainda viva,
+ * o app logado montaria sobre ela. Se o encerramento falhar, o gate fica ligado.
+ */
+async function leaveRecoverySession(): Promise<boolean> {
+  try {
+    const result = await endSession('logout')
+    if (!result.success) return false
+  } catch {
+    return false
+  }
+  await clearRecovery()
+  return true
 }
 
 /**
@@ -287,9 +314,8 @@ export async function updatePassword(newPassword, confirmPassword) {
 }
 
 /** Desiste da recuperação: sai só deste aparelho e apaga o marcador. */
-export async function cancelPasswordRecovery(): Promise<void> {
-  await clearRecovery()
-  await endSession('logout')
+export async function cancelPasswordRecovery(): Promise<{ success: boolean }> {
+  return { success: await leaveRecoverySession() }
 }
 
 /**
