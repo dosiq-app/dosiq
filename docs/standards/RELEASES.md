@@ -1,7 +1,7 @@
 ---
 title: "Releases externos — Notas de loja (dosiq mobile)"
 description: "Releases para as versões dos apps Android e iOS"
-version: "1.3.0"
+version: "1.4.0"
 status: active
 category: standard
 audience:
@@ -12,7 +12,7 @@ tags:
   - changelog
   - versioning
 created_at: "2026-07-15"
-updated_at: "2026-11-27"
+updated_at: "2026-12-22"
 ---
 # Releases externos — Notas de loja (dosiq mobile)
 
@@ -31,6 +31,64 @@ updated_at: "2026-11-27"
 > - Uma release de loja = um bump **minor** de mobile (convenção 0.x — ver `CHANGELOG_AND_RELEASES.md`).
 >   Patches intermediários entram na próxima nota de loja como "estabilidade e correções".
 > - Terminologia de UI: "tratamento" (nunca "protocolo").
+
+---
+
+## v0.36.0 — a publicar — Fuso e modo viagem, "Já tomou a dose de hoje?" e gráfico de pressão e glicemia
+
+> Cobre tudo desde a `0.35.0` publicada (builds internos 0.35.1 → 0.35.11): agenda no fuso da pessoa e
+> modo viagem (139), "Tomei"/"Pulei" no Histórico e ajuste de horário sugerido (138), pergunta de uso
+> do injetável digitado à mão (141), gráfico de pressão e glicemia no tratamento (122 B) e "Já tomou a
+> dose de hoje?" (135 B).
+>
+> **Build:** a registrar no ledger (`builds.jsonl`) — iOS e Android do mesmo commit do corte
+> `release/v0.36.0`; tag `mobile-v0.36.0` só na aprovação das duas lojas.
+>
+> **Canônico da copy:** `plans/strategy-2026/release-v036/PMM_EMBALAGEM_V036.md` §2.1/§2.2 (local-only,
+> não versionado).
+>
+> **Fora da copy, de propósito:** consentimento idempotente (146), folha de troca de forma (142),
+> recuperação de senha (144) e o que já saiu no OTA `0.35.0+ota.1`.
+
+### Apple App Store (pt-BR)
+
+```
+Vai viajar? O dosiq vai junto.
+
+EM OUTRO FUSO
+- Quando o iPhone entra em outro fuso, a tela Hoje avisa e pergunta o que você quer fazer.
+- Só de viagem? O app mostra os horários no relógio do lugar onde você está. Os lembretes continuam seguindo o horário de casa.
+- Mudou de cidade? As doses ficam na mesma hora do relógio, agora no fuso novo.
+- Quando você volta, o app pergunta se a viagem acabou.
+
+MARCAR A DOSE FICOU MAIS FÁCIL
+- Criou um tratamento depois da hora de hoje? O app pergunta se você já tomou a dose.
+- Esqueceu de marcar? No Histórico, toque em Tomei ou Pulei.
+- Se você costuma marcar a dose em outro horário, o app mostra e você decide se quer mudar o lembrete.
+
+PRESSÃO E GLICEMIA
+- O tratamento que acompanha pressão ou glicemia ganhou um gráfico novo. Se a dose muda por etapas, dá para comparar cada uma.
+- Na tela Hoje, escolha ver 7 dias, 30 dias ou o tratamento todo.
+
+CANETA, FRASCO E SERINGA
+- Ao cadastrar um injetável na mão, diga se usa inteiro ou se divide em várias aplicações. O app pede só o que falta para o seu caso.
+
+Ao atualizar, seus remédios e seu histórico continuam do jeito que estão.
+
+O dosiq só organiza o que o seu médico receitou. Ele não receita, não sugere e não muda doses.
+```
+
+### Google Play (pt-BR — 430 chars)
+
+```
+Vai viajar? O dosiq vai junto:
+- Se o celular entrar em outro fuso, a tela Hoje avisa. No modo viagem, você vê os horários no relógio do lugar onde está
+- Criou um tratamento depois da hora? O app pergunta se você já tomou a dose
+- Esqueceu de marcar? No Histórico, toque em Tomei ou Pulei
+- Pressão e glicemia têm gráfico novo no tratamento
+- Cadastro de caneta e frasco mais claro
+Seus remédios e seu histórico continuam iguais.
+```
 
 ---
 

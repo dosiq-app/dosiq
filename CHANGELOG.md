@@ -7,6 +7,10 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [Mobile 0.36.0 · Web 4.48.0] — 2026-12-22 — corte do trem v0.36 (loja)
+
+> Cobre 0.35.1 → 0.36.0 (builds internos 0.35.1–0.35.11) e absorve o `[0.35.0+ota.1]` (specs 134 B, 135 A e 136 A), descrito no bloco abaixo. Notas de loja: `docs/standards/RELEASES.md` §v0.36.0.
+
 ### Recuperação de senha segura no app (spec 144, fatia B — mobile + core)
 
 - **Mobile** (`Security` / `Fixed`, **patch interno** `0.35.10 → 0.35.11` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** no trem `v0.36.0` (100% JS, elegível a OTA por R-314 §1, mas entra na `main` do trem aberto); `Store Note Readiness: sim`):
@@ -224,6 +228,32 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   - O cartão de emergência (`/er`) continua sem nenhum script de terceiros.
   - Política de privacidade cita a medição anônima de visitas.
 
+### Dose crítica sem prova de alarme sempre recebe aviso do servidor (spec 134, Fatia A)
+
+- **Backend** (`Fixed`, só servidor/Vercel; sem bump — app de loja v0.35 e web seguem compatíveis; `Store Note Readiness: N/A`): o lembrete de dose crítica deixa de suprimir o push quando não há prova de que o alarme local daquela dose foi armado. Antes, o paciente que nunca tinha armado alarme (tratamento semanal ou mensal, com a dose sempre além das 72 h que o app arma) ficava sem nenhum aviso, para sempre. A prova de alarme também passa a exigir sinal recente do aparelho: só suprime o push se o app registrou algum evento nas 72 h antes do horário da dose (adiada: horário da soneca); sem isso, ou com erro de leitura, o push sai. Quem não abre o app há mais de 3 dias pode receber alarme e push da mesma dose, custo aceito (ADR-133). O status `suprimida_sem_prova` deixa de ser gravado e fica no banco só para o histórico. Payload antigo guardado na fila de reenvio com o motivo revogado é reenviado como push normal.
+
+### Landings web alinhadas à v0.35 e uma URL por página no Google (spec 130, Fatia A)
+
+- **Web** (`Changed`/`Fixed`, **minor** web 4.42.0 → **4.43.0**; site público, sem mudança no app web logado; `Store Note Readiness: N/A`):
+  - **Home:** o selo do topo passa a dizer "100% Gratuito • Feito no Brasil • Sem assinatura", e o bloco final, "100% gratuito. Sem pegadinhas. Sem anúncios.". O card de preço troca o rótulo "Sempre Grátis" por "Sem assinatura". O escopo "Caneta" do topo passa a citar a dose conferida com as doses da caneta na lista da ANVISA. O hero não muda.
+  - **`/glp-1`:** o print do topo passa a ser a tela Hoje da v0.35 com a Semana do tratamento (última aplicação e local, próxima dose, peso dos últimos 30 dias e etapa da titulação), com texto alternativo que descreve isso. O print antigo de titulação sai do site. O card "Consulta Médica" vira "Cadastro conferido": o app confere a dose com as doses da caneta na lista oficial e, se algo não bate, mostra a correção, que só é salva com a confirmação do paciente. O `glp-1.md` acompanha.
+  - **`/injecao-mensal`:** card novo "Na tela Hoje", com a última aplicação (há quantos dias e o local registrado) e a data da próxima. A prévia das próximas 3 datas continua. O `.md` acompanha.
+  - **`llms.txt`:** o resumo cita a conferência do remédio e da dose com a lista oficial, com a correção salva só com confirmação do usuário.
+  - **Indexação:** home, política de privacidade, termos de uso, `/baixar` e `/er` ganham `rel="canonical"` com a URL limpa. Qualquer caminho desconhecido, que abre a home, passa a declarar a raiz como canônica. O endereço com barra final (`/glp-1/`) redireciona (308) para o sem barra (`trailingSlash: false`). Os guias em Markdown (`/glp-1.md`, `/guia/*.md`), citados no `llms.txt` e nos `alternate` das páginas, deixam de dar 404: o `.vercelignore` não descarta mais `*.md`, e eles saem como `text/markdown`. Os links próprios para política e termos passam à forma sem `.html` (`llms.txt`, `TERMS_OF_USE` do mobile e o e-mail de prune do core). Links antigos seguem caindo no redirecionamento 308. O `sitemap.xml` atualiza o `lastmod` da home, da `/glp-1` e da `/injecao-mensal`.
+- **Mobile / Core** (`Fixed`, **sem bump**: só a URL dos termos sem `.html`, já coberta pelo 308; canal: **próximo build de loja**, R-314, sem OTA dedicado).
+
+### Pré-aquecimento do relatório só com sessão válida e aviso de CPU cara por função (spec 132)
+
+- **Backend** (`Security` + `Added`, só `api/*`; sem bump — nada muda para o usuário; `Store Note Readiness: N/A`): o pré-aquecimento do relatório em PDF (`GET /api/report?warm=1`) passa a validar a sessão antes de subir o navegador — sem sessão válida (ou com o Auth fora) responde 401 sem custo de CPU — e aquece no máximo uma vez a cada 10 min por usuário, mantendo o limite por IP como pré-filtro. Toda função de `api/*` mede a CPU da própria invocação e manda um aviso ao Sentry acima de `CPU_WARN_MS` (padrão 1 s) com rota, job, CPU, duração, status, presença de credencial, requisições concorrentes na instância se foi a 1ª invocação (`cold`, com limiar próprio `CPU_WARN_COLD_MS`, padrão 3 s — todo cold start custa ~1,2 s e afogaria o sinal) e qual limiar passou (`trigger`) — no relatório o aviso também dispara pela duração, porque a CPU do Chromium (processo filho) não aparece na medição do Node; sem token, id de usuário, e-mail ou IP. App de loja v0.35 e web seguem compatíveis.
+
+### Painel de crescimento sem as contas na fila de exclusão (spec 131)
+
+- **Backend** (`Changed`, banco; admin; sem bump de versão — só migração, nada na Vercel nem no app; `Store Note Readiness: N/A`): o painel de Crescimento & Wedge deixa de contar e de listar as contas com exclusão agendada na fila da spec 107 (pendente, adiada ou aprovada e ainda não executada), na base total e no recorte pós-v0.34. Elas saem dos totais, do funil de cadastros, das distribuições, das taxas e da tabela de contas. Quem regulariza o consentimento e tem a linha anulada volta ao painel na carga seguinte, sem ação manual. O contador de contas internas excluídas não muda, e o painel não ganha contador da fila (ela já aparece no admin do prune). Migração `20261128_131_growth_exclude_prune_queue` (`get_admin_growth_analytics`, mesma assinatura e mesmo payload).
+
+## [0.35.0+ota.1] — 2026-12-04 — OTA sobre a 0.35.0 da loja
+
+> Commit `15675446`, tag `mobile-v0.35.0-ota.1`; os identificadores da publicação estão em cada entrada. O build de loja 0.36.0 já inclui estas mudanças.
+
 ### Aparelho sem permissão deixa de receber o push de dose da conta anterior (spec 136, Fatia A)
 
 - **Mobile** (`Fixed`/`Security`, **sem bump** de `APP_VERSION` — 100% JS; canal: **OTA** junto das fatias 134 B e 135 A, **publicado como `[0.35.0+ota.1]` em 2026-12-04** (production group `b7d06c2a-813e-4951-9033-336de34537fd`, android `01a23f8c-c3a1-7be2-9ab0-9a870044ad02`, ios `01a23f8c-c3a1-7c1c-bb26-77ed692f7237`; commit `15675446`, tag `mobile-v0.35.0-ota.1`), R-314; `Store Note Readiness: N/A`):
@@ -252,28 +282,6 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   - Quem toma 1×/semana ou 1×/mês passa a ter o alarme tocando na hora mesmo sem abrir o app entre as doses (antes, a dose além de 72 h nunca era armada).
   - A confirmação de alarme armado enviada ao servidor (que faz o servidor não mandar o push) sai só das doses armadas que não podem ser desarmadas por um limite menor depois: as próximas dos não diários e as das 72 h. As demais doses armadas recebem alarme e também o push; dose fora do limite continua recebendo o push.
   - **Core:** `selectAlarmBudget`/`selectAlarmProofs`/`alarmBudgetFor` (funções puras, teste de propriedade) e `getWindow` com filtro opcional por tratamento.
-
-### Dose crítica sem prova de alarme sempre recebe aviso do servidor (spec 134, Fatia A)
-
-- **Backend** (`Fixed`, só servidor/Vercel; sem bump — app de loja v0.35 e web seguem compatíveis; `Store Note Readiness: N/A`): o lembrete de dose crítica deixa de suprimir o push quando não há prova de que o alarme local daquela dose foi armado. Antes, o paciente que nunca tinha armado alarme (tratamento semanal ou mensal, com a dose sempre além das 72 h que o app arma) ficava sem nenhum aviso, para sempre. A prova de alarme também passa a exigir sinal recente do aparelho: só suprime o push se o app registrou algum evento nas 72 h antes do horário da dose (adiada: horário da soneca); sem isso, ou com erro de leitura, o push sai. Quem não abre o app há mais de 3 dias pode receber alarme e push da mesma dose, custo aceito (ADR-133). O status `suprimida_sem_prova` deixa de ser gravado e fica no banco só para o histórico. Payload antigo guardado na fila de reenvio com o motivo revogado é reenviado como push normal.
-
-### Landings web alinhadas à v0.35 e uma URL por página no Google (spec 130, Fatia A)
-
-- **Web** (`Changed`/`Fixed`, **minor** web 4.42.0 → **4.43.0**; site público, sem mudança no app web logado; `Store Note Readiness: N/A`):
-  - **Home:** o selo do topo passa a dizer "100% Gratuito • Feito no Brasil • Sem assinatura", e o bloco final, "100% gratuito. Sem pegadinhas. Sem anúncios.". O card de preço troca o rótulo "Sempre Grátis" por "Sem assinatura". O escopo "Caneta" do topo passa a citar a dose conferida com as doses da caneta na lista da ANVISA. O hero não muda.
-  - **`/glp-1`:** o print do topo passa a ser a tela Hoje da v0.35 com a Semana do tratamento (última aplicação e local, próxima dose, peso dos últimos 30 dias e etapa da titulação), com texto alternativo que descreve isso. O print antigo de titulação sai do site. O card "Consulta Médica" vira "Cadastro conferido": o app confere a dose com as doses da caneta na lista oficial e, se algo não bate, mostra a correção, que só é salva com a confirmação do paciente. O `glp-1.md` acompanha.
-  - **`/injecao-mensal`:** card novo "Na tela Hoje", com a última aplicação (há quantos dias e o local registrado) e a data da próxima. A prévia das próximas 3 datas continua. O `.md` acompanha.
-  - **`llms.txt`:** o resumo cita a conferência do remédio e da dose com a lista oficial, com a correção salva só com confirmação do usuário.
-  - **Indexação:** home, política de privacidade, termos de uso, `/baixar` e `/er` ganham `rel="canonical"` com a URL limpa. Qualquer caminho desconhecido, que abre a home, passa a declarar a raiz como canônica. O endereço com barra final (`/glp-1/`) redireciona (308) para o sem barra (`trailingSlash: false`). Os guias em Markdown (`/glp-1.md`, `/guia/*.md`), citados no `llms.txt` e nos `alternate` das páginas, deixam de dar 404: o `.vercelignore` não descarta mais `*.md`, e eles saem como `text/markdown`. Os links próprios para política e termos passam à forma sem `.html` (`llms.txt`, `TERMS_OF_USE` do mobile e o e-mail de prune do core). Links antigos seguem caindo no redirecionamento 308. O `sitemap.xml` atualiza o `lastmod` da home, da `/glp-1` e da `/injecao-mensal`.
-- **Mobile / Core** (`Fixed`, **sem bump**: só a URL dos termos sem `.html`, já coberta pelo 308; canal: **próximo build de loja**, R-314, sem OTA dedicado).
-
-### Pré-aquecimento do relatório só com sessão válida e aviso de CPU cara por função (spec 132)
-
-- **Backend** (`Security` + `Added`, só `api/*`; sem bump — nada muda para o usuário; `Store Note Readiness: N/A`): o pré-aquecimento do relatório em PDF (`GET /api/report?warm=1`) passa a validar a sessão antes de subir o navegador — sem sessão válida (ou com o Auth fora) responde 401 sem custo de CPU — e aquece no máximo uma vez a cada 10 min por usuário, mantendo o limite por IP como pré-filtro. Toda função de `api/*` mede a CPU da própria invocação e manda um aviso ao Sentry acima de `CPU_WARN_MS` (padrão 1 s) com rota, job, CPU, duração, status, presença de credencial, requisições concorrentes na instância se foi a 1ª invocação (`cold`, com limiar próprio `CPU_WARN_COLD_MS`, padrão 3 s — todo cold start custa ~1,2 s e afogaria o sinal) e qual limiar passou (`trigger`) — no relatório o aviso também dispara pela duração, porque a CPU do Chromium (processo filho) não aparece na medição do Node; sem token, id de usuário, e-mail ou IP. App de loja v0.35 e web seguem compatíveis.
-
-### Painel de crescimento sem as contas na fila de exclusão (spec 131)
-
-- **Backend** (`Changed`, banco; admin; sem bump de versão — só migração, nada na Vercel nem no app; `Store Note Readiness: N/A`): o painel de Crescimento & Wedge deixa de contar e de listar as contas com exclusão agendada na fila da spec 107 (pendente, adiada ou aprovada e ainda não executada), na base total e no recorte pós-v0.34. Elas saem dos totais, do funil de cadastros, das distribuições, das taxas e da tabela de contas. Quem regulariza o consentimento e tem a linha anulada volta ao painel na carga seguinte, sem ação manual. O contador de contas internas excluídas não muda, e o painel não ganha contador da fila (ela já aparece no admin do prune). Migração `20261128_131_growth_exclude_prune_queue` (`get_admin_growth_analytics`, mesma assinatura e mesmo payload).
 
 ## [Mobile 0.35.0 · Web 4.42.0] — 2026-11-27 — corte do trem v0.35 (loja)
 
