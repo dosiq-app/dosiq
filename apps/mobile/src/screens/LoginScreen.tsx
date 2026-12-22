@@ -9,12 +9,12 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
+  ScrollView,
   ActivityIndicator,
   Image,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import KeyboardShell from '@shared/components/form/KeyboardShell'
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native'
 import { signInWithEmail } from '../platform/auth/authService'
 import { ROUTES } from '../navigation/routes'
@@ -56,10 +56,8 @@ export default function LoginScreen({ navigation }) {
         <Text style={styles.backButtonText}>Voltar</Text>
       </Pressable>
 
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
+      <KeyboardShell>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Image
           source={require('../../assets/icon.png')}
           style={styles.logo}
@@ -120,7 +118,8 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.buttonText}>Entrar</Text>
           )}
         </Pressable>
-      </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardShell>
     </SafeAreaView>
   )
 }
@@ -144,7 +143,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: spacing[6],
   },

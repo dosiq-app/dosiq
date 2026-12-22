@@ -10,6 +10,8 @@ jest.mock('@platform/supabase/nativeSupabaseClient', () => ({
       resend: jest.fn(),
       verifyOtp: jest.fn(),
       signOut: jest.fn(),
+      getUser: jest.fn(),
+      updateUser: jest.fn(),
     },
   },
 }))
@@ -24,7 +26,9 @@ import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import {
   signInWithEmail, signUpWithEmail, sendPasswordReset, signOut,
   resendSignupConfirmation, verifyOtpWithEmail, SEND_LIMIT_MESSAGES, OTP_ERROR_MESSAGE,
+  SIGNUP_OTP_ERROR_MESSAGE, completePasswordRecovery, cancelPasswordRecovery, updatePassword, PASSWORD_CHANGED_LEAVE_FAILED,
 } from '../authService'
+import { isRecoveryActive, setRecoveryActive } from '../recoveryGate'
 
 const mockedAuth = supabase.auth as jest.Mocked<typeof supabase.auth>
 
@@ -204,6 +208,22 @@ describe('authService', () => {
       )
     })
 
+    it('fora de dev o link volta pelo https verificado, nunca pelo scheme custom', async () => {
+      const g = globalThis as unknown as { __DEV__: boolean }
+      const prev = g.__DEV__
+      g.__DEV__ = false
+      try {
+        mockedAuth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null })
+        await sendPasswordReset('test@example.com')
+        expect(supabase.auth.resetPasswordForEmail).toHaveBeenCalledWith(
+          'test@example.com',
+          { redirectTo: 'https://dosiq.app/auth/callback' }
+        )
+      } finally {
+        g.__DEV__ = prev
+      }
+    })
+
     it('retorna erro traduzido para rate limit', async () => {
       mockedAuth.resetPasswordForEmail.mockResolvedValue({
         data: null,
@@ -289,10 +309,155 @@ describe('authService', () => {
       expect(supabase.auth.verifyOtp).not.toHaveBeenCalled()
     })
 
-    it('código errado ou vencido ⇒ mensagem única', async () => {
+    it('cadastro: código errado, vencido ou já usado ⇒ mensagem única que cobre o link já aberto', async () => {
       mockedAuth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'Token has expired or is invalid', code: 'otp_expired' } as AuthError })
       const result = await verifyOtpWithEmail('fulano@example.com', '19971511', 'signup')
+      expect(result).toEqual({ success: false, error: SIGNUP_OTP_ERROR_MESSAGE })
+    })
+
+    it('recuperação: recusa do código mantém a mensagem curta', async () => {
+      mockedAuth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'Token has expired or is invalid', code: 'otp_expired' } as AuthError })
+      const result = await verifyOtpWithEmail('fulano@example.com', '19971511', 'recovery')
       expect(result).toEqual({ success: false, error: OTP_ERROR_MESSAGE })
+    })
+
+    it('cadastro: limite de envio não vira mensagem de código', async () => {
+      mockedAuth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'rate limit exceeded' } as AuthError })
+      const result = await verifyOtpWithEmail('fulano@example.com', '19971511', 'signup')
+      expect(result.success).toBe(false)
+      expect(result.error).not.toBe(SIGNUP_OTP_ERROR_MESSAGE)
+    })
+
+    it('limite identificado só pelo code vira mensagem de tentativas', async () => {
+      mockedAuth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'Too many requests', code: 'over_request_rate_limit' } as AuthError })
+      const result = await verifyOtpWithEmail('fulano@example.com', '19971511', 'signup')
+      expect(result.error).toBe('Muitas tentativas. Tente novamente mais tarde.')
+    })
+  })
+
+  describe('completePasswordRecovery', () => {
+    const user = { data: { user: { id: 'u-1', email: 'a@b.com' } as User }, error: null }
+
+    beforeEach(() => {
+      setRecoveryActive(true)
+      mockedAuth.getUser.mockResolvedValue(user as never)
+      mockedAuth.updateUser.mockResolvedValue({ data: { user: null }, error: null } as never)
+      mockedAuth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error: null } as never)
+      mockedAuth.signOut.mockResolvedValue({ error: null })
+    })
+
+    afterEach(() => setRecoveryActive(false))
+
+    it('ordem: troca → novo login com a senha nova → encerra as outras sessões', async () => {
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: true, outcome: 'done', error: null, othersSignedOut: true })
+      expect(mockedAuth.updateUser).toHaveBeenCalledWith({ password: 'novaSenha1' })
+      expect(mockedAuth.signInWithPassword).toHaveBeenCalledWith({ email: 'a@b.com', password: 'novaSenha1' })
+      expect(mockedAuth.signOut).toHaveBeenCalledWith({ scope: 'others' })
+      const order = [
+        mockedAuth.updateUser.mock.invocationCallOrder[0],
+        mockedAuth.signInWithPassword.mock.invocationCallOrder[0],
+        mockedAuth.signOut.mock.invocationCallOrder[0],
+      ]
+      expect(order).toEqual([...order].sort((a, b) => a - b))
+      expect(mockedAuth.signOut).not.toHaveBeenCalledWith()
+    })
+
+    it('senhas diferentes ou curtas não chamam o servidor', async () => {
+      expect((await completePasswordRecovery('novaSenha1', 'outra')).success).toBe(false)
+      expect((await completePasswordRecovery('curta', 'curta')).success).toBe(false)
+      expect(mockedAuth.updateUser).not.toHaveBeenCalled()
+    })
+
+    it('sem e-mail na sessão não troca nada', async () => {
+      mockedAuth.getUser.mockResolvedValue({ data: { user: null }, error: null } as never)
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result.success).toBe(false)
+      expect(mockedAuth.updateUser).not.toHaveBeenCalled()
+    })
+
+    it('erro na troca: continua na recuperação, sem novo login', async () => {
+      mockedAuth.updateUser.mockResolvedValue({ data: { user: null }, error: { message: 'New password should be different' } as AuthError } as never)
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result.success).toBe(false)
+      expect(mockedAuth.signInWithPassword).not.toHaveBeenCalled()
+      expect(isRecoveryActive()).toBe(true)
+    })
+
+    it('novo login falha: encerra a sessão do link só neste aparelho e pede login', async () => {
+      mockedAuth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'x' } as AuthError } as never)
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: true, outcome: 'relogin_required', error: null })
+      expect(mockedAuth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+      expect(mockedAuth.signOut).not.toHaveBeenCalledWith({ scope: 'others' })
+      expect(isRecoveryActive()).toBe(false)
+    })
+
+    it('novo login lança exceção: senha já trocada ⇒ pede login, não reporta erro', async () => {
+      mockedAuth.signInWithPassword.mockRejectedValue(new Error('storage'))
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: true, outcome: 'relogin_required', error: null })
+      expect(mockedAuth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    })
+
+    it('gate só desliga depois que a sessão do link encerra', async () => {
+      mockedAuth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'x' } as AuthError } as never)
+      let gateDuringSignOut: boolean | null = null
+      mockedAuth.signOut.mockImplementation(async () => {
+        gateDuringSignOut = isRecoveryActive()
+        return { error: null }
+      })
+      await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(gateDuringSignOut).toBe(true)
+      expect(isRecoveryActive()).toBe(false)
+    })
+
+    it('novo login falha e a saída também: avisa que a senha mudou, gate segue ligado', async () => {
+      mockedAuth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'x' } as AuthError } as never)
+      mockedAuth.signOut.mockResolvedValue({ error: { message: 'x', code: 'unexpected' } as AuthError })
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: false, outcome: null, error: PASSWORD_CHANGED_LEAVE_FAILED })
+      expect(isRecoveryActive()).toBe(true)
+    })
+
+    it('encerrar as outras sessões lança exceção: troca segue concluída', async () => {
+      mockedAuth.signOut.mockRejectedValue(new Error('net'))
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: true, outcome: 'done', error: null, othersSignedOut: false })
+    })
+
+    it('falha ao encerrar as outras sessões não desfaz a troca', async () => {
+      mockedAuth.signOut.mockResolvedValue({ error: { message: 'x', code: 'unexpected' } as AuthError })
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: true, outcome: 'done', error: null, othersSignedOut: false })
+    })
+  })
+
+  describe('cancelPasswordRecovery', () => {
+    it('sai só deste aparelho e desliga a recuperação', async () => {
+      setRecoveryActive(true)
+      mockedAuth.signOut.mockResolvedValue({ error: null })
+      expect(await cancelPasswordRecovery()).toEqual({ success: true })
+      expect(mockedAuth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+      expect(isRecoveryActive()).toBe(false)
+    })
+
+    it('saída falha: gate continua ligado e devolve falha', async () => {
+      setRecoveryActive(true)
+      mockedAuth.signOut.mockResolvedValue({ error: { message: 'x', code: 'unexpected' } as AuthError })
+      expect(await cancelPasswordRecovery()).toEqual({ success: false })
+      expect(isRecoveryActive()).toBe(true)
+      setRecoveryActive(false)
+    })
+  })
+
+  describe('updatePassword (Configurações)', () => {
+    it('segue só trocando a senha, sem novo login nem encerrar sessões', async () => {
+      mockedAuth.updateUser.mockResolvedValue({ data: { user: null }, error: null } as never)
+      const result = await updatePassword('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: true })
+      expect(mockedAuth.signInWithPassword).not.toHaveBeenCalled()
+      expect(mockedAuth.signOut).not.toHaveBeenCalled()
     })
   })
 })

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  amrFromAccessToken,
   isRecoveryPending,
   parseRecoveryMarker,
   serializeRecoveryMarker,
@@ -59,5 +60,41 @@ describe('marcador', () => {
 
   it('chave nova, diferente da flag antiga', () => {
     expect(RECOVERY_MARKER_KEY).toBe('@dosiq/recovery-pending')
+  })
+})
+
+describe('amrFromAccessToken', () => {
+  const jwt = (payload: unknown) => {
+    const b64 = Buffer.from(JSON.stringify(payload)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    return `h.${b64}.s`
+  }
+
+  it('lê amr como lista de objetos', () => {
+    expect(amrFromAccessToken(jwt({ amr: [{ method: 'otp', timestamp: 1 }] }))).toEqual([{ method: 'otp', timestamp: 1 }])
+  })
+
+  it('atob do navegador exige globalThis como receiver', () => {
+    const original = globalThis.atob
+    globalThis.atob = function (this: unknown, data: string) {
+      if (this !== globalThis) throw new TypeError('Illegal invocation')
+      return original(data)
+    } as typeof globalThis.atob
+    try {
+      expect(amrFromAccessToken(jwt({ amr: [{ method: 'otp', timestamp: 1 }] }))).toEqual([{ method: 'otp', timestamp: 1 }])
+    } finally {
+      globalThis.atob = original
+    }
+  })
+
+  it('sem amr, token malformado ou não-string → null', () => {
+    expect(amrFromAccessToken(jwt({ sub: 'x' }))).toBeNull()
+    expect(amrFromAccessToken('sem-pontos')).toBeNull()
+    expect(amrFromAccessToken('h.%%%.s')).toBeNull()
+    expect(amrFromAccessToken(undefined)).toBeNull()
+  })
+
+  it('alimenta a regra: login com senha não é recuperação', () => {
+    const amr = amrFromAccessToken(jwt({ amr: [{ method: 'password' }] }))
+    expect(isRecoveryPending({ amr, marker: { user_id: 'u', ts: 1 }, userId: 'u' })).toBe(false)
   })
 })

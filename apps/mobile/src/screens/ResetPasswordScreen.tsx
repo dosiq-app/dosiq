@@ -1,21 +1,23 @@
-// ResetPasswordScreen.jsx — definição de nova senha após link de recuperação
-// Fluxo: nova senha + confirmação → updatePassword → feedback "Senha alterada!" → onComplete
+// ResetPasswordScreen — nova senha depois do link/código de recuperação.
+// Troca completa (nova senha → novo login → encerra as outras sessões) ou Cancelar (sai só deste
+// aparelho). Enquanto esta tela está na frente, nada do app logado monta.
 
 import { useState } from 'react'
 import {
+  Alert,
   View,
   Text,
   TextInput,
   Pressable,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Image,
+  ScrollView,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import KeyboardShell from '@shared/components/form/KeyboardShell'
 import { CheckCircle, Eye, EyeOff } from 'lucide-react-native'
-import { updatePassword } from '../platform/auth/authService'
+import { cancelPasswordRecovery, completePasswordRecovery } from '../platform/auth/authService'
 import { colors, spacing, typography } from '@shared/styles/tokens'
 
 export default function ResetPasswordScreen({ route }) {
@@ -24,23 +26,47 @@ export default function ResetPasswordScreen({ route }) {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(false)
+  const [othersSignedOut, setOthersSignedOut] = useState(true)
+
+  const busy = loading || cancelling
 
   async function handleSubmit() {
+    if (busy) return
     setLoading(true)
     setError(null)
 
-    const { success, error: updateError } = await updatePassword(password, confirmPassword)
+    const result = await completePasswordRecovery(password, confirmPassword)
 
-    setLoading(false)
-
-    if (!success) {
-      setError(updateError)
+    if (result.success === false) {
+      setLoading(false)
+      setError(result.error)
       return
     }
 
+    if (result.outcome === 'relogin_required') {
+      // A sessão do link já foi encerrada; a árvore troca para o login por conta própria.
+      Alert.alert('Senha alterada', 'Entre com o seu e-mail e a senha nova.')
+      return
+    }
+
+    setPassword('')
+    setConfirmPassword('')
+    setOthersSignedOut(result.othersSignedOut)
+    setLoading(false)
     setDone(true)
+  }
+
+  async function handleCancel() {
+    if (busy) return
+    setCancelling(true)
+    const { success } = await cancelPasswordRecovery()
+    if (!success) {
+      setCancelling(false)
+      setError('Não foi possível sair agora. Tente de novo.')
+    }
   }
 
   if (done) {
@@ -54,11 +80,14 @@ export default function ResetPasswordScreen({ route }) {
           />
           <Text style={styles.successTitle}>Senha alterada!</Text>
           <Text style={styles.successDescription}>
-            Sua senha foi alterada com sucesso.
+            {othersSignedOut
+              ? 'Sua senha foi alterada com sucesso. Os outros aparelhos conectados à conta vão pedir a senha nova.'
+              : 'Sua senha foi alterada com sucesso. Se você usa o app em outros aparelhos, saia e entre de novo neles com a senha nova.'}
           </Text>
           <Pressable
             style={styles.button}
             onPress={() => route.params?.onComplete?.()}
+            accessibilityRole="button"
           >
             <Text style={styles.buttonText}>Continuar</Text>
           </Pressable>
@@ -69,84 +98,100 @@ export default function ResetPasswordScreen({ route }) {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <Image
-          source={require('../../assets/icon.png')}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-        <Text style={styles.title}>dosiq</Text>
-        <Text style={styles.subtitle}>Nova senha</Text>
-
-        <Text style={styles.description}>
-          Escolha uma nova senha para sua conta.
-        </Text>
-
-        <View style={styles.passwordContainer}>
-          <TextInput
-            style={styles.passwordInput}
-            placeholder="Nova senha"
-            placeholderTextColor={colors.text.muted}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!loading}
-          />
-          <Pressable
-            style={styles.eyeIcon}
-            onPress={() => setShowPassword((v) => !v)}
-          >
-            {showPassword ? (
-              <EyeOff size={20} color={colors.text.muted} />
-            ) : (
-              <Eye size={20} color={colors.text.muted} />
-            )}
-          </Pressable>
-        </View>
-
-        <View style={styles.passwordContainer}>
-          <TextInput
-            style={styles.passwordInput}
-            placeholder="Confirmar nova senha"
-            placeholderTextColor={colors.text.muted}
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            secureTextEntry={!showConfirm}
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!loading}
-          />
-          <Pressable
-            style={styles.eyeIcon}
-            onPress={() => setShowConfirm((v) => !v)}
-          >
-            {showConfirm ? (
-              <EyeOff size={20} color={colors.text.muted} />
-            ) : (
-              <Eye size={20} color={colors.text.muted} />
-            )}
-          </Pressable>
-        </View>
-
-        {error && <Text style={styles.error}>{error}</Text>}
-
-        <Pressable
-          style={[styles.button, loading && styles.buttonDisabled]}
-          onPress={handleSubmit}
-          disabled={loading}
+      <KeyboardShell>
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
         >
-          {loading ? (
-            <ActivityIndicator color={colors.text.inverse} />
-          ) : (
-            <Text style={styles.buttonText}>Definir nova senha</Text>
-          )}
-        </Pressable>
-      </KeyboardAvoidingView>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+          <Text style={styles.title}>dosiq</Text>
+          <Text style={styles.subtitle}>Nova senha</Text>
+
+          <Text style={styles.description}>
+            Escolha uma nova senha para sua conta.
+          </Text>
+
+          <View style={styles.passwordContainer}>
+            <TextInput
+              style={styles.passwordInput}
+              placeholder="Nova senha"
+              placeholderTextColor={colors.text.muted}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!busy}
+            />
+            <Pressable
+              style={styles.eyeIcon}
+              onPress={() => setShowPassword((v) => !v)}
+            >
+              {showPassword ? (
+                <EyeOff size={20} color={colors.text.muted} />
+              ) : (
+                <Eye size={20} color={colors.text.muted} />
+              )}
+            </Pressable>
+          </View>
+
+          <View style={styles.passwordContainer}>
+            <TextInput
+              style={styles.passwordInput}
+              placeholder="Confirmar nova senha"
+              placeholderTextColor={colors.text.muted}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              secureTextEntry={!showConfirm}
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!busy}
+            />
+            <Pressable
+              style={styles.eyeIcon}
+              onPress={() => setShowConfirm((v) => !v)}
+            >
+              {showConfirm ? (
+                <EyeOff size={20} color={colors.text.muted} />
+              ) : (
+                <Eye size={20} color={colors.text.muted} />
+              )}
+            </Pressable>
+          </View>
+
+          {error && <Text style={styles.error}>{error}</Text>}
+
+          <Pressable
+            style={[styles.button, busy && styles.buttonDisabled]}
+            onPress={handleSubmit}
+            disabled={busy}
+            accessibilityRole="button"
+          >
+            {loading ? (
+              <ActivityIndicator color={colors.text.inverse} />
+            ) : (
+              <Text style={styles.buttonText}>Definir nova senha</Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            style={styles.cancelButton}
+            onPress={handleCancel}
+            disabled={busy}
+            accessibilityRole="button"
+          >
+            {cancelling ? (
+              <ActivityIndicator color={colors.text.secondary} />
+            ) : (
+              <Text style={styles.cancelText}>Cancelar</Text>
+            )}
+          </Pressable>
+        </ScrollView>
+      </KeyboardShell>
     </SafeAreaView>
   )
 }
@@ -157,7 +202,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg.brand,
   },
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: spacing[6],
   },
@@ -217,6 +262,16 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     marginTop: spacing[2],
+  },
+  cancelButton: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: spacing[2],
+  },
+  cancelText: {
+    color: colors.text.secondary,
+    fontSize: 16,
+    fontFamily: typography.fontFamily.medium || 'System',
   },
   buttonDisabled: {
     opacity: 0.6,

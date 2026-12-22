@@ -471,6 +471,7 @@ export type { UpcomingDose, UpcomingDoseProtocol } from './upcomingDoses'
 // 144: recuperação de senha pendente (amr + marcador por user_id) e redação de token em URL.
 export {
   RECOVERY_MARKER_KEY,
+  amrFromAccessToken,
   isRecoveryPending,
   serializeRecoveryMarker,
   parseRecoveryMarker,

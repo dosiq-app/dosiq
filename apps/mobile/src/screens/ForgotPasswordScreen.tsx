@@ -8,18 +8,16 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Image,
   ScrollView,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import KeyboardShell from '@shared/components/form/KeyboardShell'
 import { Mail } from 'lucide-react-native'
 import { sendPasswordReset, verifyOtpWithEmail } from '../platform/auth/authService'
 import { OtpCodeField } from '@shared/components/form'
 import { OTP_LENGTH } from '@shared/components/form/OtpCodeField'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { colors, spacing, typography } from '@shared/styles/tokens'
 
 export default function ForgotPasswordScreen({ navigation }) {
@@ -58,19 +56,15 @@ export default function ForgotPasswordScreen({ navigation }) {
     setOtpError(null)
 
     try {
-      // Salva a flag temporária de recuperação de senha no cache local
-      await AsyncStorage.setItem('@dosiq/recovery-flow', 'true')
-
+      // Sucesso emite PASSWORD_RECOVERY: o listener da navegação liga a recuperação antes da sessão.
       const { success, error: verifyError } = await verifyOtpWithEmail(email, tokenClean, 'recovery')
 
       if (!success) {
-        await AsyncStorage.removeItem('@dosiq/recovery-flow')
         setOtpError(verifyError)
         setVerifying(false)
         return
       }
     } catch {
-      await AsyncStorage.removeItem('@dosiq/recovery-flow')
       setOtpError('Erro inesperado ao validar código.')
       setVerifying(false)
     }
@@ -121,10 +115,8 @@ export default function ForgotPasswordScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
+      <KeyboardShell>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Image
           source={require('../../assets/icon.png')}
           style={styles.logo}
@@ -166,7 +158,8 @@ export default function ForgotPasswordScreen({ navigation }) {
         <Pressable style={styles.footerLink} onPress={() => navigation.goBack()}>
           <Text style={styles.footerLinkText}>Lembrei minha senha</Text>
         </Pressable>
-      </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardShell>
     </SafeAreaView>
   )
 }
@@ -177,7 +170,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg.brand,
   },
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: spacing[6],
   },

@@ -7,6 +7,20 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Recuperação de senha segura no app (spec 144, fatia B — mobile + core)
+
+- **Mobile** (`Security` / `Fixed`, **patch interno** `0.35.10 → 0.35.11` — build interno do trem; entra na **minor 0.36.0** no corte; canal: **build de loja** no trem `v0.36.0` (100% JS, elegível a OTA por R-314 §1, mas entra na `main` do trem aberto); `Store Note Readiness: sim`):
+  - O link de recuperação de senha abre direto a tela de nova senha, com o app fechado, em segundo plano ou aberto no formulário do código, sem mostrar nem carregar o app antes da troca.
+  - Fechar e reabrir o app antes de trocar a senha volta para a tela de nova senha, em vez de entrar no app com a sessão do link.
+  - Enquanto a senha não é trocada, o app não lê dados nem registra o aparelho (notificações, alarmes, atividade) com a sessão aberta pelo link.
+  - Trocar a senha entra de novo com a senha nova e encerra as outras sessões da conta, inclusive a aberta pelo link; os outros aparelhos saem na próxima renovação do acesso (até 1 h).
+  - Novo botão "Cancelar" na tela de nova senha: sai da conta só neste aparelho.
+  - Link expirado ou já usado mostra um aviso para pedir outro, em vez de não fazer nada.
+  - Em produção o link de recuperação volta pelo endereço verificado `https://dosiq.app/auth/callback`, como o do cadastro, e não mais pelo `dosiq://`.
+  - No código de confirmação do cadastro, qualquer recusa mostra a mesma mensagem do web, que orienta entrar com e-mail e senha se o link do e-mail já foi aberto.
+  - Login, "Esqueci minha senha" e a tela de nova senha passam a rolar com o teclado aberto no Android, sem cobrir o campo de senha.
+- **Core** (`@dosiq/core`, **minor** `0.25.0 → 0.26.0`): `amrFromAccessToken` (lê os métodos de autenticação do token de acesso para a regra de recuperação pendente).
+
 ### Recuperação de senha segura no web (spec 144, fatia A — web + core + mobile)
 
 - **Web** (`Security` / `Fixed`, **minor** `4.47.1 → 4.48.0`; `Store Note Readiness: N/A`):
