@@ -4,6 +4,7 @@ import { logEvent } from '@platform/analytics/productAnalytics'
 import { endSession } from '@platform/session/endSession'
 import { EVENTS, SURFACES } from '@platform/analytics/analyticsEvents'
 import { supabase } from '@platform/supabase/nativeSupabaseClient'
+import { clearRecovery } from '@platform/auth/recoveryGate'
 
 const loginCredentialsSchema = z.object({
   email: z.string().email('Email inválido').trim(),
@@ -35,6 +36,12 @@ export const SEND_LIMIT_MESSAGES = {
 } as const
 
 export const OTP_ERROR_MESSAGE = 'Código incorreto ou vencido. Confira os dígitos ou peça um novo.'
+
+// Link e código do cadastro saem do mesmo token: abrir o link (ou um robô de e-mail abri-lo) consome
+// o código. O servidor responde igual para código errado, expirado ou já usado; uma mensagem só cobre
+// os dois caminhos sem revelar qual ocorreu. Mesmo texto do web.
+export const SIGNUP_OTP_ERROR_MESSAGE =
+  'Código inválido ou expirado. Confira os dígitos e tente de novo. Se você já abriu o link do e-mail, sua conta está confirmada: volte ao login e entre com seu e-mail e senha.'
 
 function translateSendLimit(authError): string | null {
   const code = authError.code || ''
@@ -120,10 +127,11 @@ export async function signInWithEmail(email, password) {
  * Universal Link / App Link (UL-S2): em produção, https abre o app se instalado (associatedDomains
  * iOS; Android autoVerify), senão cai no web /auth/callback (detectSessionInUrl auto-completa). Em
  * dev (__DEV__), mantém o scheme dosiq:// — abre o build de dev direto, sem mandar o usuário pro
- * web/banco de produção. dosiq:// segue no allow-list. Usado pelo cadastro E pelo reenvio (spec 123
- * C-3: sem ele o link reenviado cairia no Site URL).
+ * web/banco de produção. dosiq:// segue no allow-list. Usado pelo cadastro, pelo reenvio e pela recuperação de senha:
+ * scheme custom não é verificado e outro app pode registrá-lo, então tokens de produção só voltam
+ * pelo link https verificado.
  */
-function signupRedirectUrl(): string {
+function authRedirectUrl(): string {
   return __DEV__ ? 'dosiq://auth/callback' : 'https://dosiq.app/auth/callback'
 }
 
@@ -149,7 +157,7 @@ export async function signUpWithEmail(email, password, confirmPassword) {
       email: validation.data.email,
       password: validation.data.password,
       options: {
-        emailRedirectTo: signupRedirectUrl(),
+        emailRedirectTo: authRedirectUrl(),
       },
     })
 
@@ -178,7 +186,7 @@ export async function sendPasswordReset(email) {
   try {
     const { error: authError } = await supabase.auth.resetPasswordForEmail(
       validation.data.email,
-      { redirectTo: 'dosiq://auth/callback' }
+      { redirectTo: authRedirectUrl() }
     )
 
     if (authError) {
@@ -201,8 +209,56 @@ const updatePasswordSchema = z
     path: ['confirmPassword'],
   })
 
+export type PasswordRecoveryResult =
+  | { success: true; outcome: 'done' | 'relogin_required'; error: null }
+  | { success: false; outcome: null; error: string }
+
 /**
- * Atualiza a senha do usuário autenticado via link de recuperação
+ * Troca a senha a partir da sessão aberta pelo link/código de recuperação.
+ *
+ * Ordem obrigatória: `updateUser` → `signInWithPassword` com a senha nova → `signOut('others')`.
+ * O novo login cria uma sessão própria; o `others` revoga a sessão do link E as dos outros aparelhos.
+ * Se o novo login falhar, a sessão do link é encerrada aqui (nunca seguir nela) e a pessoa entra
+ * com a senha nova. A senha só existe nos argumentos: nunca vai a log, storage ou analytics.
+ */
+export async function completePasswordRecovery(newPassword, confirmPassword): Promise<PasswordRecoveryResult> {
+  const validation = updatePasswordSchema.safeParse({ password: newPassword, confirmPassword })
+  if (!validation.success) {
+    return { success: false, outcome: null, error: validation.error.issues[0]?.message || 'Dados inválidos' }
+  }
+  const password = validation.data.password
+
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+    const email = userData?.user?.email
+    if (userError || !email) {
+      return { success: false, outcome: null, error: 'Sessão expirada. Peça um novo link de recuperação.' }
+    }
+
+    const { error: updateError } = await supabase.auth.updateUser({ password })
+    if (updateError) {
+      return { success: false, outcome: null, error: translateAuthError(updateError, 'reset') }
+    }
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
+    if (signInError) {
+      await clearRecovery()
+      await endSession('logout')
+      return { success: true, outcome: 'relogin_required', error: null }
+    }
+
+    const { error: othersError } = await supabase.auth.signOut({ scope: 'others' })
+    if (othersError && __DEV__) {
+      console.error('Falha ao encerrar outras sessões após trocar a senha:', othersError.code ?? 'unknown')
+    }
+    return { success: true, outcome: 'done', error: null }
+  } catch {
+    return { success: false, outcome: null, error: 'Erro inesperado ao atualizar senha' }
+  }
+}
+
+/**
+ * Troca a senha de quem está logado normalmente (Configurações).
  */
 export async function updatePassword(newPassword, confirmPassword) {
   const validation = updatePasswordSchema.safeParse({
@@ -228,6 +284,12 @@ export async function updatePassword(newPassword, confirmPassword) {
   } catch {
     return { success: false, error: 'Erro inesperado ao atualizar senha' }
   }
+}
+
+/** Desiste da recuperação: sai só deste aparelho e apaga o marcador. */
+export async function cancelPasswordRecovery(): Promise<void> {
+  await clearRecovery()
+  await endSession('logout')
 }
 
 /**
@@ -296,6 +358,8 @@ export async function verifyOtpWithEmail(email, token, type: any = 'signup') {
     })
 
     if (authError) {
+      const sendLimit = translateSendLimit(authError)
+      if (type === 'signup' && !sendLimit) return { success: false, error: SIGNUP_OTP_ERROR_MESSAGE }
       return { success: false, error: translateAuthError(authError, 'verify_otp') }
     }
 
@@ -324,7 +388,7 @@ export async function resendSignupConfirmation(email) {
     const { error: authError } = await supabase.auth.resend({
       type: 'signup',
       email: validation.data.email,
-      options: { emailRedirectTo: signupRedirectUrl() },
+      options: { emailRedirectTo: authRedirectUrl() },
     })
     if (authError) {
       return { success: false, error: translateAuthError(authError, 'resend') }
@@ -335,4 +399,4 @@ export async function resendSignupConfirmation(email) {
   }
 }
 
-export default { resendSignupConfirmation, signInWithEmail, signUpWithEmail, sendPasswordReset, updatePassword, verifyOtpWithEmail, signOut }
+export default { resendSignupConfirmation, signInWithEmail, signUpWithEmail, sendPasswordReset, updatePassword, completePasswordRecovery, cancelPasswordRecovery, verifyOtpWithEmail, signOut }

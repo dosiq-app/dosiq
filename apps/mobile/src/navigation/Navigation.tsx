@@ -9,7 +9,7 @@
 //   o utilizador sempre vê LOGIN mesmo com sessão válida guardada.
 
 import { useEffect, useState } from 'react'
-import { AppState, View, ActivityIndicator, Linking, StyleSheet } from 'react-native'
+import { Alert, AppState, View, ActivityIndicator, Linking, StyleSheet } from 'react-native'
 import { NavigationContainer } from '@react-navigation/native'
 import { colors } from '@shared/styles/tokens'
 // ADR-036: JS stack (não native-stack) — native-stack crasha na API 24
@@ -45,7 +45,6 @@ import { navigateCrossTab } from './navigateCrossTab'
 // retirada da autorização (espelho do web, AppViewRouter). Fora delas, volta.
 const REGULARIZATION_DECLINE_ROUTES: readonly string[] = [ROUTES.PRIVACY_DATA, ROUTES.DELETE_ACCOUNT]
 import { supabase } from '../platform/supabase/nativeSupabaseClient'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { usePushNotifications } from '../platform/notifications/usePushNotifications'
 import { syncDeviceActivity } from '../platform/telemetry/syncDeviceActivity'
 import { VersionGateOverlay } from '../platform/versionGate/VersionGateOverlay'
@@ -58,61 +57,32 @@ import { ensureDeviceOwner } from '../platform/session/localDataWipe'
 import { handleExternalSignOut } from '../platform/session/endSession'
 import { useSessionVerification } from '../platform/session/useSessionVerification'
 import { debugLog } from '@shared/utils/debugLog'
+import { handleDeepLinkUrl } from './handleDeepLinkUrl'
+import {
+  clearRecovery,
+  markRecovery,
+  resolveRecoveryOnBoot,
+  setRecoveryActive,
+  useRecoveryActive,
+} from '../platform/auth/recoveryGate'
 
 // TODO(040-strict): createStackNavigator<any>() — sem ParamList tipada, overload exige `id`
 const Stack = createStackNavigator<any>()
 
-async function handleDeepLinkUrl(url: string, setIsPasswordRecovery: (val: boolean) => void) {
-  if (!url) return
+const LINK_ERROR_TITLE = 'Link expirado ou já usado'
+// O link recusado não diz se era de cadastro ou de recuperação: o texto serve aos dois.
+const LINK_ERROR_MESSAGE =
+  'Este link não vale mais. Use o código do e-mail mais recente ou peça um novo e-mail. Se você já confirmou a conta, é só entrar com seu e-mail e senha.'
 
-  // PKCE flow: dosiq://auth/callback?code=xxxxx
-  const queryString = url.split('?')[1]?.split('#')[0]
-  if (queryString) {
-    const sp = new URLSearchParams(queryString)
-    const code = sp.get('code')
-    const type = sp.get('type')
-    if (code) {
-      try {
-        const { error } = await supabase.auth.exchangeCodeForSession(code)
-        if (error) {
-          debugLog('Navigation', 'exchangeCodeForSession falhou', error.message)
-        } else if (type === 'recovery') {
-          setIsPasswordRecovery(true)
-        }
-      } catch (e: any) {
-        debugLog('Navigation', 'Exceção em exchangeCodeForSession', e?.message)
-      }
-      return
-    }
-  }
-
-  // Implicit flow: dosiq://auth/callback#access_token=...&refresh_token=...&type=recovery|signup
-  const hash = url.split('#')[1]
-  if (!hash) return
-  const sp = new URLSearchParams(hash)
-  const tokenType = sp.get('type')
-  const accessToken = sp.get('access_token')
-  const refreshToken = sp.get('refresh_token')
-  if (accessToken && refreshToken && (tokenType === 'recovery' || tokenType === 'signup')) {
-    try {
-      const { error } = await supabase.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      })
-      if (error) {
-        debugLog('Navigation', `setSession ${tokenType} falhou`, error.message)
-      } else if (tokenType === 'recovery') {
-        setIsPasswordRecovery(true)
-      }
-    } catch (e: any) {
-      debugLog('Navigation', `Exceção em setSession ${tokenType}`, e?.message)
-    }
-  }
+function showLinkError() {
+  Alert.alert(LINK_ERROR_TITLE, LINK_ERROR_MESSAGE)
 }
 
 function useAuthSession() {
   const [session, setSession] = useState(undefined)
-  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
+  const isPasswordRecovery = useRecoveryActive()
+  // Com a recuperação pendente, nada que busca ou grava dados da pessoa enxerga a sessão.
+  const dataSession = isPasswordRecovery ? null : session
   const [onboardingNeeded, setOnboardingNeeded] = useState(false)
   // De quem é o `onboardingNeeded` acima: troca de sessão deixa o valor anterior visível por um
   // render, e o gate de consentimento (filho) roda o efeito ANTES deste hook zerar (C-B3-12).
@@ -122,18 +92,18 @@ function useAuthSession() {
   const [ownerCheckedFor, setOwnerCheckedFor] = useState<string | null>(null)
   // Spec 091 (FR-005/INV-3): escrita automática em nome da pessoa só depois de o SERVIDOR confirmar
   // que ela existe. `unknown` (sem rede) segue offline, mas não escreve.
-  const verification = useSessionVerification(session?.user?.id)
+  const verification = useSessionVerification(dataSession?.user?.id)
   const canAutoWrite = verification === 'confirmed'
 
-  usePushNotifications({ supabase, session, canRegister: canAutoWrite })
+  usePushNotifications({ supabase, session: dataSession, canRegister: canAutoWrite })
 
   useEffect(() => {
-    if (!session?.user?.id) return
-    setUserId(session.user.id)
-  }, [session?.user?.id])
+    if (!dataSession?.user?.id) return
+    setUserId(dataSession.user.id)
+  }, [dataSession?.user?.id])
 
   useEffect(() => {
-    if (!session?.user?.id || !canAutoWrite) return
+    if (!dataSession?.user?.id || !canAutoWrite) return
 
     syncDeviceActivity({ supabase })
 
@@ -143,7 +113,7 @@ function useAuthSession() {
       }
     })
     return () => subscription.remove()
-  }, [session?.user?.id, canAutoWrite])
+  }, [dataSession?.user?.id, canAutoWrite])
 
   // Guarda de dono: roda em TODA entrada (boot, login, recuperação de senha, deep link) — o caminho
   // de recovery retorna cedo do listener e escaparia de uma guarda posta lá (analysis G-3).
@@ -159,7 +129,10 @@ function useAuthSession() {
 
   useEffect(() => {
     supabase.auth.getSession()
-      .then(({ data: { session: s } }) => {
+      .then(async ({ data: { session: s } }) => {
+        // Decide a recuperação ANTES de publicar a sessão: reabrir o app com a sessão do link não
+        // pode renderizar o app logado nem por um quadro.
+        if (await resolveRecoveryOnBoot(s)) setRecoveryActive(true)
         setSession(s ?? null)
       })
       .catch((error) => {
@@ -167,30 +140,18 @@ function useAuthSession() {
         setSession(null)
       })
 
+    // Sem getSession/mfa aqui dentro: o callback roda sob o lock do auth-js e chamar o SDK de novo
+    // trava todas as abas/telas.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, s) => {
-      const isRecoveryFlow = await AsyncStorage.getItem('@dosiq/recovery-flow')
-      if (event === 'PASSWORD_RECOVERY' || isRecoveryFlow === 'true') {
-        await AsyncStorage.removeItem('@dosiq/recovery-flow')
-        setIsPasswordRecovery(true)
+      debugLog('Navigation', 'auth event', event, Boolean(s?.user?.id))
+      if (event === 'PASSWORD_RECOVERY') {
+        await markRecovery(s?.user?.id)
         setSession(s ?? null)
         return
       }
 
-      try {
-        const isRecoveryFlow = await AsyncStorage.getItem('@dosiq/recovery-flow')
-        if (isRecoveryFlow === 'true') {
-          await AsyncStorage.removeItem('@dosiq/recovery-flow')
-          setIsPasswordRecovery(true)
-          setSession(s ?? null)
-          return
-        }
-      } catch (error) {
-        if (process.env.NODE_ENV === 'development') {
-          console.error('Erro ao acessar AsyncStorage no fluxo de recuperação:', error)
-        }
-      }
-
       if (event === 'SIGNED_OUT') {
+        await clearRecovery()
         // Spec 091: a limpeza é do `endSession` (allowlist). Aqui só chega o SIGNED_OUT que ninguém
         // pediu — refresh negado, `session_not_found` — e ele é tratado como sessão inválida.
         // No logout pedido, `isEndingSession()` faz disto um no-op.
@@ -205,11 +166,11 @@ function useAuthSession() {
 
   useEffect(() => {
     let active = true
-    if (session?.user?.id) {
+    if (dataSession?.user?.id) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setOnboardingNeeded(null)
       setOnboardingCheckedFor(null)
-      const uid = session.user.id
+      const uid = dataSession.user.id
       isOnboardingNeeded().then(({ data }) => {
         if (!active) return
         setOnboardingNeeded(Boolean(data))
@@ -223,15 +184,18 @@ function useAuthSession() {
       setOnboardingCheckedFor(null)
     }
     return () => { active = false }
-  }, [session?.user?.id])
+  }, [dataSession?.user?.id])
 
   useEffect(() => {
     function onUrlChange({ url }: { url: string }) {
-      handleDeepLinkUrl(url, setIsPasswordRecovery)
+      handleDeepLinkUrl(url, { source: 'event', onLinkError: showLinkError })
     }
 
     Linking.getInitialURL()
-      .then((url) => { if (url) handleDeepLinkUrl(url, setIsPasswordRecovery) })
+      .then((url) => {
+        debugLog('Navigation', 'getInitialURL', url ? 'com url' : 'vazio')
+        if (url) handleDeepLinkUrl(url, { source: 'initial', onLinkError: showLinkError })
+      })
       .catch((err) => debugLog('Navigation', 'getInitialURL falhou', err?.message))
     const sub = Linking.addEventListener('url', onUrlChange)
     return () => sub.remove()
@@ -245,8 +209,8 @@ function useAuthSession() {
     canAutoWrite,
     verificationPending: verification === 'checking',
     setSession,
+    dataSession,
     isPasswordRecovery,
-    setIsPasswordRecovery,
     onboardingNeeded,
     onboardingDone:
       Boolean(session?.user?.id) && onboardingCheckedFor === session?.user?.id && onboardingNeeded === false,
@@ -306,7 +270,7 @@ export default function Navigation() {
   // gate → a trava aparece na hora, sem esperar o próximo foreground.
   return (
     <ConsentGateProvider
-      session={auth.session}
+      session={auth.dataSession}
       canAutoWrite={auth.canAutoWrite}
       verificationPending={auth.verificationPending}
       onboardingDone={auth.onboardingDone}
@@ -325,8 +289,8 @@ export default function Navigation() {
 function NavigationTree({
   session,
   ownerReady,
+  dataSession,
   isPasswordRecovery,
-  setIsPasswordRecovery,
   onboardingNeeded,
   setOnboardingNeeded,
 }: ReturnType<typeof useAuthSession>) {
@@ -371,7 +335,7 @@ function NavigationTree({
   // wizard de onboarding (1º acesso sem dados) e o app — dois containers com a
   // mesma ref disparavam "navigation hasn't been initialized" na troca.
   return (
-    <StockTrackingProvider session={session}>
+    <StockTrackingProvider session={dataSession}>
     {/* 120 E-3: preparo de notificação na raiz — abre só por chamada explícita (openPushPrimer). */}
     <PushPrimerProvider>
     {/* 135 B: "Você já tomou hoje?" na raiz — o form volta e o onboarding troca de árvore ao salvar. */}
@@ -398,7 +362,7 @@ function NavigationTree({
           <Stack.Screen
             name={ROUTES.RESET_PASSWORD}
             component={ResetPasswordScreen}
-            initialParams={{ onComplete: () => setIsPasswordRecovery(false) }}
+            initialParams={{ onComplete: () => { void clearRecovery() } }}
           />
         ) : session ? (
           <>

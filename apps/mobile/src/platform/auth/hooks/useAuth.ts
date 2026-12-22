@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../supabase/nativeSupabaseClient'
+import { useRecoveryActive } from '../recoveryGate'
 
 /**
  * Hook para acessar autenticação e dados do usuário (H6)
  * Retorna: { supabase, user, session, loading, error }
  */
 export function useAuth() {
+  // Sessão aberta por link de recuperação não serve para buscar dados antes da troca da senha.
+  const recoveryActive = useRecoveryActive()
   const [state, setState] = useState({
     supabase,
     user: null,
@@ -52,5 +55,5 @@ export function useAuth() {
     return () => subscription?.unsubscribe()
   }, [])
 
-  return state
+  return recoveryActive ? { ...state, session: null, user: null } : state
 }
