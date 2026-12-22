@@ -113,6 +113,18 @@ describe('handleDeepLinkUrl', () => {
     expect(await AsyncStorage.getItem(RECOVERY_MARKER_KEY)).toBeNull()
   })
 
+  it('link velho com a recuperação já em andamento não desliga o gate nem apaga o marcador', async () => {
+    setRecoveryActive(true)
+    await AsyncStorage.setItem(RECOVERY_MARKER_KEY, JSON.stringify({ user_id: 'u-1', ts: 1 }))
+    auth.exchangeCodeForSession.mockResolvedValue({ data: { session: null, user: null }, error: { message: 'x' } } as never)
+    await handleDeepLinkUrl('https://dosiq.app/auth/callback?code=C1&type=recovery')
+    expect(isRecoveryActive()).toBe(true)
+    expect(await AsyncStorage.getItem(RECOVERY_MARKER_KEY)).not.toBeNull()
+    auth.setSession.mockRejectedValue(new Error('net'))
+    await handleDeepLinkUrl('dosiq://auth/callback#access_token=AT&refresh_token=RT&type=recovery')
+    expect(isRecoveryActive()).toBe(true)
+  })
+
   it('PKCE de recuperação com exceção: gate desligado e sem marcador', async () => {
     auth.exchangeCodeForSession.mockRejectedValue(new Error('net'))
     await handleDeepLinkUrl('https://dosiq.app/auth/callback?code=C1&type=recovery')

@@ -210,7 +210,8 @@ const updatePasswordSchema = z
   })
 
 export type PasswordRecoveryResult =
-  | { success: true; outcome: 'done' | 'relogin_required'; error: null }
+  | { success: true; outcome: 'done'; error: null; othersSignedOut: boolean }
+  | { success: true; outcome: 'relogin_required'; error: null }
   | { success: false; outcome: null; error: string }
 
 /**
@@ -221,6 +222,9 @@ export type PasswordRecoveryResult =
  * Se o novo login falhar, a sessão do link é encerrada aqui (nunca seguir nela) e a pessoa entra
  * com a senha nova. A senha só existe nos argumentos: nunca vai a log, storage ou analytics.
  */
+export const PASSWORD_CHANGED_LEAVE_FAILED =
+  'Sua senha foi alterada, mas não foi possível sair agora. Toque em Cancelar e entre com a senha nova.'
+
 export async function completePasswordRecovery(newPassword, confirmPassword): Promise<PasswordRecoveryResult> {
   const validation = updatePasswordSchema.safeParse({ password: newPassword, confirmPassword })
   if (!validation.success) {
@@ -254,19 +258,21 @@ export async function completePasswordRecovery(newPassword, confirmPassword): Pr
     signedIn = false
   }
   if (!signedIn) {
-    await leaveRecoverySession()
-    return { success: true, outcome: 'relogin_required', error: null }
+    if (await leaveRecoverySession()) return { success: true, outcome: 'relogin_required', error: null }
+    return { success: false, outcome: null, error: PASSWORD_CHANGED_LEAVE_FAILED }
   }
 
+  let othersSignedOut = false
   try {
     const { error: othersError } = await supabase.auth.signOut({ scope: 'others' })
+    othersSignedOut = !othersError
     if (othersError && __DEV__) {
       console.error('Falha ao encerrar outras sessões após trocar a senha:', othersError.code ?? 'unknown')
     }
   } catch (err) {
     if (__DEV__) console.error('Falha ao encerrar outras sessões após trocar a senha:', err)
   }
-  return { success: true, outcome: 'done', error: null }
+  return { success: true, outcome: 'done', error: null, othersSignedOut }
 }
 
 /**

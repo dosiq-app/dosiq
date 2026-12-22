@@ -73,6 +73,19 @@ describe('amrFromAccessToken', () => {
     expect(amrFromAccessToken(jwt({ amr: [{ method: 'otp', timestamp: 1 }] }))).toEqual([{ method: 'otp', timestamp: 1 }])
   })
 
+  it('atob do navegador exige globalThis como receiver', () => {
+    const original = globalThis.atob
+    globalThis.atob = function (this: unknown, data: string) {
+      if (this !== globalThis) throw new TypeError('Illegal invocation')
+      return original(data)
+    } as typeof globalThis.atob
+    try {
+      expect(amrFromAccessToken(jwt({ amr: [{ method: 'otp', timestamp: 1 }] }))).toEqual([{ method: 'otp', timestamp: 1 }])
+    } finally {
+      globalThis.atob = original
+    }
+  })
+
   it('sem amr, token malformado ou não-string → null', () => {
     expect(amrFromAccessToken(jwt({ sub: 'x' }))).toBeNull()
     expect(amrFromAccessToken('sem-pontos')).toBeNull()

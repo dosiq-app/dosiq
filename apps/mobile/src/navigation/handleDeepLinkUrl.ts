@@ -10,7 +10,7 @@
 import { AppState } from 'react-native'
 import { redactAuthUrl } from '@dosiq/core'
 import { supabase } from '../platform/supabase/nativeSupabaseClient'
-import { clearRecovery, markRecovery, setRecoveryActive } from '../platform/auth/recoveryGate'
+import { clearRecovery, markRecovery, isRecoveryActive, setRecoveryActive } from '../platform/auth/recoveryGate'
 import { debugLog } from '@shared/utils/debugLog'
 
 export interface DeepLinkOptions {
@@ -46,6 +46,12 @@ export async function handleDeepLinkUrl(url: string, options: DeepLinkOptions = 
     return
   }
 
+  // Link que falha não desfaz uma recuperação que já estava em andamento antes dele.
+  const recoveryWasActive = isRecoveryActive()
+  const abandonRecovery = async () => {
+    if (!recoveryWasActive) await clearRecovery()
+  }
+
   const code = sp.get('code')
   if (code) {
     if (type === 'recovery') setRecoveryActive(true)
@@ -53,11 +59,11 @@ export async function handleDeepLinkUrl(url: string, options: DeepLinkOptions = 
       const { data, error } = await supabase.auth.exchangeCodeForSession(code)
       debugLog('Navigation', 'exchangeCodeForSession', error ? `falhou: ${error.message}` : 'ok')
       if (type !== 'recovery') return
-      if (error) await clearRecovery()
+      if (error) await abandonRecovery()
       else await markRecovery(data?.session?.user?.id)
     } catch (e: unknown) {
       debugLog('Navigation', 'Exceção em exchangeCodeForSession', (e as Error)?.message)
-      if (type === 'recovery') await clearRecovery()
+      if (type === 'recovery') await abandonRecovery()
     }
     return
   }
@@ -77,10 +83,10 @@ export async function handleDeepLinkUrl(url: string, options: DeepLinkOptions = 
     })
     debugLog('Navigation', `setSession ${type}`, error ? `falhou: ${error.message}` : 'ok')
     if (type !== 'recovery') return
-    if (error) await clearRecovery()
+    if (error) await abandonRecovery()
     else await markRecovery(data?.session?.user?.id)
   } catch (e: unknown) {
     debugLog('Navigation', `Exceção em setSession ${type}`, (e as Error)?.message)
-    if (type === 'recovery') await clearRecovery()
+    if (type === 'recovery') await abandonRecovery()
   }
 }

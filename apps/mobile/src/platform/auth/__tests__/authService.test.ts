@@ -26,7 +26,7 @@ import { supabase } from '@platform/supabase/nativeSupabaseClient'
 import {
   signInWithEmail, signUpWithEmail, sendPasswordReset, signOut,
   resendSignupConfirmation, verifyOtpWithEmail, SEND_LIMIT_MESSAGES, OTP_ERROR_MESSAGE,
-  SIGNUP_OTP_ERROR_MESSAGE, completePasswordRecovery, cancelPasswordRecovery, updatePassword,
+  SIGNUP_OTP_ERROR_MESSAGE, completePasswordRecovery, cancelPasswordRecovery, updatePassword, PASSWORD_CHANGED_LEAVE_FAILED,
 } from '../authService'
 import { isRecoveryActive, setRecoveryActive } from '../recoveryGate'
 
@@ -350,7 +350,7 @@ describe('authService', () => {
 
     it('ordem: troca → novo login com a senha nova → encerra as outras sessões', async () => {
       const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
-      expect(result).toEqual({ success: true, outcome: 'done', error: null })
+      expect(result).toEqual({ success: true, outcome: 'done', error: null, othersSignedOut: true })
       expect(mockedAuth.updateUser).toHaveBeenCalledWith({ password: 'novaSenha1' })
       expect(mockedAuth.signInWithPassword).toHaveBeenCalledWith({ email: 'a@b.com', password: 'novaSenha1' })
       expect(mockedAuth.signOut).toHaveBeenCalledWith({ scope: 'others' })
@@ -412,16 +412,24 @@ describe('authService', () => {
       expect(isRecoveryActive()).toBe(false)
     })
 
+    it('novo login falha e a saída também: avisa que a senha mudou, gate segue ligado', async () => {
+      mockedAuth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'x' } as AuthError } as never)
+      mockedAuth.signOut.mockResolvedValue({ error: { message: 'x', code: 'unexpected' } as AuthError })
+      const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
+      expect(result).toEqual({ success: false, outcome: null, error: PASSWORD_CHANGED_LEAVE_FAILED })
+      expect(isRecoveryActive()).toBe(true)
+    })
+
     it('encerrar as outras sessões lança exceção: troca segue concluída', async () => {
       mockedAuth.signOut.mockRejectedValue(new Error('net'))
       const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
-      expect(result).toEqual({ success: true, outcome: 'done', error: null })
+      expect(result).toEqual({ success: true, outcome: 'done', error: null, othersSignedOut: false })
     })
 
     it('falha ao encerrar as outras sessões não desfaz a troca', async () => {
       mockedAuth.signOut.mockResolvedValue({ error: { message: 'x', code: 'unexpected' } as AuthError })
       const result = await completePasswordRecovery('novaSenha1', 'novaSenha1')
-      expect(result).toEqual({ success: true, outcome: 'done', error: null })
+      expect(result).toEqual({ success: true, outcome: 'done', error: null, othersSignedOut: false })
     })
   })
 

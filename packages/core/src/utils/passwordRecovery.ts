@@ -33,8 +33,10 @@ function amrMethods(amr: AmrLike): string[] {
  */
 export function amrFromAccessToken(token: unknown): AmrLike {
   if (typeof token !== 'string') return null
-  const decode = (globalThis as { atob?: (data: string) => string }).atob
-  if (typeof decode !== 'function') return null
+  const g = globalThis as { atob?: (data: string) => string }
+  if (typeof g.atob !== 'function') return null
+  // Chamada pelo próprio globalThis: o atob do navegador recusa receiver solto (Illegal invocation).
+  const decode = (data: string) => g.atob!(data)
   const part = token.split('.')[1]
   if (!part) return null
   try {

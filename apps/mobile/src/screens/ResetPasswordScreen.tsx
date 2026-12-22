@@ -29,6 +29,7 @@ export default function ResetPasswordScreen({ route }) {
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(false)
+  const [othersSignedOut, setOthersSignedOut] = useState(true)
 
   const busy = loading || cancelling
 
@@ -53,6 +54,7 @@ export default function ResetPasswordScreen({ route }) {
 
     setPassword('')
     setConfirmPassword('')
+    setOthersSignedOut(result.othersSignedOut)
     setLoading(false)
     setDone(true)
   }
@@ -78,7 +80,9 @@ export default function ResetPasswordScreen({ route }) {
           />
           <Text style={styles.successTitle}>Senha alterada!</Text>
           <Text style={styles.successDescription}>
-            Sua senha foi alterada com sucesso. Os outros aparelhos conectados à conta vão pedir a senha nova.
+            {othersSignedOut
+              ? 'Sua senha foi alterada com sucesso. Os outros aparelhos conectados à conta vão pedir a senha nova.'
+              : 'Sua senha foi alterada com sucesso. Se você usa o app em outros aparelhos, saia e entre de novo neles com a senha nova.'}
           </Text>
           <Pressable
             style={styles.button}

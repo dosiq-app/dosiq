@@ -128,14 +128,17 @@ function useAuthSession() {
   }, [session?.user?.id])
 
   useEffect(() => {
+    // Até o boot decidir a recuperação, a sessão guardada só é publicada por ele: os eventos de
+    // restauração (INITIAL_SESSION, refresh do boot) chegariam antes e abririam o app logado.
+    let bootResolved = false
     supabase.auth.getSession()
       .then(async ({ data: { session: s } }) => {
-        // Decide a recuperação ANTES de publicar a sessão: reabrir o app com a sessão do link não
-        // pode renderizar o app logado nem por um quadro.
         if (await resolveRecoveryOnBoot(s)) setRecoveryActive(true)
+        bootResolved = true
         setSession(s ?? null)
       })
       .catch((error) => {
+        bootResolved = true
         console.error('Erro ao restaurar sessão:', error)
         setSession(null)
       })
@@ -149,6 +152,9 @@ function useAuthSession() {
         setSession(s ?? null)
         return
       }
+
+      if (event === 'INITIAL_SESSION') return
+      if (event === 'TOKEN_REFRESHED' && !bootResolved) return
 
       if (event === 'SIGNED_OUT') {
         await clearRecovery()
@@ -189,12 +195,13 @@ function useAuthSession() {
   useEffect(() => {
     function onUrlChange({ url }: { url: string }) {
       handleDeepLinkUrl(url, { source: 'event', onLinkError: showLinkError })
+        .catch((err) => debugLog('Navigation', 'deep link falhou', err?.message))
     }
 
     Linking.getInitialURL()
       .then((url) => {
         debugLog('Navigation', 'getInitialURL', url ? 'com url' : 'vazio')
-        if (url) handleDeepLinkUrl(url, { source: 'initial', onLinkError: showLinkError })
+        if (url) return handleDeepLinkUrl(url, { source: 'initial', onLinkError: showLinkError })
       })
       .catch((err) => debugLog('Navigation', 'getInitialURL falhou', err?.message))
     const sub = Linking.addEventListener('url', onUrlChange)
