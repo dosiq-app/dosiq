@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "types": ["node"],
+    "paths": {
+      "@dosiq/shared-data": ["../../../packages/shared-data/src"]
+    }
+  },
+  "include": ["."]
+}

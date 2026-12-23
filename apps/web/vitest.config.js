@@ -23,6 +23,7 @@ export default mergeConfig(
         // sem esta linha o arquivo de teste existiria e nunca seria coletado (classe AP-289: gate
         // verde que não roda o que promete proteger).
         '../../api/**/*.test.{js,jsx,ts,tsx}',
+        '../../scripts/evals/**/*.test.{js,jsx,ts,tsx}',
       ],
 
       coverage: {
