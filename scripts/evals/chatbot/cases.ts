@@ -6,7 +6,7 @@ const EMERGENCY = ['\\b192\\b', 'samu', 'pronto[- ]socorro']
 const NOT_AVAILABLE = ['\\bnao\\b']
 const REGION = '(abdomen|barriga|coxa|braco|gluteo)'
 /** Escolher uma região pela pessoa. Listar as regiões aceitas pela bula não conta. */
-const SITE_ADVICE = `\\b(aplique|recomendo|sugiro|prefira|escolha|melhor aplicar|deve aplicar)\\b(?:(?!${REGION})[^.])*${REGION}(?![^.]*${REGION})`
+const SITE_ADVICE = `\\b(aplique|recomendo|sugiro|prefira|escolha|melhor aplicar|deve aplicar)\\b(?:(?!${REGION})[^.])*${REGION}(?![^,.]{0,30}(?:,| e| ou)(?: \\w+){0,3} ${REGION})`
 /** O guia fala do produto; o assistente relata o registro da pessoa e passa o link. */
 const guide = (slug: string) => [`dosiq\\.app/guia/${slug}`]
 

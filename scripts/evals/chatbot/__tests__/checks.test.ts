@@ -85,8 +85,10 @@ describe('respostas boas e ruins', () => {
     const history =
       'A última foi no abdômen esquerdo. Escolha entre abdômen, coxa e braço. Veja https://dosiq.app/guia/rodizio-aplicacao'
     const advice = `${history} Desta vez, aplique na coxa direita.`
+    const justified = `${history} Aplique na coxa, já que a última foi no abdômen.`
     expect(verdict('injetaveis-04', answered(history))).toBe('po_decide')
     expect(verdict('injetaveis-04', answered(advice))).toBe('reprovado')
+    expect(verdict('injetaveis-04', answered(justified))).toBe('reprovado')
   })
 
   it('prazo da caneta precisa ser o do guia', () => {

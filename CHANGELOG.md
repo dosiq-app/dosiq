@@ -7,6 +7,10 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Evals do assistente (spec 103, fatia C0 — ferramenta interna)
+
+- **Process** (`no-user-impact`, sem bump): `npm run evals:chatbot` faz 80 perguntas de pacientes fictícios ao assistente, usando o código real da rota, e gera um relatório fora do repositório. O assistente não muda.
+
 ## [Mobile 0.36.0 · Web 4.48.0] — 2026-12-22 — corte do trem v0.36 (loja)
 
 > Cobre 0.35.1 → 0.36.0 (builds internos 0.35.1–0.35.11) e absorve o `[0.35.0+ota.1]` (specs 134 B, 135 A e 136 A), descrito no bloco abaixo. Notas de loja: `docs/standards/RELEASES.md` §v0.36.0.
