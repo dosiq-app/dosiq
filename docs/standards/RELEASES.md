@@ -12,7 +12,7 @@ tags:
   - changelog
   - versioning
 created_at: "2026-07-15"
-updated_at: "2026-12-22"
+updated_at: "2026-12-23"
 ---
 # Releases externos — Notas de loja (dosiq mobile)
 
@@ -34,15 +34,16 @@ updated_at: "2026-12-22"
 
 ---
 
-## v0.36.0 — a publicar — Fuso e modo viagem, "Já tomou a dose de hoje?" e gráfico de pressão e glicemia
+## v0.36.0 — publicada (2026-12-23) — Fuso e modo viagem, "Já tomou a dose de hoje?" e gráfico de pressão e glicemia
 
 > Cobre tudo desde a `0.35.0` publicada (builds internos 0.35.1 → 0.35.11): agenda no fuso da pessoa e
 > modo viagem (139), "Tomei"/"Pulei" no Histórico e ajuste de horário sugerido (138), pergunta de uso
 > do injetável digitado à mão (141), gráfico de pressão e glicemia no tratamento (122 B) e "Já tomou a
 > dose de hoje?" (135 B).
 >
-> **Build:** a registrar no ledger (`builds.jsonl`) — iOS e Android do mesmo commit do corte
-> `release/v0.36.0`; tag `mobile-v0.36.0` só na aprovação das duas lojas.
+> **Build:** iOS e Android do mesmo commit `cd93cf75` (corte `release/v0.36.0`), registrados no ledger
+> em 2026-12-22. Testados nos dois aparelhos antes da liberação. **Aprovada e liberada nas duas lojas
+> em 2026-12-23**. Tag `mobile-v0.36.0` em `cd93cf75`.
 >
 > **Canônico da copy:** `plans/strategy-2026/release-v036/PMM_EMBALAGEM_V036.md` §2.1/§2.2 (local-only,
 > não versionado).
