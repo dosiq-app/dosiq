@@ -2,7 +2,9 @@
 
 > **DEVFLOW** = processo oficial. Skill: `/devflow` | Memória: `.agent/memory/` | Estado: `.agent/state.json`
 >
-> **Antes de qualquer tarefa:** ler `.agent/state.json` → `/devflow` (hot+warm; cold sob demanda) → carregar `R-221 SQP` antes de alterar código → `/deliver-sprint` para entregas → `/devflow distill` quando `journal_entries >= 15`.
+> **Antes de qualquer tarefa:** ler `.agent/state.json` → `/devflow` (hot+warm; cold sob demanda) → carregar `R-221 SQP` antes de alterar código → `/deliver-sprint` para entregas → avisar o usuário quando `journal_entries >= 15` (hora do `/devflow distill`).
+>
+> **Quem inicia um modo do DEVFLOW é o usuário** (spec, plan, code, distill…). O agente faz o bootstrap, sugere o próximo modo e espera. O RC5 não é modo novo: roda dentro do `/devflow-code`, depois do C4 e antes do PR, sem esperar novo comando.
 >
 > **Este arquivo é o mínimo carregado em toda sessão.** Detalhe mora nos catálogos (`R-NNN`/`AP-NNN`/`ADR-NNN` em `.agent/memory/`) e em `docs/standards/` — os ponteiros aqui são obrigatórios de seguir quando o domínio é tocado.
 
@@ -114,15 +116,19 @@ Factory em `@dosiq/core/repositories/` (DI de `client`/`getUserId`/selects); val
 
 | Uso | Comando |
 |-----|---------|
-| **Agente (obrigatório)** | `rtk npm run validate:agent` (kill switch 600s) |
-| Críticos | `rtk npm run test:critical` |
+| Críticos | automático no **pre-push** (`test:critical`, env vazia como no CI) — não rodar à mão antes do push |
+| Arquivos staged | automático no **pre-commit**: `eslint --fix` + só os testes ligados a eles |
+| Tocou data/hora | `npm exec --workspace @dosiq/web -- vitest run --config vitest.tz-sp.config.js` (nem hook nem CI rodam) |
+| Tudo sem push | `rtk npm run validate:agent` (memória + críticos + fuso SP; kill switch 600s) |
 | Alterados desde main | `npm run test:changed` |
 | CI completo | `rtk npm run validate:full` |
 
-> ⚠️ **Os hooks do git não são evidência.** `.husky/pre-commit` e `pre-push` já imprimiram
-> "✅ Testes críticos passaram" com o comando comentado (e o `exit 1` junto) — sucesso reportado de
-> operação que não ocorreu (AP-325). Rodar os gates à mão e citar a saída, sempre; se um hook
-> falar, conferir que ele de fato executou algo.
+> ⚠️ **Hook só é evidência com os totais do runner.** `.husky/pre-commit` e `pre-push` já imprimiram
+> "✅ Testes críticos passaram" com o comando comentado — sucesso reportado de operação que não
+> ocorreu (AP-325). Citar `Test Files`/`Tests … passed` do log do push; a linha "✅" sozinha não vale.
+>
+> **À mão, porque nenhum hook roda:** `npm run lint` · `strict-island.sh` · `tsc` da web · `npm run build`.
+> Neste repo isto vale no lugar da lista de comandos obrigatórios do `~/.claude/CLAUDE.md`.
 
 `afterEach(() => { vi.clearAllMocks(); vi.clearAllTimers(); })` obrigatório · datas em fixture SEMPRE locais, nunca `toISOString()` p/ derivar dia (AP-270) · teste novo nasce strict-limpo · mobile: `npm test --workspace @dosiq/mobile`. Detalhe: `docs/standards/TESTING.md`.
 
@@ -143,15 +149,15 @@ Factory em `@dosiq/core/repositories/` (DI de `client`/`getUserId`/selects); val
 - Bug não-trivial → `AP-NNN` · padrão novo → `R-NNN` · decisão → `ADR-NNN` (índices + detail em `.agent/memory/`)
 - Entrega → journal (`.agent/memory/journal/YYYY-WWW.jsonl`) + `state.json` (counter)
 - `plans/` é **local-only** (gitignored) — refs em docs marcam "(local-only, não versionado)"
-- **Distill**: auto quando counter ≥15; manual obrigatório ao fechar fase/épico. D5 reconcilia state × índices.
+- **Distill**: com counter ≥15 o agente avisa e o usuário inicia; obrigatório ao fechar fase/épico. D5 reconcilia state × índices.
 
 ## Git Workflow
 
 ```
 1. /devflow bootstrap → 2. branch → 3. SQP (R-221) → 4. C1-C4
-5. validate:agent + strict-island.sh → 6. RC5 self-review (/devflow code-review) ANTES do PR
+5. lint + strict-island.sh + tsc + build (críticos: pre-push, §Testes) → 6. RC5 self-review (/devflow code-review) ANTES do PR
 7. C5 → 8. commit PT → 9. push + PR (corpo: `docs/standards/PULL_REQUEST_TEMPLATE.md`) → 10. RC6 review independente (obrigatório Tier 1+)
-11. AGUARDAR aprovação → USER mergeia (R-060 — NUNCA auto-merge) → 12. C5 pós-merge
+11. AGUARDAR o usuário aprovar o PR e liberar o merge → agente executa (R-060 — NUNCA auto-merge) → 12. C5 pós-merge
 ```
 
 **Isto são GATES, não uma lista de sugestões.** Cada passo produz **evidência citável** — comando + saída, número do PR, hash. Passo sem evidência = **não rodou**, por mais convicto que o agente esteja. Pular um gate exige **pedido explícito do usuário** e vai **declarado no corpo do PR**. Em particular: "já revisei enquanto escrevia" **não** substitui o RC5 — o RC5 existe para a premissa que o autor não enxerga (RC5 do #814 derrubou a conclusão central do próprio autor do PR).
@@ -180,4 +186,4 @@ Factory em `@dosiq/core/repositories/` (DI de `client`/`getUserId`/selects); val
 
 ## MCP graftroom
 
-Usar **antes** de Grep/Glob/Read: `graftroom_graph(action: 'search')` (achar símbolo) · `graftroom_graph(action: 'blast')` (blast radius de diff) · `graftroom_graph(action: 'callers'|'callees')` (dependências) · `graftroom_compress` (compactação de logs/diffs).
+Experimento em curso (§Git Workflow): usar em paralelo a Grep/Glob/Read, nunca no lugar deles nem como gate. Ferramentas: `graftroom_graph(action: 'search')` (achar símbolo) · `graftroom_graph(action: 'blast')` (blast radius de diff) · `graftroom_graph(action: 'callers'|'callees')` (dependências) · `graftroom_compress` (compactação de logs/diffs).
