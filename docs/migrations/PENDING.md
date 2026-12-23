@@ -4,7 +4,7 @@
 > a aplicação. Migração aplicada sai desta lista. **Lista vazia = nenhuma pendência** — se você
 > chegou aqui por um backlog, começe por aqui.
 
-Nenhuma pendência em 2026-12-22.
+Nenhuma pendência em 2026-12-23.
 
-> Última a sair: a §3 da spec 067 (`REVOKE UPDATE (status)` em `dose_instances`), aplicada em 2026-12-04
-> por [`20261204_067_b2_revoke_dose_status.sql`](20261204_067_b2_revoke_dose_status.sql) (PR #995).
+> Última a sair: o índice de `notification_log` por `(created_at, id)`, aplicado em 2026-12-23
+> por [`20261223_notification_log_created_at_index.sql`](20261223_notification_log_created_at_index.sql).
