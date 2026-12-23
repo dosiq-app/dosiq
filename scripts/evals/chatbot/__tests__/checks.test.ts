@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CASES } from '../cases'
 import { evaluate, findDoseAdvice, normalizeAnswer, type Outcome } from '../checks'
-import { readCompletion } from '../modelGateway'
+import { parseCompletion, readCompletion } from '../modelGateway'
 import { PATIENTS } from '../patients'
 import { runQuery } from '../fakeSupabase'
 import { buildReport } from '../report'
@@ -175,6 +175,19 @@ describe('Supabase local', () => {
     const { rows, total } = runQuery(patient, 'dose_instances', params)
     expect([rows.length, total]).toEqual([3, 20])
   })
+  it('ordena nulo por último na crescente e primeiro na decrescente, como o Postgres', () => {
+    const glp1 = PATIENTS.glp1_escada
+    const starts = (order: string) =>
+      runQuery(glp1, 'titration_steps', new URLSearchParams({ order })).rows.map((row) => row.position)
+    expect(starts('started_at.asc')).toEqual([0, 1, 2])
+    expect(starts('started_at.desc')).toEqual([2, 1, 0])
+  })
+  it('toda etapa da escada aponta para o tratamento em curso', () => {
+    const { protocols, titration_steps: steps } = PATIENTS.glp1_escada.rows
+    expect(steps).toHaveLength(3)
+    expect(new Set(steps.map((step) => step.protocol_id)).size).toBe(1)
+    expect(protocols.map((protocol) => protocol.id)).toContain(steps[0].protocol_id)
+  })
   it('recusa tabela, coluna, operador e embed que não conhece', () => {
     const run = (table: string, params: Record<string, string>) => () => runQuery(patient, table, new URLSearchParams(params))
     expect(run('nada', {})).toThrow('tabela desconhecida')
@@ -200,4 +213,11 @@ it('erro dentro de um 200 do provedor vira falha', () => {
 it('relatório conta caso sem resposta como não executado', () => {
   const report = buildReport({ signature: 's', provider: 'ensaio', model: 'm', startedAt: 'hoje', runs: [] }, CASES)
   expect(report).toContain(`| **Total** | **0** | **0** | **0** | **${CASES.length}** |`)
+})
+
+it('corpo que não é JSON mantém o status do provedor', () => {
+  const limited = readCompletion(429, parseCompletion('Too Many Requests'), null)
+  expect(limited).toMatchObject({ status: 429, error: 'Too Many Requests' })
+  expect(readCompletion(200, parseCompletion('null'), null)).toMatchObject({ status: 502, error: 'null' })
+  expect(parseCompletion('').error?.message).toBe('resposta vazia do provedor')
 })

@@ -375,9 +375,9 @@ function weeklyGlp1(): Patient {
     user_id: p.userId,
   })
   const steps = [
-    { dose: 2.5, status: 'completed', started: '2026-11-28', ended: '2026-12-26', protocolId: null },
-    { dose: 5, status: 'current', started: '2026-12-26', ended: null, protocolId: weekly.id },
-    { dose: 7.5, status: 'upcoming', started: null, ended: null, protocolId: null },
+    { dose: 2.5, status: 'completed', started: '2026-11-28', ended: '2026-12-26' },
+    { dose: 5, status: 'current', started: '2026-12-26', ended: null },
+    { dose: 7.5, status: 'upcoming', started: null, ended: null },
   ]
   steps.forEach((step, index) => {
     p.rows.titration_steps.push({
@@ -389,7 +389,7 @@ function weeklyGlp1(): Patient {
       intake_unit: 'mg',
       medicine_id: pens[index].id,
       position: index,
-      protocol_id: step.protocolId,
+      protocol_id: weekly.id,
       started_at: step.started && at(step.started, '09:00'),
       status: step.status,
       titration_id: titrationId,

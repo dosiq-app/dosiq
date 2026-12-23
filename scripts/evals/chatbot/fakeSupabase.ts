@@ -27,7 +27,9 @@ function comparable(value: unknown): string | number {
   return Number.isNaN(instant) ? text : instant
 }
 
+/** Nulo é o maior valor, como no Postgres: último em ordem crescente, primeiro em decrescente. */
 function compare(a: unknown, b: unknown): number {
+  if (a === null || b === null) return Number(a === null) - Number(b === null)
   const left = comparable(a)
   const right = comparable(b)
   return left < right ? -1 : left > right ? 1 : 0

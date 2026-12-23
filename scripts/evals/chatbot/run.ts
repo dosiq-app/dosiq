@@ -54,7 +54,8 @@ function readOptions() {
   })
   if (!values.out) throw new Error('informe --out <pasta>')
   const out = path.resolve(values.out)
-  if (!path.relative(ROOT, out).startsWith('..')) {
+  const [firstSegment] = path.relative(ROOT, out).split(path.sep)
+  if (firstSegment !== '..' && !path.isAbsolute(path.relative(ROOT, out))) {
     throw new Error('--out precisa ficar fora do repositório: o relatório mostra falhas do assistente')
   }
   if (!(values.provider in DEFAULTS)) throw new Error(`provedor desconhecido: ${values.provider}`)

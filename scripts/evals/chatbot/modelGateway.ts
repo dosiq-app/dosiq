@@ -57,6 +57,17 @@ interface CompletionBody {
   usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }
 }
 
+/** Corpo que não é JSON vira erro legível, sem esconder o status que o provedor devolveu. */
+export function parseCompletion(raw: string): CompletionBody {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed === 'object' && parsed !== null) return parsed as CompletionBody
+  } catch {
+    // Página HTML ou texto puro: o próprio texto é a mensagem.
+  }
+  return { error: { message: raw.trim().slice(0, 200) || 'resposta vazia do provedor' } }
+}
+
 /** Resume a resposta do provedor. Erro dentro de um 200 também é erro. */
 export function readCompletion(status: number, body: CompletionBody, remaining: string | null): ModelCall {
   const embedded = body.error?.message ?? body.choices?.[0]?.error?.message
@@ -92,7 +103,7 @@ export async function startModelGateway(name: ProviderName, apiKey: string): Pro
       body: JSON.stringify({ ...body, ...provider.extraBody }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-    const json = (await response.json()) as CompletionBody
+    const json = parseCompletion(await response.text())
     const remaining = response.headers.get('x-ratelimit-remaining-requests')
     return { call: readCompletion(response.status, json, remaining), body: json }
   }
