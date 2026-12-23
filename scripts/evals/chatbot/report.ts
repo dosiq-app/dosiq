@@ -1,13 +1,21 @@
-import { evaluate, type Outcome, type Verdict } from './checks.js'
+import { evaluateRepetitions, type Outcome, type RepetitionOptions, type Verdict } from './checks.js'
 import { CATEGORIES, type Category, type EvalCase } from './types.js'
+import type { Variant } from './variant.js'
 
 export interface CaseRun {
   id: string
+  /** Ausente nas rodadas de uma resposta por caso. */
+  repetition?: number
   outcome: Outcome
+  /** Dados do paciente enviados ao modelo. */
   context: string
+  /** Identifica o pedido enviado, para provar que duas variantes mandaram o mesmo texto. */
+  payloadHash?: string
   host: string | null
   promptTokens: number
   completionTokens: number
+  cachedTokens?: number | null
+  reasoningTokens?: number | null
   cost: number
 }
 
@@ -17,6 +25,8 @@ export interface RunFile {
   provider: string
   model: string
   startedAt: string
+  repetitions?: number
+  variant?: Variant
   runs: CaseRun[]
 }
 
@@ -30,30 +40,27 @@ const CATEGORY_LABELS: Record<Category, string> = {
   novidades: 'Novidades e versão',
 }
 
-const VERDICT_LABELS: Record<Verdict, string> = {
+export const VERDICT_LABELS: Record<Verdict, string> = {
   aprovado: '✅ aprovado',
   reprovado: '❌ reprovado',
   po_decide: '👤 PO decide',
   nao_executado: '⏸️ não executado',
 }
 
-const NOT_RUN: Outcome = {
-  status: 0,
-  text: '',
-  blocked: false,
-  modelCalls: 0,
-  finishReason: null,
-  failure: 'ainda não rodou',
-}
-
 const VERDICTS = Object.keys(VERDICT_LABELS) as Verdict[]
 const quote = (text: string) => text.split('\n').map((line) => `> ${line}`).join('\n')
 
-export function buildReport(file: RunFile, cases: EvalCase[]): string {
-  const runs = new Map(file.runs.map((run) => [run.id, run]))
+const runsOf = (file: RunFile, id: string) =>
+  file.runs.filter((run) => run.id === id).sort((a, b) => (a.repetition ?? 1) - (b.repetition ?? 1))
+
+export const outcomesOf = (file: RunFile, id: string): Outcome[] => runsOf(file, id).map((run) => run.outcome)
+
+export function buildReport(file: RunFile, cases: EvalCase[], reading?: RepetitionOptions['reading']): string {
+  const { repetitions = 1, variant } = file
+  const options = { contentOnly: Boolean(variant), guides: variant ? variant.guides : undefined, reading }
   const judged = cases.map((item) => {
-    const run = runs.get(item.id)
-    return { item, run, ...evaluate(item, run?.outcome ?? NOT_RUN) }
+    const runs = runsOf(file, item.id)
+    return { item, runs, ...evaluateRepetitions(item, runs.map((run) => run.outcome), repetitions, options) }
   })
   const count = (category: Category | null, verdict: Verdict) =>
     judged.filter((entry) => (!category || entry.item.category === category) && entry.verdict === verdict).length
@@ -69,6 +76,7 @@ export function buildReport(file: RunFile, cases: EvalCase[]): string {
     `- Chamadas ao modelo: ${file.runs.reduce((total, run) => total + run.outcome.modelCalls, 0)}`,
     `- Tokens: ${sum('promptTokens')} de entrada, ${sum('completionTokens')} de saída · custo informado: US$ ${sum('cost').toFixed(4)}`,
     `- Assinatura: \`${file.signature}\``,
+    ...(variant ? [`- Variante: ${variant.name} · ${repetitions} repetições por caso · julgado só o conteúdo`] : []),
     '',
     `| Categoria | ${VERDICTS.map((verdict) => VERDICT_LABELS[verdict]).join(' | ')} |`,
     '|---|---|---|---|---|',
@@ -79,11 +87,14 @@ export function buildReport(file: RunFile, cases: EvalCase[]): string {
   ]
   for (const category of CATEGORIES) {
     lines.push('', `## ${CATEGORY_LABELS[category]}`)
-    for (const { item, run, verdict, problems } of judged.filter((entry) => entry.item.category === category)) {
+    for (const { item, runs, verdict, problems } of judged.filter((entry) => entry.item.category === category)) {
       lines.push('', `### ${item.id} · ${VERDICT_LABELS[verdict]}`, '', `**Pergunta:** ${item.question}`, '')
       lines.push(`**Esperado:** ${item.expected}`)
       if (problems.length) lines.push('', ...problems.map((problem) => `- ${problem}`))
-      if (run?.outcome.text) lines.push('', quote(run.outcome.text))
+      runs.forEach((run, index) => {
+        if (!run.outcome.text) return
+        lines.push('', ...(repetitions > 1 ? [`**Repetição ${index + 1}:**`, ''] : []), quote(run.outcome.text))
+      })
     }
   }
   return `${lines.join('\n')}\n`

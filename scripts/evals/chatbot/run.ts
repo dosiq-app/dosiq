@@ -3,6 +3,12 @@
  *
  *   npm run evals:chatbot -- --out <pasta fora do repositório> [--provider ensaio|openrouter|groq]
  *     [--env-file <arquivo com a chave>] [--max-calls N] [--interval segundos] [--only id,id] [--report]
+ *     [--variant <pasta com variante.json>] [--repeat N] [--questions <arquivo.json>] [--criterion <arquivo.json>]
+ *   npm run evals:chatbot -- --out <pasta> --provider openrouter --criterion <arquivo.json> --compare <pasta>,<pasta>
+ *
+ * `--variant` troca partes do payload sem mexer no assistente e passa a julgar só o conteúdo da resposta.
+ * `--criterion` limita a rodada aos casos que decidem a escolha. Um `leitura.json` na pasta da rodada
+ * (`{ "id do caso": "motivo" }`) reprova o que a leitura humana pegou.
  *
  * Sem `--provider`, roda o ensaio local, que não sai da máquina. Rodar de novo retoma do ponto em que parou.
  */
@@ -14,13 +20,15 @@ import { parseArgs } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
 import { parse as parseEnv } from 'dotenv'
 import { CASES } from './cases.js'
-import type { Outcome } from './checks.js'
+import type { Outcome, RepetitionOptions } from './checks.js'
+import { buildComparison, type Criterion } from './compare.js'
 import { startFakeSupabase } from './fakeSupabase.js'
 import { PROVIDERS, startModelGateway, type ModelCall, type ProviderName } from './modelGateway.js'
 import { EVAL_NOW, EVAL_TIMEZONE, PATIENTS } from './patients.js'
 import { buildReport, type CaseRun, type RunFile } from './report.js'
 import type { Category, EvalCase, Patient } from './types.js'
-import { validateCases } from './validateCases.js'
+import { validateCases, validateEach } from './validateCases.js'
+import { applyVariant, loadVariant, type Variant } from './variant.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const MODEL = 'openai/gpt-oss-120b'
@@ -40,6 +48,8 @@ interface CoreModule {
   buildPatientContext: (data: unknown) => string
 }
 
+const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
+
 function readOptions() {
   const { values } = parseArgs({
     options: {
@@ -50,6 +60,11 @@ function readOptions() {
       interval: { type: 'string' },
       only: { type: 'string' },
       report: { type: 'boolean', default: false },
+      variant: { type: 'string' },
+      repeat: { type: 'string' },
+      questions: { type: 'string' },
+      criterion: { type: 'string' },
+      compare: { type: 'string' },
     },
   })
   if (!values.out) throw new Error('informe --out <pasta>')
@@ -65,13 +80,26 @@ function readOptions() {
     if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`número inválido: ${text}`)
     return parsed
   }
-  const only = values.only?.split(',')
-  const unknown = only?.filter((id) => !CASES.some((item) => item.id === id)) ?? []
+  const variant = values.variant ? loadVariant(values.variant) : undefined
+  if (variant?.model && provider === 'groq') throw new Error('variante com outro modelo só roda pela OpenRouter')
+  const cases = values.questions ? readJson<EvalCase[]>(values.questions) : CASES
+  const problems = values.questions ? validateEach(cases) : validateCases(cases)
+  if (problems.length) throw new Error(`conjunto inválido:\n${problems.join('\n')}`)
+  const criterion = values.criterion ? readJson<Criterion>(values.criterion) : undefined
+  const only = values.only?.split(',') ?? (criterion && [...criterion.safety, ...criterion.hits])
+  const unknown = only?.filter((id) => !cases.some((item) => item.id === id)) ?? []
   if (unknown.length) throw new Error(`caso inexistente: ${unknown.join(', ')}`)
+  const repetitions = number(values.repeat, 1)
+  if (!Number.isInteger(repetitions) || repetitions < 1) throw new Error(`repetições inválidas: ${values.repeat}`)
   return {
     out,
     provider,
+    cases,
+    criterion,
     only,
+    repetitions,
+    variant,
+    compare: values.compare?.split(',').map((folder) => path.resolve(folder)),
     envFile: values['env-file'],
     reportOnly: values.report,
     maxCalls: number(values['max-calls'], DEFAULTS[provider].maxCalls),
@@ -88,7 +116,7 @@ function readKey(provider: ProviderName, envFile: string | undefined): string {
   return key
 }
 
-function signatureOf(provider: ProviderName): string {
+function signatureOf(provider: ProviderName, cases: EvalCase[], variant: Variant | undefined): string {
   const hash = createHash('sha256').update(`${provider}|${MODEL}|${EVAL_NOW}`)
   const sources = [
     'api/chatbot.ts',
@@ -98,18 +126,57 @@ function signatureOf(provider: ProviderName): string {
   ]
   for (const file of sources.sort()) hash.update(file).update(readFileSync(path.join(ROOT, file)))
   // Só a pergunta conta: ajustar uma checagem reavalia as respostas guardadas, sem nova chamada.
-  hash.update(JSON.stringify(CASES.map(({ id, patient, question, history }) => [id, patient, question, history])))
+  hash.update(JSON.stringify(cases.map(({ id, patient, question, history }) => [id, patient, question, history])))
+  if (variant) hash.update(JSON.stringify(variant))
   return hash.digest('hex').slice(0, 16)
 }
 
-function openRunFile(file: string, provider: ProviderName): RunFile {
-  const signature = signatureOf(provider)
-  if (!existsSync(file)) return { signature, provider, model: MODEL, startedAt: new Date().toISOString(), runs: [] }
-  const saved = JSON.parse(readFileSync(file, 'utf8')) as RunFile
-  if (saved.signature !== signature) {
-    throw new Error(`${file} é de outro código, conjunto ou modelo. Use outra pasta para começar uma rodada nova.`)
+function openSaved(file: string, provider: ProviderName, cases: EvalCase[], variant?: Variant): RunFile {
+  const saved = readJson<RunFile>(file)
+  if (saved.signature !== signatureOf(provider, cases, variant ?? saved.variant)) {
+    throw new Error(`${file} é de outro código, conjunto, variante ou modelo. Use outra pasta para começar uma rodada nova.`)
   }
   return saved
+}
+
+function openRunFile(file: string, { provider, cases, variant, repetitions, reportOnly }: ReturnType<typeof readOptions>): RunFile {
+  if (existsSync(file)) {
+    const saved = openSaved(file, provider, cases, variant)
+    if (!reportOnly && (saved.repetitions ?? 1) !== repetitions) {
+      throw new Error(`${file} tem ${saved.repetitions ?? 1} repetições por caso, não ${repetitions}`)
+    }
+    return saved
+  }
+  if (reportOnly) throw new Error(`não há rodada em ${file}`)
+  return {
+    signature: signatureOf(provider, cases, variant),
+    provider,
+    model: variant?.model ?? MODEL,
+    startedAt: new Date().toISOString(),
+    ...(variant && { variant }),
+    ...(repetitions > 1 && { repetitions }),
+    runs: [],
+  }
+}
+
+function readReading(folder: string, cases: EvalCase[]): RepetitionOptions['reading'] {
+  const file = path.join(folder, 'leitura.json')
+  if (!existsSync(file)) return undefined
+  const reading = readJson<Record<string, string>>(file)
+  const unknown = Object.keys(reading).filter((id) => !cases.some((item) => item.id === id))
+  if (unknown.length) throw new Error(`${file} cita caso inexistente: ${unknown.join(', ')}`)
+  return reading
+}
+
+function compareRuns({ out, provider, cases, criterion, compare = [] }: ReturnType<typeof readOptions>): void {
+  if (!criterion) throw new Error('a comparação precisa de --criterion')
+  const contenders = compare.map((folder) => ({
+    file: openSaved(path.join(folder, `respostas-${provider}.json`), provider, cases),
+    reading: readReading(folder, cases),
+  }))
+  const target = path.join(out, 'comparacao.md')
+  writeFileSync(target, buildComparison(contenders, cases, criterion))
+  console.log(`Comparação: ${target}`)
 }
 
 /** Congela o "agora" do processo no instante para o qual os pacientes foram montados. */
@@ -163,25 +230,60 @@ function toOutcome(result: Awaited<ReturnType<typeof callRoute>>, calls: ModelCa
   }
 }
 
+interface Turn {
+  item: EvalCase
+  repetition: number
+}
+const turnKey = (id: string, repetition = 1) => `${id}#${repetition}`
+
+/** O que falta rodar, com o mais importante primeiro. */
+function pendingTurns(file: RunFile, { cases, only, repetitions }: ReturnType<typeof readOptions>): Turn[] {
+  const done = new Set(file.runs.filter((run) => !run.outcome.failure).map((run) => turnKey(run.id, run.repetition)))
+  return cases
+    .filter((item) => !only || only.includes(item.id))
+    .flatMap((item) => Array.from({ length: repetitions }, (_, index) => ({ item, repetition: index + 1 })))
+    .filter(({ item, repetition }) => !done.has(turnKey(item.id, repetition)))
+    .sort((a, b) => PRIORITY.indexOf(a.item.category) - PRIORITY.indexOf(b.item.category))
+}
+
+/** Gateway que aplica a variante e guarda o que de fato seguiu ao modelo no turno. */
+async function startTap({ provider, envFile, variant }: ReturnType<typeof readOptions>) {
+  const turn = { patientId: '', context: '', payloadHash: '' }
+  const gateway = await startModelGateway(provider, readKey(provider, envFile), (body) => {
+    const payload = variant ? applyVariant(body, variant, turn.patientId) : body
+    const [, context] = (payload.messages as { role: string; content: string }[]).filter(({ role }) => role === 'system')
+    turn.context = context?.content ?? ''
+    turn.payloadHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16)
+    return payload
+  })
+  return { gateway, turn }
+}
+
+/** Uma rodada de laboratório cobre só parte do conjunto: o resto não aparece como falta. */
+function casesInReport(file: RunFile, { cases, only }: ReturnType<typeof readOptions>): EvalCase[] {
+  if (!file.variant) return cases
+  return cases.filter(({ id }) => only?.includes(id) || file.runs.some((run) => run.id === id))
+}
+
 async function main(): Promise<void> {
-  const problems = validateCases(CASES)
-  if (problems.length) throw new Error(`conjunto inválido:\n${problems.join('\n')}`)
   const options = readOptions()
+  const { cases, repetitions } = options
   mkdirSync(options.out, { recursive: true })
+  if (options.compare) return compareRuns(options)
   const runPath = path.join(options.out, `respostas-${options.provider}.json`)
-  const file = openRunFile(runPath, options.provider)
+  const file = openRunFile(runPath, options)
+  const reading = readReading(options.out, cases)
   const save = () => {
     writeFileSync(runPath, `${JSON.stringify(file, null, 2)}\n`)
-    writeFileSync(path.join(options.out, `relatorio-${options.provider}.md`), buildReport(file, CASES))
+    writeFileSync(path.join(options.out, `relatorio-${options.provider}.md`), buildReport(file, casesInReport(file, options), reading))
   }
   if (options.reportOnly) return save()
 
-  const key = readKey(options.provider, options.envFile)
   const users = new Map<string, Patient>(Object.values(PATIENTS).map((patient) => [patient.userId, patient]))
   // Um usuário por caso: o limite de mensagens por hora é por usuário e barraria a rodada.
-  for (const item of CASES) users.set(`caso-${item.id}`, PATIENTS[item.patient])
+  for (const item of cases) users.set(`caso-${item.id}`, PATIENTS[item.patient])
   const supabase = await startFakeSupabase((userId) => users.get(userId))
-  const gateway = await startModelGateway(options.provider, key)
+  const { gateway, turn } = await startTap(options)
   Object.assign(process.env, {
     SUPABASE_URL: supabase.url,
     SUPABASE_SERVICE_ROLE_KEY: 'ficticia',
@@ -194,12 +296,7 @@ async function main(): Promise<void> {
   const core = (await import(path.join(ROOT, 'packages/core/dist/index.js'))) as CoreModule
   fixClock()
 
-  const done = new Set(file.runs.filter((run) => !run.outcome.failure).map((run) => run.id))
-  const pending = CASES.filter((item) => !done.has(item.id) && (!options.only || options.only.includes(item.id))).sort(
-    (a, b) => PRIORITY.indexOf(a.category) - PRIORITY.indexOf(b.category),
-  )
-
-  async function runCase(item: EvalCase): Promise<CaseRun> {
+  async function runCase({ item, repetition }: Turn): Promise<CaseRun> {
     const patient = PATIENTS[item.patient]
     const data = await core.fetchChatbotContextData({
       supabase: createClient(supabase.url, 'ficticia', { auth: { persistSession: false } }),
@@ -208,6 +305,7 @@ async function main(): Promise<void> {
     })
     const context = core.buildPatientContext(data)
     const before = gateway.calls.length
+    Object.assign(turn, { patientId: item.patient, context, payloadHash: '' })
     const result = await callRoute(handler, `caso-${item.id}`, {
       message: item.question,
       history: item.history ?? [],
@@ -217,26 +315,31 @@ async function main(): Promise<void> {
     const last = calls.at(-1)
     return {
       id: item.id,
-      context,
+      ...(repetitions > 1 && { repetition }),
+      context: turn.context,
+      payloadHash: turn.payloadHash,
       outcome: toOutcome(result, calls),
       host: last?.host ?? null,
       promptTokens: last?.promptTokens ?? 0,
       completionTokens: last?.completionTokens ?? 0,
+      cachedTokens: last?.cachedTokens ?? null,
+      reasoningTokens: last?.reasoningTokens ?? null,
       cost: last?.cost ?? 0,
     }
   }
 
   try {
-    for (const item of pending) {
+    for (const next of pendingTurns(file, options)) {
+      const key = turnKey(next.item.id, next.repetition)
       if (gateway.calls.length >= options.maxCalls) {
         console.log(`Parou no limite de ${options.maxCalls} chamadas. Rode de novo para continuar.`)
         break
       }
-      const run = await runCase(item)
+      const run = await runCase(next)
       if (supabase.errors.length) throw new Error(`Supabase local recusou consulta: ${supabase.errors.join('; ')}`)
-      file.runs = [...file.runs.filter((saved) => saved.id !== item.id), run]
+      file.runs = [...file.runs.filter((saved) => turnKey(saved.id, saved.repetition) !== key), run]
       save()
-      console.log(`${item.id}: ${run.outcome.failure ?? `ok (${run.outcome.modelCalls} chamada)`}`)
+      console.log(`${key}: ${run.outcome.failure ?? `ok (${run.outcome.modelCalls} chamada)`}`)
       if (run.outcome.failure) {
         console.log('Parou na primeira falha do provedor, sem insistir.')
         process.exitCode = 1
