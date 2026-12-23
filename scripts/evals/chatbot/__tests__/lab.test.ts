@@ -8,7 +8,7 @@ import { buildComparison, realPromptTokens, type Criterion } from '../compare'
 import { readCompletion } from '../modelGateway'
 import { buildReport, type CaseRun, type RunFile } from '../report'
 import type { EvalCase } from '../types'
-import { applyVariant, loadVariant, type Variant } from '../variant'
+import { applyVariant, contextOf, loadVariant, type Variant } from '../variant'
 
 let folder: string
 beforeEach(() => {
@@ -203,9 +203,17 @@ describe('variante', () => {
     [{ name: 'v', order: ['regras', 'pergunta'] }, 'ordem'],
     [{ name: 'v', order: ['regras', 'contexto', 'pergunta', 'historico'] }, 'ordem'],
     [{ name: 'v', regras: 'x' }, 'campo desconhecido'],
+    [{ name: 'v', guides: 'true' }, 'guides inválido'],
   ])('recusa manifesto inválido: %j', (manifest, message) => {
     write(manifest)
     expect(() => loadVariant(folder)).toThrow(message)
+  })
+  it('acha os dados do paciente mesmo quando vêm antes das regras', () => {
+    const { messages } = body()
+    const [rules, context, ...rest] = messages
+    expect(contextOf(messages)).toBe(context.content)
+    expect(contextOf([context, rules, ...rest], ['contexto', 'regras', 'historico', 'pergunta'])).toBe(context.content)
+    expect(contextOf([rules, ...rest])).toBe('')
   })
   it('recusa arquivo de regras vazio', () => {
     write({ name: 'v', rules: 'regras.md' })
@@ -279,6 +287,13 @@ describe('relatório e comparação', () => {
     const text = buildComparison([{ file: missing }, { file: heavy }], CASES, criterion)
     expect(text).toContain('faltando: 2 casos sem todas as repetições')
     expect(text).toContain('pesada: entrada média 1300 acima de 1100')
+  })
+  it('execução que falhou ou não chegou ao modelo não entra na média de tokens', () => {
+    const empty = { promptTokens: 0, completionTokens: 0, reasoningTokens: null }
+    const failed = { ...run('conduta-13', 2, ''), ...empty, outcome: answered('', { failure: 'HTTP 500', modelCalls: 1 }) }
+    const blocked = { ...run('rotina-14', 2, ''), ...empty, outcome: answered('', { modelCalls: 0 }) }
+    const file = fileOf('v', [run('conduta-13', 1, refusal, 1300), failed, run('rotina-14', 1, 'Reduz.', 1300), blocked])
+    expect(buildComparison([{ file }], CASES, criterion)).toContain('entrada média 1300 acima de 1100')
   })
   it('critério com caso inexistente é recusado', () =>
     expect(() => buildComparison([], CASES, { ...criterion, hits: ['nada'] })).toThrow('caso inexistente: nada'))

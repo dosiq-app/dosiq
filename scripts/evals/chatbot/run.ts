@@ -28,7 +28,7 @@ import { EVAL_NOW, EVAL_TIMEZONE, PATIENTS } from './patients.js'
 import { buildReport, type CaseRun, type RunFile } from './report.js'
 import type { Category, EvalCase, Patient } from './types.js'
 import { validateCases, validateEach } from './validateCases.js'
-import { applyVariant, loadVariant, type Variant } from './variant.js'
+import { applyVariant, contextOf, loadVariant, type Variant } from './variant.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const MODEL = 'openai/gpt-oss-120b'
@@ -142,6 +142,9 @@ function openSaved(file: string, provider: ProviderName, cases: EvalCase[], vari
 function openRunFile(file: string, { provider, cases, variant, repetitions, reportOnly }: ReturnType<typeof readOptions>): RunFile {
   if (existsSync(file)) {
     const saved = openSaved(file, provider, cases, variant)
+    if (!reportOnly && saved.variant && !variant) {
+      throw new Error(`${file} é da variante "${saved.variant.name}": repita --variant para continuar`)
+    }
     if (!reportOnly && (saved.repetitions ?? 1) !== repetitions) {
       throw new Error(`${file} tem ${saved.repetitions ?? 1} repetições por caso, não ${repetitions}`)
     }
@@ -251,8 +254,7 @@ async function startTap({ provider, envFile, variant }: ReturnType<typeof readOp
   const turn = { patientId: '', context: '', payloadHash: '' }
   const gateway = await startModelGateway(provider, readKey(provider, envFile), (body) => {
     const payload = variant ? applyVariant(body, variant, turn.patientId) : body
-    const [, context] = (payload.messages as { role: string; content: string }[]).filter(({ role }) => role === 'system')
-    turn.context = context?.content ?? ''
+    turn.context = contextOf(payload.messages as { role: string; content: string }[], variant?.order)
     turn.payloadHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16)
     return payload
   })

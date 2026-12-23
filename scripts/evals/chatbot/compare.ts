@@ -48,7 +48,10 @@ function measure({ file, reading }: Contender, cases: Map<string, EvalCase>, cri
     verdicts.set(id, result.verdict)
     problems.set(id, result.problems)
   }
-  const counted = file.runs.filter((run) => ids.includes(run.id) && !cases.get(run.id)?.history?.length)
+  // Falha e pergunta barrada têm zero tokens: na média, esconderiam uma variante acima do orçamento.
+  const counted = file.runs.filter(
+    ({ id, outcome }) => ids.includes(id) && !cases.get(id)?.history?.length && !outcome.failure && outcome.modelCalls > 0,
+  )
   const prompt = realPromptTokens(counted)
   const completion = Math.round(average(counted.map((run) => run.completionTokens)))
   const reasoning = Math.round(average(counted.map((run) => run.reasoningTokens ?? 0)))

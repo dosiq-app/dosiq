@@ -71,13 +71,14 @@ export function loadVariant(folder: string): Variant {
   if (reasoning !== undefined && !EFFORTS.includes(reasoning as (typeof EFFORTS)[number])) {
     throw new Error(`nível de raciocínio inválido: ${String(reasoning)}`)
   }
+  if (guides !== undefined && typeof guides !== 'boolean') throw new Error(`guides inválido: ${String(guides)}`)
   return {
     name,
     ...(rules !== undefined && { rules: readText(path.join(folder, String(rules))) }),
     ...(context !== undefined && { context: readContexts(path.join(folder, String(context))) }),
     ...(order !== undefined && { order: checkOrder(order) }),
     ...(reasoning !== undefined && { reasoning: reasoning as Variant['reasoning'] }),
-    ...(guides === true && { guides }),
+    ...(guides && { guides }),
     ...checkModel(model, host),
   }
 }
@@ -91,6 +92,13 @@ function splitMessages(messages: Message[]): Record<Block, Message[]> {
     historico: messages.slice(contextEnd, -1),
     pergunta: messages.slice(-1),
   }
+}
+
+/** Dados do paciente num pedido já montado. Regras e dados são ambos `system`: só a ordem os distingue. */
+export function contextOf(messages: Message[], order: readonly Block[] = BLOCKS): string {
+  const system = messages.filter(({ role }) => role === 'system')
+  if (system.length < 2) return ''
+  return system[order.indexOf('contexto') < order.indexOf('regras') ? 0 : 1].content
 }
 
 export function applyVariant(body: Record<string, unknown>, variant: Variant, patientId: string): Record<string, unknown> {
