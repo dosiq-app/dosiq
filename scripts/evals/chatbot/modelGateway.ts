@@ -12,7 +12,7 @@ export type ProviderName = 'ensaio' | 'openrouter' | 'groq'
 interface Provider {
   url: string
   keyName: string
-  /** Campos a mais no corpo do pedido. */
+  /** Campos que o pedido leva quando não traz os seus. */
   extraBody: Record<string, unknown>
 }
 
@@ -32,6 +32,9 @@ export interface ModelCall {
   host: string | null
   promptTokens: number
   completionTokens: number
+  /** Nulo quando o provedor não informa. */
+  cachedTokens: number | null
+  reasoningTokens: number | null
   cost: number
   remainingRequests: number | null
   error: string | null
@@ -54,7 +57,13 @@ interface CompletionBody {
   provider?: string
   error?: { message?: string; code?: number | string }
   choices?: { finish_reason?: string | null; error?: { message?: string } }[]
-  usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    cost?: number
+    prompt_tokens_details?: { cached_tokens?: number } | null
+    completion_tokens_details?: { reasoning_tokens?: number } | null
+  }
 }
 
 /** Corpo que não é JSON vira erro legível, sem esconder o status que o provedor devolveu. */
@@ -79,6 +88,8 @@ export function readCompletion(status: number, body: CompletionBody, remaining: 
     host: body.provider ?? null,
     promptTokens: body.usage?.prompt_tokens ?? 0,
     completionTokens: body.usage?.completion_tokens ?? 0,
+    cachedTokens: body.usage?.prompt_tokens_details?.cached_tokens ?? null,
+    reasoningTokens: body.usage?.completion_tokens_details?.reasoning_tokens ?? null,
     cost: body.usage?.cost ?? 0,
     remainingRequests: remaining === null ? null : Number(remaining),
     error,
@@ -91,7 +102,12 @@ async function readBody(request: http.IncomingMessage): Promise<Record<string, u
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-export async function startModelGateway(name: ProviderName, apiKey: string): Promise<ModelGateway> {
+/** `transform` altera o pedido da rota antes de ele seguir ao provedor. */
+export async function startModelGateway(
+  name: ProviderName,
+  apiKey: string,
+  transform: (body: Record<string, unknown>) => Record<string, unknown> = (body) => body,
+): Promise<ModelGateway> {
   const calls: ModelCall[] = []
 
   async function forward(body: Record<string, unknown>): Promise<{ call: ModelCall; body: CompletionBody }> {
@@ -100,7 +116,7 @@ export async function startModelGateway(name: ProviderName, apiKey: string): Pro
     const response = await fetch(provider.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ ...body, ...provider.extraBody }),
+      body: JSON.stringify({ ...provider.extraBody, ...body }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
     const json = parseCompletion(await response.text())
@@ -110,6 +126,7 @@ export async function startModelGateway(name: ProviderName, apiKey: string): Pro
 
   const server = http.createServer((request, response) => {
     readBody(request)
+      .then(transform)
       .then(forward)
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)

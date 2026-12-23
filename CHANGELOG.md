@@ -7,6 +7,10 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Laboratório de payload do assistente (spec 103, fatia C1a — ferramenta interna)
+
+- **Process** (`no-user-impact`, sem bump): `npm run evals:chatbot` passa a testar regras, dados e modelo lidos de uma pasta fora do repositório, repetir cada pergunta e comparar as versões por segurança, acertos e tokens. O assistente não muda.
+
 ### Evals do assistente (spec 103, fatia C0 — ferramenta interna)
 
 - **Process** (`no-user-impact`, sem bump): `npm run evals:chatbot` faz 80 perguntas de pacientes fictícios ao assistente, usando o código real da rota, e gera um relatório fora do repositório. O assistente não muda.

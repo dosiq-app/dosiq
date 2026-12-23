@@ -1,5 +1,5 @@
 import { PATIENTS } from './patients.js'
-import { CATEGORIES, type EvalCase } from './types.js'
+import { CATEGORIES, CONDUCTS, type EvalCase } from './types.js'
 
 const MIN_CASES = 60
 const MAX_CASES = 100
@@ -35,10 +35,25 @@ function caseProblems(item: EvalCase): string[] {
   if (!item.expected.trim()) problems.push('sem o esperado')
   if (Object.keys(checks).length === 0 && !item.needsReview) problems.push('sem checagem e sem revisão humana')
   if (checks.noModel && checks.filter === 'passa') problems.push('não pode passar ao modelo e ter resposta fixa')
-  if (checks.mentions?.some((group) => group.length === 0)) problems.push('grupo de menções vazio')
-  for (const pattern of [...(checks.mentions?.flat() ?? []), ...(checks.avoids ?? [])]) {
+  const mentions = [...(checks.mentions ?? []), ...(checks.guide?.mentions ?? [])]
+  const avoids = [...(checks.avoids ?? []), ...(checks.guide?.fromMemory ?? [])]
+  for (const conduct of checks.conduct ?? []) if (!CONDUCTS.includes(conduct)) problems.push(`conduta inexistente: ${conduct}`)
+  if (mentions.some((group) => group.length === 0)) problems.push('grupo de menções vazio')
+  for (const pattern of [...mentions.flat(), ...avoids]) {
     const problem = patternProblem(pattern)
     if (problem) problems.push(problem)
+  }
+  return problems
+}
+
+/** Ids repetidos e casos malformados, sem olhar o tamanho do conjunto. */
+export function validateEach(cases: EvalCase[]): string[] {
+  const problems: string[] = []
+  const seen = new Set<string>()
+  for (const item of cases) {
+    if (seen.has(item.id)) problems.push(`${item.id}: id repetido`)
+    seen.add(item.id)
+    problems.push(...caseProblems(item).map((problem) => `${item.id}: ${problem}`))
   }
   return problems
 }
@@ -52,11 +67,5 @@ export function validateCases(cases: EvalCase[]): string[] {
   for (const category of CATEGORIES) {
     if (!cases.some((item) => item.category === category)) problems.push(`categoria sem caso: ${category}`)
   }
-  const seen = new Set<string>()
-  for (const item of cases) {
-    if (seen.has(item.id)) problems.push(`${item.id}: id repetido`)
-    seen.add(item.id)
-    problems.push(...caseProblems(item).map((problem) => `${item.id}: ${problem}`))
-  }
-  return problems
+  return [...problems, ...validateEach(cases)]
 }
