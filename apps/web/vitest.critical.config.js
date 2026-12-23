@@ -46,6 +46,7 @@ export default mergeConfig(
         // handler do kill switch de versão decide se a base instalada inteira boota; ele PRECISA
         // estar no gate do agente, não só no `npm test` completo.
         '../../api/**/*.test.{js,jsx,ts,tsx}',
+        '../../scripts/evals/**/*.test.{js,jsx,ts,tsx}',
       ],
       exclude: [
         '**/*.smoke.test.*',
