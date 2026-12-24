@@ -4,8 +4,8 @@
 // Texto canônico = mobile (Onda 2). Web e mobile consomem daqui (elimina a duplicação que
 // existia entre apps/web/.../chatbotConfig.js e apps/mobile/.../chatbotConfig.js).
 //
-// SEGURANÇA (AP-237/FR-008): systemPrompt, safetyGuard e CHATBOT_BLOCKED_PATTERNS NÃO vivem
-// aqui — permanecem server-side (compostos em api/chatbot.js). Aqui é só texto de UI.
+// SEGURANÇA (AP-237): as regras do assistente ficam só em `server/chatbot/`. O filtro da pergunta
+// está em `messageGuard.ts`. Aqui é só texto de tela.
 //
 // NÃO centralizar CHATBOT_MAX_HISTORY nem CHATBOT_HISTORY_STORAGE_KEY: as semânticas divergem
 // por superfície (web=10 turnos enviados ao LLM, dep de api/Telegram; mobile=20 teto de storage)

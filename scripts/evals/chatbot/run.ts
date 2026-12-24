@@ -120,7 +120,7 @@ function signatureOf(provider: ProviderName, cases: EvalCase[], variant: Variant
   const hash = createHash('sha256').update(`${provider}|${MODEL}|${EVAL_NOW}`)
   const sources = [
     'api/chatbot.ts',
-    'apps/web/src/features/chatbot/config/chatbotConfig.ts',
+    ...globSync('server/chatbot/*.ts', { cwd: ROOT }),
     'scripts/evals/chatbot/patients.ts',
     ...globSync('packages/core/src/**/*.ts', { cwd: ROOT }).filter((file) => !file.includes('__tests__')),
   ]

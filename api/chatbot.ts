@@ -11,9 +11,9 @@ import {
   CHATBOT_MAX_HISTORY,
   CHATBOT_RATE_LIMIT_MAX,
   CHATBOT_RATE_LIMIT_WINDOW,
-  CHATBOT_BLOCKED_PATTERNS,
-  buildStaticSystemRules,
-} from '../apps/web/src/features/chatbot/config/chatbotConfig.js'
+} from '../server/chatbot/modelConfig.js'
+import { buildStaticSystemRules } from '../server/chatbot/staticRules.js'
+import { isBlockedMessage, REFUSAL_TEXT } from '@dosiq/core'
 import { getServerTimestamp } from '@dosiq/core/utils'
 import { withCpuWatch } from '../server/observability/cpuWatch.js'
 
@@ -41,12 +41,6 @@ function rateLimited(key) {
   }
   entry.count += 1
   return entry.count > RATE_MAX
-}
-
-// Guard server-side (defesa em profundidade — o cliente já filtra, mas um POST
-// direto ignoraria o safetyGuard do front). Bloqueia intenções clínicas perigosas.
-function isBlockedMessage(message) {
-  return CHATBOT_BLOCKED_PATTERNS.some((pattern) => pattern.test(message))
 }
 
 // Monta as messages do Groq na ordem otimizada p/ Prompt Caching (prefix-match exato):
@@ -201,8 +195,7 @@ async function handler(req, res) {
     // 4. Safety guard server-side (defesa em profundidade)
     if (isBlockedMessage(message)) {
       return res.status(422).json({
-        error:
-          'Não posso recomendar dosagens, diagnósticos ou mudanças no tratamento. Consulte seu médico.',
+        error: REFUSAL_TEXT,
         blocked: true,
       })
     }

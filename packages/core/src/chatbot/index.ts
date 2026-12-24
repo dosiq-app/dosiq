@@ -9,3 +9,4 @@ export { buildPatientContext } from './buildPatientContext'
 export { chatbotContextDataSchema, validateChatbotContextData } from './chatbotContextSchema'
 // Textos de UI compartilhados web↔mobile (Onda 3, FR-013)
 export { CHATBOT_DISCLAIMER, CHATBOT_QUICK_SUGGESTIONS, createWelcomeMessage } from './chatbotUiText'
+export { isBlockedMessage, REFUSAL_TEXT } from './messageGuard'

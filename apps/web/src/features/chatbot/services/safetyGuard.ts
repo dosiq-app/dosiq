@@ -3,8 +3,8 @@
  * Bloqueia intencoes perigosas e adiciona disclaimer medico.
  */
 
+import { isBlockedMessage, REFUSAL_TEXT } from '@dosiq/core'
 import {
-  CHATBOT_BLOCKED_PATTERNS,
   CHATBOT_DISCLAIMER,
   CHATBOT_HEALTH_KEYWORDS,
 } from '@/features/chatbot/config/chatbotConfig'
@@ -17,15 +17,7 @@ export const DISCLAIMER = CHATBOT_DISCLAIMER
  * @returns {{ blocked: boolean, reason?: string }}
  */
 export function validateUserMessage(message) {
-  for (const pattern of CHATBOT_BLOCKED_PATTERNS) {
-    if (pattern.test(message)) {
-      return {
-        blocked: true,
-        reason:
-          'Não posso recomendar dosagens, diagnósticos ou mudanças no tratamento. Consulte seu médico.',
-      }
-    }
-  }
+  if (isBlockedMessage(message)) return { blocked: true, reason: REFUSAL_TEXT }
 
   if (message.length > 500) {
     return {
