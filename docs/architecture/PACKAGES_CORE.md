@@ -251,33 +251,15 @@ export function createTimelineService({ client }: { client: SupabaseClient<Datab
 
 O Dosiq integra um assistente inteligente. Como o contexto do Large Language Model (LLM) precisa possuir as informações de tratamento do usuário sem estourar a cota de tokens da nuvem e evitando qualquer tipo de Personally Identifiable Information (PII), as funções deste submódulo limpam a árvore de dados.
 
-O `buildPatientContext` mapeia as instâncias concretas e os limites do cronograma de medicamentos, formatando-os num formato de texto plano reduzido. As informações clínicas de dias faltantes e estoque entram como texto direto. Essa estrutura compartilhada é utilizada tanto pelas Vercel Functions quanto pelo backend que responde pelo bot do Telegram, impedindo forks na qualidade da IA baseada na plataforma de acesso.
-
-```typescript
-// packages/core/src/chatbot/buildPatientContext.ts
-export function buildPatientContext({ medicines, protocols, logs, stockSummary, stats, doseInstances, profile }: {
-  medicines?: any[]; protocols?: any[]; logs?: any[]; stockSummary?: any[]; stats?: any; doseInstances?: any[]; profile?: any
-} = {}) {
-  const today = getTodayLocal('America/Sao_Paulo')
-  const [y, m, d] = today.split('-').map(Number)
-  const weekday = WEEKDAYS_PT[parseLocalDate(today).getDay()]
-  const todayStr = `${weekday}, ${d.toString().padStart(2, '0')}/${m.toString().padStart(2, '0')}/${y}`
-
-  // Apenas tratamentos ATIVOS com prescrição vigente no período hoje (exclui finalizados/pausados/futuros).
-  const medsById = new Map((medicines || []).map((m) => [m.id, m]))
-  const validProtocols = (protocols || [])
-    .filter((p) => p.active && isProtocolInPeriod(p, today))
-    .map((p) => ({ ...p, medicine: p.medicine ?? medsById.get(p.medicine_id) ?? null }))
-
-  // ... (restante do arquivo)
-}
-```
+O servidor (`api/chatbot.ts`) é o único que lê e monta o contexto, com o login de quem pergunta (ADR-148). O app instalado ainda monta o seu, mas a rota descarta. Fluxo completo em [CHATBOT_AI.md](./CHATBOT_AI.md).
 
 | Arquivo Principal | Export Relevante | Descrição da Responsabilidade |
 |---|---|---|
-| `buildPatientContext.ts` | `buildPatientContext` | Monta o sumário em string para injeção via System Prompt do bot. |
-| `fetchChatbotContextData.ts`| `fetchChatbotContextData`| Centraliza as buscas nas tabelas para obter inventários e logs atuais do paciente. |
-| `chatbotUiText.ts` | `buildUiResponse` | Padroniza blocos de resposta visual entre frontends React. |
+| `fetchChatbotContextData.ts`| `fetchChatbotContextData`| Lê os dados da pessoa; cada bloco falha sozinho e entra em `unavailable`. |
+| `buildPatientContext.ts` | `buildPatientContext`, `resolveMissedDose` | Escreve o texto do contexto (até 4.000 caracteres) e acha a única dose sem registro. |
+| `context/` | (interno) | Um arquivo por bloco: doses, tratamentos, medidas e estoque. |
+| `messageGuard.ts` | `classifyMessage`, `isUrgent`, `GUARD_TEXTS`, `missedDoseText` | Reconhece urgência, dose esquecida, caneta e pedido de conduta, com os textos fixos. |
+| `chatbotUiText.ts` | textos de interface | Textos do assistente compartilhados entre web e app. |
 
 ### Markdown (`src/markdown`)
 

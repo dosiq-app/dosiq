@@ -28,8 +28,7 @@ import {
 import { getServerTimestamp } from '@dosiq/core/utils'
 import { withCpuWatch } from '../server/observability/cpuWatch.js'
 
-// Modelo instruct fixo (sem web search — alinha com o grounding clínico).
-// Override via env GROQ_MODEL na Vercel p/ A/B (ex.: openai/gpt-oss-120b como secundário).
+// Sem busca na web: a resposta se apoia só nos dados da pessoa. `GROQ_MODEL` troca o modelo sem mudar código.
 const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b'
 
 // Env Supabase (fallback VITE_ — R-090). A service role só valida o login; os dados são lidos com a
@@ -70,11 +69,11 @@ function buildChatMessages({ history, patientContext, message }) {
   ]
 }
 
-// Loga métricas do Groq Prompt Caching (hit rate + economia estimada). Extraído do
-// handler p/ baixar complexidade. cached_prompt_tokens tem 50% de desconto.
+// Só contagens: a conversa nunca vai para o log. Cache é o que a Groq informa em
+// `prompt_tokens_details` e já está incluído em `prompt_tokens`.
 function logGroqUsage(completion) {
   const promptTokens = completion.usage?.prompt_tokens || 0
-  const cachedTokens = completion.usage?.cached_prompt_tokens || 0
+  const cachedTokens = completion.usage?.prompt_tokens_details?.cached_tokens || 0
   const cacheHitRate = promptTokens > 0 ? Math.round((cachedTokens / promptTokens) * 100) : 0
   console.log(JSON.stringify({
     timestamp: getServerTimestamp(),

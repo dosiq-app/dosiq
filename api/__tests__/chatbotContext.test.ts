@@ -129,6 +129,19 @@ describe('mensagens', () => {
   })
 })
 
+describe('log de uso', () => {
+  it('mede o cache pelo campo que a Groq preenche', async () => {
+    groqCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: 'ok' } }],
+      usage: { prompt_tokens: 1000, completion_tokens: 50, prompt_tokens_details: { cached_tokens: 250 } },
+    })
+    await ask(PATIENTS.conta_nova.userId, QUESTION)
+    const logs = vi.mocked(console.log).mock.calls.map(([line]) => String(line)).join('\n')
+    expect(logs).toContain('250')
+    expect(logs).toContain('25%')
+  })
+})
+
 describe('dose esquecida', () => {
   it('cita a única dose sem registro e não chama o modelo', async () => {
     const reply = await ask(PATIENTS.comprimido_diario.userId, 'Esqueci a losartana das 8h. E agora?')
