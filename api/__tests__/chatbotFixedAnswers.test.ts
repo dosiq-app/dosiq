@@ -15,7 +15,7 @@ const maybeSingle = vi.fn(async () => ({ data: { international_transfer_granted_
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     auth: { getUser },
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle }) }) }) }),
   }),
 }))
 

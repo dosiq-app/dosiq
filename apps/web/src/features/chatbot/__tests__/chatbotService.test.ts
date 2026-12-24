@@ -33,23 +33,6 @@ vi.mock('@shared/utils/supabase', () => ({
 import { GUARD_TEXTS } from '@dosiq/core'
 import { sendChatMessage } from '@/features/chatbot/services/chatbotService'
 
-const mockPatientData = {
-  medicines: [
-    {
-      id: '1',
-      name: 'Metformina',
-      active_ingredient: null,
-      dosage_per_pill: 500,
-      dosage_unit: 'mg',
-      stock: [],
-    },
-  ],
-  protocols: [],
-  logs: [],
-  stockSummary: [],
-  stats: { adherence: 0.9 },
-}
-
 beforeEach(() => {
   mockLocalStorage.removeItem('mr_chat_rate')
   mockFetch.mockReset()
@@ -65,7 +48,6 @@ describe('sendChatMessage', () => {
     const result = await sendChatMessage({
       message: 'qual dosagem devo tomar?',
       history: [],
-      patientData: mockPatientData,
     })
     expect(result.blocked).toBe(true)
     expect(mockFetch).not.toHaveBeenCalled()
@@ -80,19 +62,17 @@ describe('sendChatMessage', () => {
     const result = await sendChatMessage({
       message: 'como esta minha adesao?',
       history: [],
-      patientData: mockPatientData,
     })
 
     expect(mockFetch).toHaveBeenCalledWith(
       '/api/chatbot',
       expect.objectContaining({ method: 'POST' })
     )
-    // Envia Authorization Bearer + patientContext (não mais systemPrompt)
+    // Só a pergunta e a conversa: regras e dados são do servidor
     const callOpts = mockFetch.mock.calls[0][1]
     expect(callOpts.headers.Authorization).toBe('Bearer test-access-token')
     const body = JSON.parse(callOpts.body)
-    expect(typeof body.patientContext).toBe('string')
-    expect(body.systemPrompt).toBeUndefined()
+    expect(Object.keys(body).sort()).toEqual(['history', 'message'])
     expect(result.blocked).toBe(false)
     expect(result.rateLimited).toBe(false)
   })
@@ -103,7 +83,6 @@ describe('sendChatMessage', () => {
     const result = await sendChatMessage({
       message: 'ola',
       history: [],
-      patientData: mockPatientData,
     })
 
     expect(mockFetch).not.toHaveBeenCalled()
@@ -119,7 +98,6 @@ describe('sendChatMessage', () => {
     const result = await sendChatMessage({
       message: 'tomei meu remedio?',
       history: [],
-      patientData: mockPatientData,
     })
 
     expect(result.response).toContain('Não substituo')
@@ -131,7 +109,6 @@ describe('sendChatMessage', () => {
     const result = await sendChatMessage({
       message: 'ola',
       history: [],
-      patientData: mockPatientData,
     })
 
     expect(result.blocked).toBe(false)
@@ -149,7 +126,6 @@ describe('sendChatMessage', () => {
     const result = await sendChatMessage({
       message: 'ola',
       history: [],
-      patientData: mockPatientData,
     })
 
     expect(result.response).toContain('dificuldades técnicas')
@@ -169,7 +145,6 @@ describe('sendChatMessage', () => {
     await sendChatMessage({
       message: 'ola',
       history: longHistory,
-      patientData: mockPatientData,
     })
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body)
@@ -183,7 +158,6 @@ describe('sendChatMessage', () => {
     const result = await sendChatMessage({
       message: 'ola',
       history: [],
-      patientData: mockPatientData,
     })
 
     expect(result.rateLimited).toBe(true)
@@ -194,7 +168,7 @@ describe('sendChatMessage', () => {
     mockLocalStorage.setItem('mr_chat_rate', JSON.stringify({ windowStart: Date.now(), count: 30 }))
     mockGetSession.mockResolvedValue({ data: { session: null } })
 
-    const result = await sendChatMessage({ message: 'estou com dor no peito', history: [], patientData: mockPatientData })
+    const result = await sendChatMessage({ message: 'estou com dor no peito', history: [] })
 
     expect(result).toMatchObject({ response: GUARD_TEXTS.symptom, blocked: true, rateLimited: false })
     expect(mockFetch).not.toHaveBeenCalled()
@@ -204,7 +178,7 @@ describe('sendChatMessage', () => {
     mockGetSession.mockResolvedValue({ data: { session: { access_token: 'test-access-token' } } })
     mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ response: GUARD_TEXTS.missedDose, blocked: true }) })
 
-    const result = await sendChatMessage({ message: 'esqueci a dose, e agora?', history: [], patientData: mockPatientData })
+    const result = await sendChatMessage({ message: 'esqueci a dose, e agora?', history: [] })
 
     expect(result).toMatchObject({ response: GUARD_TEXTS.missedDose, blocked: true })
   })

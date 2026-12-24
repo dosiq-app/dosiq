@@ -25,6 +25,9 @@ export const CHATBOT_TOP_P = 1.0
 /** Mensagens anteriores enviadas ao modelo. */
 export const CHATBOT_MAX_HISTORY = 10
 
+/** Tamanho de cada mensagem anterior: o histórico vem do cliente e não pode estourar a cota de tokens. */
+export const CHATBOT_HISTORY_MAX_CHARS = 2000
+
 /** Mensagens por pessoa em cada janela. */
 export const CHATBOT_RATE_LIMIT_MAX = 30
 

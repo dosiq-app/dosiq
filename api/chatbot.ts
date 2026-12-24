@@ -9,11 +9,21 @@ import {
   CHATBOT_TEMPERATURE,
   CHATBOT_TOP_P,
   CHATBOT_MAX_HISTORY,
+  CHATBOT_HISTORY_MAX_CHARS,
   CHATBOT_RATE_LIMIT_MAX,
   CHATBOT_RATE_LIMIT_WINDOW,
 } from '../server/chatbot/modelConfig.js'
 import { buildStaticSystemRules } from '../server/chatbot/staticRules.js'
-import { classifyMessage, isUrgent, GUARD_TEXTS, type GuardVerdict } from '@dosiq/core'
+import { readConsentedSettings, readPatientData } from '../server/chatbot/patientData.js'
+import {
+  buildPatientContext,
+  classifyMessage,
+  isUrgent,
+  missedDoseText,
+  resolveMissedDose,
+  GUARD_TEXTS,
+  type GuardVerdict,
+} from '@dosiq/core'
 import { getServerTimestamp } from '@dosiq/core/utils'
 import { withCpuWatch } from '../server/observability/cpuWatch.js'
 
@@ -21,9 +31,11 @@ import { withCpuWatch } from '../server/observability/cpuWatch.js'
 // Override via env GROQ_MODEL na Vercel p/ A/B (ex.: openai/gpt-oss-120b como secundário).
 const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b'
 
-// Env Supabase (fallback VITE_ — R-090). Usado só para validar o JWT do usuário.
+// Env Supabase (fallback VITE_ — R-090). A service role só valida o login; os dados são lidos com a
+// chave anônima e o JWT de quem pergunta.
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
 
 // Rate limit server-side por usuário — best-effort em memória (mesmo padrão de
 // api/users/_handlers/beta-signup.js). Reseta em cold start / por instância;
@@ -43,24 +55,15 @@ function rateLimited(key) {
   return entry.count > RATE_MAX
 }
 
-// Monta as messages do Groq na ordem otimizada p/ Prompt Caching (prefix-match exato):
-//   1. system ESTÁTICO  → idêntico p/ TODOS os usuários → cache GLOBAL entre conversas.
-//   2. DADOS DO PACIENTE → estáveis na sessão (mudam 2-3x/dia, raramente mid-chat) →
-//      cacheados por usuário/conversa logo após o system.
-//   3. histórico         → cresce por turno, cacheado em cima do prefixo estável acima.
-//   4. pergunta          → 100% dinâmica, único trecho sempre não-cacheado.
-// Pôr o paciente ANTES do histórico maximiza o prefixo estável (ele não muda a cada
-// turno); só perde cache se o paciente mudar no meio da conversa (raro). Regras
-// compostas NO SERVIDOR (AP-237). Extraído do handler p/ baixar complexidade.
-function buildChatMessages({ staticRules, history, patientContext, message }) {
+// Regras, dados, histórico e pergunta, nesta ordem: o cache da Groq só vale para prefixo idêntico, e
+// as regras são iguais para todas as pessoas. As regras nunca vêm do cliente (AP-237).
+function buildChatMessages({ history, patientContext, message }) {
   return [
-    { role: 'system', content: staticRules },
-    ...(patientContext
-      ? [{ role: 'system', content: `DADOS DO PACIENTE:\n${patientContext}` }]
-      : []),
+    { role: 'system', content: buildStaticSystemRules() },
+    { role: 'system', content: patientContext },
     ...history.slice(-CHATBOT_MAX_HISTORY).map((h) => ({
       role: h.role === 'user' ? 'user' : 'assistant',
-      content: h.content,
+      content: h.content.slice(0, CHATBOT_HISTORY_MAX_CHARS),
     })),
     { role: 'user', content: message },
   ]
@@ -105,6 +108,14 @@ function getSupabase() {
   return _supabase
 }
 
+/** Cliente por requisição, com o login de quem pergunta: a RLS vale nas leituras. */
+function createUserClient(token: string) {
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+}
+
 async function verifyAuth(token) {
   if (!token) return { success: false }
   try {
@@ -116,25 +127,7 @@ async function verifyAuth(token) {
   }
 }
 
-/**
- * 096 T039 / ADR-112 — o assistente manda a pergunta e um resumo dos tratamentos à Groq (EUA): só
- * com `international_transfer` vigente. Imposto AQUI, não só no cliente — app antigo (0.30.x) ou
- * chamada direta não contornam. Fail-closed: erro de leitura ⇒ sem B ⇒ 403.
- */
-async function hasTransferConsent(userId) {
-  try {
-    const { data, error } = await getSupabase()
-      .from('user_settings')
-      .select('international_transfer_granted_at')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (error) return false
-    return Boolean(data?.international_transfer_granted_at)
-  } catch {
-    return false
-  }
-}
-
+// `patientContext` ainda chega dos apps instalados e é descartado: o servidor lê os dados.
 const chatbotRequestSchema = z.object({
   message: z
     .string()
@@ -144,14 +137,21 @@ const chatbotRequestSchema = z.object({
     .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() }))
     .optional()
     .default([]),
-  // Apenas DADOS do paciente (sem PII/IDs). As REGRAS são compostas no servidor,
-  // NUNCA recebidas do cliente (evita remoção das "REGRAS ABSOLUTAS").
-  patientContext: z.string().max(4000).optional().default(''),
 })
 
 /** Resposta sem modelo. Vai como 200 para aparecer certa nos apps já instalados. */
-function sendFixedAnswer(res, verdict: GuardVerdict) {
-  return res.status(200).json({ response: GUARD_TEXTS[verdict], blocked: true })
+function sendFixedAnswer(res, text: string) {
+  return res.status(200).json({ response: text, blocked: true })
+}
+
+/** Dose esquecida: o registro do dia enriquece o texto, mas a orientação sai mesmo sem ele. */
+async function answerMissedDose(message: string, readData: () => ReturnType<typeof readPatientData>) {
+  try {
+    return missedDoseText(resolveMissedDose(await readData(), message))
+  } catch (error) {
+    console.error('[chatbot] dados indisponíveis para dose esquecida:', error?.code ?? error?.name)
+    return missedDoseText(null)
+  }
 }
 
 async function handler(req, res) {
@@ -163,25 +163,28 @@ async function handler(req, res) {
   if (!parseResult.success) {
     return res.status(400).json({ error: parseResult.error.issues[0].message })
   }
-  const { message, history, patientContext } = parseResult.data
+  const { message, history } = parseResult.data
 
   // Quem relata urgência recebe resposta mesmo sem login, sem consentimento, no limite ou com o
   // serviço fora do ar. É texto fixo: não lê dado, não sai do país e não custa nada.
-  const verdict = classifyMessage(message)
-  if (isUrgent(verdict)) return sendFixedAnswer(res, verdict)
+  const verdict: GuardVerdict | null = classifyMessage(message)
+  if (isUrgent(verdict)) return sendFixedAnswer(res, GUARD_TEXTS[verdict])
 
   // Auth obrigatória (Supabase JWT — R-042/AP-016)
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_ANON_KEY) {
     console.error('[chatbot] Supabase env não configurada')
     return res.status(500).json({ error: 'Serviço indisponível' })
   }
-  const auth = await verifyAuth(extractToken(req))
+  const token = extractToken(req)
+  const auth = await verifyAuth(token)
   if (!auth.success) {
     return res.status(401).json({ error: 'Não autorizado' })
   }
 
   // Envio para fora do Brasil (caixa B): antes de qualquer contato com a Groq.
-  if (!(await hasTransferConsent(auth.userId))) {
+  const client = createUserClient(token)
+  const settings = await readConsentedSettings(client, auth.userId)
+  if (!settings) {
     return res.status(403).json({ error: 'transfer_consent_required' })
   }
 
@@ -191,7 +194,9 @@ async function handler(req, res) {
     })
   }
 
-  if (verdict) return sendFixedAnswer(res, verdict)
+  const readData = () => readPatientData(client, auth.userId, settings)
+  if (verdict === 'missedDose') return sendFixedAnswer(res, await answerMissedDose(message, readData))
+  if (verdict) return sendFixedAnswer(res, GUARD_TEXTS[verdict])
 
   if (!process.env.GROQ_API_KEY) {
     console.error('[chatbot] GROQ_API_KEY nao configurada')
@@ -201,20 +206,8 @@ async function handler(req, res) {
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
   try {
-    // 5. Composição das messages otimizada p/ Groq Prompt Caching (prefix-match exato):
-    //    - system ESTÁTICO primeiro → idêntico p/ TODOS os usuários/conversas → cache
-    //      GLOBAL (maior pool de hits possível). Regras autoritativas, compostas NO
-    //      SERVIDOR (AP-237: nunca recebidas do cliente).
-    //    - histórico em seguida → prefixo estável por conversa (cresce a cada turno).
-    //    - DADOS DO PACIENTE (dinâmico) o MAIS TARDE possível, logo antes da pergunta:
-    //      assim ele só quebra o cache a partir dali, sem invalidar o system global nem
-    //      o histórico. (Antes era embutido no system → tornava o bloco inteiro por-usuário.)
-    const messages = buildChatMessages({
-      staticRules: buildStaticSystemRules(),
-      history,
-      patientContext,
-      message,
-    })
+    const patientContext = buildPatientContext(await readData())
+    const messages = buildChatMessages({ history, patientContext, message })
 
     const completion = await groq.chat.completions.create({
       model: MODEL,
@@ -235,7 +228,7 @@ async function handler(req, res) {
       usage: completion.usage,
     })
   } catch (error) {
-    console.error('[chatbot] Erro Groq:', error.message)
+    console.error('[chatbot] Erro ao responder:', error.message)
 
     if (error.status === 429) {
       return res.status(429).json({
