@@ -29,7 +29,17 @@ const RATE_LIMIT_MAX = CHATBOT_RATE_LIMIT_MAX
  * }>}
  */
 export async function sendChatMessage({ message, history = [], patientData }) {
-  // 1. Rate limiting (client-side)
+  // 1. Textos fixos primeiro: quem relata urgência recebe resposta mesmo no limite ou sem login
+  const validation = validateUserMessage(message)
+  if (validation.blocked) {
+    return {
+      response: validation.reason,
+      blocked: true,
+      rateLimited: false,
+    }
+  }
+
+  // 2. Limite local de mensagens
   if (isRateLimited()) {
     return {
       response: '',
@@ -37,16 +47,6 @@ export async function sendChatMessage({ message, history = [], patientData }) {
       rateLimited: true,
       error: true, // transitório — não persiste no histórico
       reason: 'Limite de mensagens atingido. Tente novamente em alguns minutos.',
-    }
-  }
-
-  // 2. Safety guard
-  const validation = validateUserMessage(message)
-  if (validation.blocked) {
-    return {
-      response: validation.reason,
-      blocked: true,
-      rateLimited: false,
     }
   }
 
@@ -92,13 +92,14 @@ export async function sendChatMessage({ message, history = [], patientData }) {
     }
 
     const data = await response.json()
-    const safeResponse = addDisclaimerIfNeeded(data.response)
+    // Texto fixo do servidor já traz o encaminhamento.
+    const safeResponse = data.blocked ? data.response : addDisclaimerIfNeeded(data.response)
 
     incrementRateCounter()
 
     return {
       response: safeResponse,
-      blocked: false,
+      blocked: data.blocked === true,
       rateLimited: false,
       error: false,
     }

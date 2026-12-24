@@ -13,7 +13,7 @@ import {
   CHATBOT_RATE_LIMIT_WINDOW,
 } from '../server/chatbot/modelConfig.js'
 import { buildStaticSystemRules } from '../server/chatbot/staticRules.js'
-import { isBlockedMessage, REFUSAL_TEXT } from '@dosiq/core'
+import { classifyMessage, isUrgent, GUARD_TEXTS, type GuardVerdict } from '@dosiq/core'
 import { getServerTimestamp } from '@dosiq/core/utils'
 import { withCpuWatch } from '../server/observability/cpuWatch.js'
 
@@ -149,12 +149,28 @@ const chatbotRequestSchema = z.object({
   patientContext: z.string().max(4000).optional().default(''),
 })
 
+/** Resposta sem modelo. Vai como 200 para aparecer certa nos apps já instalados. */
+function sendFixedAnswer(res, verdict: GuardVerdict) {
+  return res.status(200).json({ response: GUARD_TEXTS[verdict], blocked: true })
+}
+
 async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  // 1. Auth obrigatória (Supabase JWT — R-042/AP-016)
+  const parseResult = chatbotRequestSchema.safeParse(req.body)
+  if (!parseResult.success) {
+    return res.status(400).json({ error: parseResult.error.issues[0].message })
+  }
+  const { message, history, patientContext } = parseResult.data
+
+  // Quem relata urgência recebe resposta mesmo sem login, sem consentimento, no limite ou com o
+  // serviço fora do ar. É texto fixo: não lê dado, não sai do país e não custa nada.
+  const verdict = classifyMessage(message)
+  if (isUrgent(verdict)) return sendFixedAnswer(res, verdict)
+
+  // Auth obrigatória (Supabase JWT — R-042/AP-016)
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     console.error('[chatbot] Supabase env não configurada')
     return res.status(500).json({ error: 'Serviço indisponível' })
@@ -164,19 +180,19 @@ async function handler(req, res) {
     return res.status(401).json({ error: 'Não autorizado' })
   }
 
-  // 1b. Envio para fora do Brasil (caixa B) — antes de qualquer contato com a Groq.
+  // Envio para fora do Brasil (caixa B): antes de qualquer contato com a Groq.
   if (!(await hasTransferConsent(auth.userId))) {
     return res.status(403).json({ error: 'transfer_consent_required' })
   }
 
-  // 2. Rate limit por usuário
   if (rateLimited(auth.userId)) {
     return res.status(429).json({
       error: 'Limite de mensagens atingido. Tente novamente mais tarde.',
     })
   }
 
-  // 3. Validar API key Groq
+  if (verdict) return sendFixedAnswer(res, verdict)
+
   if (!process.env.GROQ_API_KEY) {
     console.error('[chatbot] GROQ_API_KEY nao configurada')
     return res.status(500).json({ error: 'Chatbot não configurado' })
@@ -185,21 +201,6 @@ async function handler(req, res) {
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
   try {
-    const parseResult = chatbotRequestSchema.safeParse(req.body)
-    if (!parseResult.success) {
-      return res.status(400).json({ error: parseResult.error.issues[0].message })
-    }
-
-    const { message, history, patientContext } = parseResult.data
-
-    // 4. Safety guard server-side (defesa em profundidade)
-    if (isBlockedMessage(message)) {
-      return res.status(422).json({
-        error: REFUSAL_TEXT,
-        blocked: true,
-      })
-    }
-
     // 5. Composição das messages otimizada p/ Groq Prompt Caching (prefix-match exato):
     //    - system ESTÁTICO primeiro → idêntico p/ TODOS os usuários/conversas → cache
     //      GLOBAL (maior pool de hits possível). Regras autoritativas, compostas NO

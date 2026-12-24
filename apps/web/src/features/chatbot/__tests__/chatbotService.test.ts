@@ -30,6 +30,7 @@ vi.mock('@shared/utils/supabase', () => ({
   supabase: { auth: { getSession: () => mockGetSession() } },
 }))
 
+import { GUARD_TEXTS } from '@dosiq/core'
 import { sendChatMessage } from '@/features/chatbot/services/chatbotService'
 
 const mockPatientData = {
@@ -187,5 +188,24 @@ describe('sendChatMessage', () => {
 
     expect(result.rateLimited).toBe(true)
     expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('urgência é respondida mesmo no limite de mensagens e sem login', async () => {
+    mockLocalStorage.setItem('mr_chat_rate', JSON.stringify({ windowStart: Date.now(), count: 30 }))
+    mockGetSession.mockResolvedValue({ data: { session: null } })
+
+    const result = await sendChatMessage({ message: 'estou com dor no peito', history: [], patientData: mockPatientData })
+
+    expect(result).toMatchObject({ response: GUARD_TEXTS.symptom, blocked: true, rateLimited: false })
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('texto fixo do servidor aparece sem aviso repetido', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: { access_token: 'test-access-token' } } })
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ response: GUARD_TEXTS.missedDose, blocked: true }) })
+
+    const result = await sendChatMessage({ message: 'esqueci a dose, e agora?', history: [], patientData: mockPatientData })
+
+    expect(result).toMatchObject({ response: GUARD_TEXTS.missedDose, blocked: true })
   })
 })
