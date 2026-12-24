@@ -1,0 +1,191 @@
+import { normalizeText } from '../../services/anvisaDatabase'
+import { isProtocolVigentOn, type AdherenceProtocol } from '../../utils/adherenceLogic'
+import { parseISO } from '../../utils/dateUtils'
+import { resolveInstanceMedicine } from '../../utils/instanceMedicine'
+import { describeDose, localMoment, medicineName, shiftDay } from './format'
+import { UNAVAILABLE } from './types'
+import type { ContextClock, ContextInstance, ContextLog, ContextMedicine, ContextProtocol, PatientContextInput } from './types'
+
+const MINUTE_MS = 60_000
+/** Diferença a partir da qual vale contar que a dose foi registrada em outro horário. */
+const REGISTERED_APART_MINUTES = 15
+const DEFAULT_TOLERANCE_MINUTES = 120
+
+export interface DoseEntry {
+  medicine: string
+  /** "08:00", ou "23:30" com `isYesterday`. */
+  time: string
+  isYesterday: boolean
+  /** Quantidade, só quando o mesmo remédio tem tratamentos com doses próprias. */
+  amount: string
+  registeredAt: string | null
+  at: number
+}
+
+export interface DayDoses {
+  registered: DoseEntry[]
+  skipped: DoseEntry[]
+  unregistered: DoseEntry[]
+  upcoming: DoseEntry[]
+}
+
+export function vigentProtocols(input: PatientContextInput, clock: ContextClock): ContextProtocol[] {
+  return (input.protocols ?? []).filter((p) => !p.archived_at && isProtocolVigentOn(p as AdherenceProtocol, clock.today))
+}
+
+/** Remédios não arquivados, por id. */
+export function keptMedicines(input: PatientContextInput): Map<string, ContextMedicine> {
+  return new Map((input.medicines ?? []).filter((m) => !m.archived_at).map((m) => [m.id ?? '', m]))
+}
+
+interface DoseSources {
+  activeById: Map<string, ContextProtocol>
+  medicinesById: Map<string, ContextMedicine>
+  /** Quantidade, só para remédio usado em mais de um tratamento ativo. */
+  amountOf: (quantity: number | null | undefined, protocolId: string | null | undefined, medicine: ContextMedicine | null) => string
+}
+
+function readSources(input: PatientContextInput, clock: ContextClock): DoseSources {
+  const active = vigentProtocols(input, clock)
+  const activeById = new Map(active.map((p) => [p.id, p]))
+  const uses = new Map<string | null, number>()
+  for (const { medicine_id } of active) uses.set(medicine_id, (uses.get(medicine_id) ?? 0) + 1)
+  return {
+    activeById,
+    medicinesById: keptMedicines(input),
+    amountOf: (quantity, protocolId, medicine) => {
+      const protocol = activeById.get(protocolId ?? '')
+      if (!protocol || (uses.get(protocol.medicine_id) ?? 0) < 2) return ''
+      return describeDose(quantity, protocol.intake_unit, medicine).amount
+    },
+  }
+}
+
+/** Doses do dia em quatro grupos. O nome vem do remédio gravado na dose, não do atual do tratamento. */
+export function groupDayDoses(input: PatientContextInput, clock: ContextClock): DayDoses {
+  const sources = readSources(input, clock)
+  const { activeById, medicinesById, amountOf } = sources
+  const yesterday = shiftDay(clock.today, -1)
+  const groups: DayDoses = { registered: [], skipped: [], unregistered: [], upcoming: [] }
+  const logByInstance = new Map((input.logs ?? []).filter((l) => l.dose_instance_id).map((l) => [l.dose_instance_id, l]))
+  const shownLogs = new Set<ContextLog>()
+
+  for (const instance of input.doseInstances ?? []) {
+    const moment = localMoment(instance.scheduled_for, clock.timezone)
+    // Remédio excluído pela pessoa não sai no texto, nem pelo registro antigo.
+    if (!moment || !medicinesById.has(instance.medicine_id ?? '')) continue
+    if (moment.day !== clock.today && moment.day !== yesterday) continue
+    const isYesterday = moment.day === yesterday
+    const log = logByInstance.get(instance.id ?? '')
+    const group = groupOf(instance, isYesterday, activeById.has(instance.protocol_id ?? ''), Boolean(log), clock)
+    if (!group) continue
+    if (log) shownLogs.add(log)
+    const { medicine } = resolveInstanceMedicine<ContextMedicine>(instance, { medicinesById })
+    groups[group].push({
+      medicine: medicineName(medicine),
+      time: moment.time,
+      isYesterday,
+      amount: amountOf(instance.expected_dose, instance.protocol_id, medicine),
+      registeredAt: group === 'registered' && log ? registeredApart(instance, log, clock) : null,
+      at: parseISO(instance.scheduled_for).getTime(),
+    })
+  }
+  groups.registered.push(...looseEntries((input.logs ?? []).filter((log) => !shownLogs.has(log)), sources, clock))
+  for (const list of Object.values(groups) as DoseEntry[][]) list.sort((a, b) => a.at - b.at)
+  return groups
+}
+
+/** Uso sem horário marcado, ou registro de uma ocorrência fora da janela lida. */
+function looseEntries(logs: ContextLog[], { medicinesById, amountOf }: DoseSources, clock: ContextClock): DoseEntry[] {
+  return logs.flatMap((log) => {
+    const moment = localMoment(log.taken_at, clock.timezone)
+    const kept = medicinesById.get(log.medicine_id ?? '')
+    if (moment?.day !== clock.today || !kept) return []
+    return [{
+      medicine: medicineName(kept),
+      time: moment.time,
+      isYesterday: false,
+      amount: amountOf(log.quantity_taken, log.protocol_id, kept),
+      registeredAt: null,
+      at: parseISO(log.taken_at).getTime(),
+    }]
+  })
+}
+
+function groupOf(
+  instance: ContextInstance,
+  isYesterday: boolean,
+  isActive: boolean,
+  hasLogToday: boolean,
+  clock: ContextClock
+): keyof DayDoses | null {
+  // De ontem só interessa o que foi registrado hoje ou ainda está na tolerância.
+  if (instance.status === 'taken') return !isYesterday || hasLogToday ? 'registered' : null
+  if (!isActive) return null
+  if (instance.status === 'skipped_user') return isYesterday ? null : 'skipped'
+  if (instance.status !== 'pending' && instance.status !== 'missed') return null
+  const lateMinutes = (clock.now.getTime() - parseISO(instance.scheduled_for).getTime()) / MINUTE_MS
+  if (isYesterday) {
+    const tolerance = instance.tolerance_minutes ?? DEFAULT_TOLERANCE_MINUTES
+    return instance.status === 'pending' && lateMinutes <= tolerance ? 'unregistered' : null
+  }
+  return lateMinutes > 0 || instance.status === 'missed' ? 'unregistered' : 'upcoming'
+}
+
+function registeredApart(instance: ContextInstance, log: ContextLog, clock: ContextClock): string | null {
+  const apart = Math.abs(parseISO(log.taken_at).getTime() - parseISO(instance.scheduled_for).getTime()) / MINUTE_MS
+  return apart >= REGISTERED_APART_MINUTES ? (localMoment(log.taken_at, clock.timezone)?.time ?? null) : null
+}
+
+function describeEntry(entry: DoseEntry): string {
+  const amount = entry.amount && ` (${entry.amount})`
+  const registered = entry.registeredAt ? ` (registrada às ${entry.registeredAt})` : ''
+  return `${entry.medicine} ${entry.isYesterday ? 'ontem ' : ''}${entry.time}${amount}${registered}`
+}
+
+function groupLine(title: string, entries: DoseEntry[], limit: number): string[] {
+  if (!entries.length) return []
+  const rest = entries.length - limit
+  return [`${title}: ${entries.slice(0, limit).map(describeEntry).join('; ')}${rest > 0 ? `; e mais ${rest}` : ''}`]
+}
+
+export function dosesBlock(input: PatientContextInput, clock: ContextClock, limit: number): string[] {
+  if (input.unavailable?.includes('doses')) return [`DOSES DE HOJE: ${UNAVAILABLE}`]
+  const { registered, skipped, unregistered, upcoming } = groupDayDoses(input, clock)
+  const lines = [
+    ...groupLine('Registradas', registered, limit),
+    ...groupLine('Puladas pelo paciente', skipped, limit),
+    ...groupLine('Horário passado, sem registro', unregistered, limit),
+    ...groupLine('Ainda por vir', upcoming, limit),
+  ]
+  return ['DOSES DE HOJE', ...(lines.length ? lines : ['Nenhuma dose marcada para hoje'])]
+}
+
+/** Dia, parte do dia ou hipótese: a pergunta pode ser sobre outra dose que não a sem registro. */
+const OTHER_MOMENT =
+  /\b(anteontem|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|mes|manha|almoco|tarde|noite|jantar|dormir|se eu (esquecer|perder|pular))\b|\b\d{1,2}\/\d{1,2}\b/
+
+/** Dose citável na resposta de dose esquecida: só quando há uma sem registro e a pergunta não aponta outra. */
+export function findMissedDose(
+  input: PatientContextInput,
+  clock: ContextClock,
+  message: string
+): { medicine: string; time: string } | null {
+  if (input.unavailable?.includes('doses')) return null
+  const { unregistered } = groupDayDoses(input, clock)
+  if (unregistered.length !== 1) return null
+  const [dose] = unregistered
+  const text = normalizeText(message)
+  if (OTHER_MOMENT.test(text) || /\bontem\b/.test(text) !== dose.isYesterday) return null
+  const asked = /\b(\d{1,2})\s*(?:h|:)\s*(\d{2})?/.exec(text)
+  if (asked && Number(asked[1]) * 60 + Number(asked[2] ?? 0) !== minutesOf(dose.time)) return null
+  const mentioned = (name: string) => text.includes(normalizeText(name).split(' ')[0])
+  const names = new Set((input.medicines ?? []).map((m) => medicineName(m)))
+  if (!mentioned(dose.medicine) && [...names].some(mentioned)) return null
+  return { medicine: dose.medicine, time: dose.isYesterday ? `${dose.time} de ontem` : dose.time }
+}
+
+function minutesOf(time: string): number {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}

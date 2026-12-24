@@ -1,0 +1,20 @@
+DADOS DO PACIENTE
+Paciente: Caio Exemplo, 54 anos
+Agora: quarta-feira, 13/01/2027, 15:30 (horário de São Paulo)
+
+DOSES DE HOJE
+Registradas: Vitamina D3 12:00
+Ainda por vir: Lantus 22:00
+
+TRATAMENTOS ATIVOS: 2
+- Lantus [insulina glargina, insulina basal]: todo dia às 22:00, 20 UI
+- Vitamina D3 [colecalciferol]: todo dia às 12:00, 5 gotas
+
+MEDIDAS
+Glicemia: 141 mg/dL em 13/01 (jejum); 128 mg/dL em 12/01 (jejum)
+
+ADESÃO: 100% nos últimos 30 dias (o app não calcula outro período aqui)
+
+ESTOQUE
+Lantus: 6 mL, cerca de 30 dias, acaba por volta de 12/02
+Vitamina D3: 12 mL, cerca de 67 dias, acaba por volta de 21/03
