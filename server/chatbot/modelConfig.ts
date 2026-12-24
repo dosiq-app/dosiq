@@ -22,6 +22,9 @@ export const CHATBOT_TEMPERATURE = 0.2
  */
 export const CHATBOT_TOP_P = 1.0
 
+/** Raciocínio curto: respeita as mesmas regras e gasta menos do teto de resposta. */
+export const CHATBOT_REASONING_EFFORT = 'low'
+
 /** Mensagens anteriores enviadas ao modelo. */
 export const CHATBOT_MAX_HISTORY = 10
 

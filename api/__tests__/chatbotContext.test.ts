@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect, afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { GUARD_TEXTS, missedDoseText } from '@dosiq/core'
+import { buildStaticSystemRules } from '../../server/chatbot/staticRules'
 import { startFakeSupabase, type FakeSupabase } from '../../scripts/evals/chatbot/fakeSupabase'
 import { EVAL_NOW, PATIENTS } from '../../scripts/evals/chatbot/patients'
 
@@ -106,6 +107,16 @@ describe('contexto lido no servidor', () => {
 })
 
 describe('mensagens', () => {
+  it('parâmetros da chamada e um só título de dados', async () => {
+    await ask(PATIENTS.comprimido_diario.userId, QUESTION)
+    const { messages, ...params } = sent()
+    expect(params).toEqual({
+      model: 'openai/gpt-oss-120b', max_tokens: 1024, temperature: 0.2, top_p: 1, reasoning_effort: 'low',
+    })
+    expect(messages[0].content).toBe(buildStaticSystemRules())
+    expect(messages[1].content.match(/DADOS DO PACIENTE/g)).toHaveLength(1)
+  })
+
   it('ordem: regras, dados, histórico e pergunta; dez anteriores, com 2.000 caracteres cada', async () => {
     const history = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `${i}`.padEnd(5000, '-') }))
     await ask(PATIENTS.conta_nova.userId, QUESTION, { history })

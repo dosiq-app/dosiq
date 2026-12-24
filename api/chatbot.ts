@@ -8,6 +8,7 @@ import {
   CHATBOT_MAX_TOKENS,
   CHATBOT_TEMPERATURE,
   CHATBOT_TOP_P,
+  CHATBOT_REASONING_EFFORT,
   CHATBOT_MAX_HISTORY,
   CHATBOT_HISTORY_MAX_CHARS,
   CHATBOT_RATE_LIMIT_MAX,
@@ -215,6 +216,7 @@ async function handler(req, res) {
       max_tokens: CHATBOT_MAX_TOKENS,
       temperature: CHATBOT_TEMPERATURE,
       top_p: CHATBOT_TOP_P,
+      reasoning_effort: CHATBOT_REASONING_EFFORT,
     })
 
     const response =
