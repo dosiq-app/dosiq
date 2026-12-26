@@ -16,7 +16,6 @@ import {
   parseTimestamp,
 } from '@utils/dateUtils'
 import ConfirmDialog from '@shared/components/ui/ConfirmDialog'
-import { useDashboard } from '@dashboard/hooks/useDashboardContext'
 import ChatWindowDrawer from './ChatWindowDrawer'
 import ChatTransferGate from './ChatTransferGate'
 import { supabase } from '@shared/utils/supabase'
@@ -57,8 +56,6 @@ const consentService = createConsentService({ client: supabase })
  * Lazy-loaded — nao impacta main bundle.
  */
 export default function ChatWindow({ isOpen, onClose }) {
-  const { medicines, protocols, logs, stockSummary, stats, doseInstances, stockTrackingEnabled } = useDashboard()
-
   const [messages, setMessages] = useState(() => {
     const persisted = loadPersistedHistory()
     return persisted.length > 0 ? persisted : [createWelcomeMessage(getNow().getTime())]
@@ -105,16 +102,7 @@ export default function ChatWindow({ isOpen, onClose }) {
     addMessage({ role: 'user', content: userMessage, timestamp: getNow().getTime() })
     setIsLoading(true)
     try {
-      // CON-028: o builder lê `stats.adherence` (0-1). O Dashboard expõe a adesão em
-      // `stats.rates.adherence` (e `stats.adherenceRate`), NÃO em `stats.adherence` —
-      // sem normalizar, a linha de adesão sumia do payload (LLM "não tenho info").
-      // Preserva demais métricas (...stats) e adiciona `adherence` no shape do contrato —
-      // defensivo caso o builder passe a usar outros campos (streak, etc.).
-      const normalizedStats = { ...stats, adherence: stats?.rates?.adherence ?? stats?.adherenceRate ?? stats?.adherence ?? null }
-      // 044: `stockTrackingEnabled` é OBRIGATÓRIO aqui — este payload é uma ALLOWLIST explícita
-      // de campos, então um campo novo do contexto NÃO viaja sozinho. Sem ele, o builder cai no
-      // default `true` e o chat afirmaria "SEM ESTOQUE" para um usuário dose-only (US3).
-      const result = await sendChatMessage({ message: userMessage, history: messages, patientData: { medicines, protocols, logs, stockSummary, stats: normalizedStats, doseInstances, stockTrackingEnabled } })
+      const result = await sendChatMessage({ message: userMessage, history: messages })
       // B retirado em outra sessão: o servidor recusou (403) — troca o chat pelo aviso, sem erro técnico.
       if (result.transferRequired) {
         setTransferGate('blocked')
@@ -125,7 +113,7 @@ export default function ChatWindow({ isOpen, onClose }) {
     } finally {
       setIsLoading(false)
     }
-  }, [input, isLoading, messages, addMessage, medicines, protocols, logs, stockSummary, stats, doseInstances, stockTrackingEnabled])
+  }, [input, isLoading, messages, addMessage])
 
   const handleKeyDown = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() } }
 

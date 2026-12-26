@@ -18,9 +18,6 @@ vi.mock('@/features/chatbot/services/chatbotService', () => ({
   savePersistedHistory: vi.fn(),
   clearPersistedHistory: vi.fn(),
 }))
-vi.mock('@dashboard/hooks/useDashboardContext', () => ({
-  useDashboard: () => ({ medicines: [], protocols: [], logs: [], stockSummary: [], stats: {}, doseInstances: [], stockTrackingEnabled: true }),
-}))
 vi.mock('../ChatWindowDrawer', () => ({
   default: ({ onSend }: { onSend: (m: string) => void }) => (
     <div data-testid="chat-drawer">

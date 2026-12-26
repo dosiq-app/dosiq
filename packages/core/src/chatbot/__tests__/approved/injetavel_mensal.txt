@@ -1,0 +1,16 @@
+DADOS DO PACIENTE
+Paciente: Lia Exemplo, 36 anos
+Agora: quarta-feira, 13/01/2027, 15:30 (horário de São Paulo)
+
+DOSES DE HOJE
+Nenhuma dose marcada para hoje
+
+TRATAMENTOS ATIVOS: 1
+- Emgality [galcanezumabe, preventivo de enxaqueca]: a cada 30 dias, às 10:00, 120 mg
+  Última aplicação registrada: domingo, 20/12, às 10:00 (há 24 dias), 120 mg, coxa (direita)
+  Próxima dose agendada: terça-feira, 19/01, às 10:00, 120 mg
+
+ADESÃO: 100% nos últimos 30 dias (o app não calcula outro período aqui)
+
+ESTOQUE
+Emgality: 1 mL, cerca de 30 dias, acaba por volta de 12/02

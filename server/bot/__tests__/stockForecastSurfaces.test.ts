@@ -81,18 +81,19 @@ async function estoqueOf(c: (typeof STOCK_FORECAST_CASES)[number]) {
 }
 
 async function chatbotOf(c: (typeof STOCK_FORECAST_CASES)[number]) {
-  // Ordem das leituras no Promise.all do fetcher: medicines, protocols, logs, plans (then) e
-  // user_settings (maybeSingle — fila própria, consumida depois).
-  const thenQueue = [
-    { data: [{ ...c.medicine, stock: [{ quantity: c.quantity }] }], error: null },
-    { data: c.protocols, error: null },
-    { data: [], error: null },
-    { data: [], error: null },
-  ];
+  const rows: Record<string, unknown[]> = {
+    medicines: [{ ...c.medicine, stock: [{ quantity: c.quantity }] }],
+    protocols: c.protocols,
+  };
   const client: any = {
-    from: () => client, select: () => client, eq: () => client, is: () => client, gte: () => client,
-    maybeSingle: () => Promise.resolve({ data: { stock_tracking_enabled: true }, error: null }),
-    then: (ok: any) => Promise.resolve(thenQueue.shift() ?? { data: [], error: null }).then(ok),
+    from: (table: string) => {
+      const query: any = {
+        maybeSingle: () => Promise.resolve({ data: { stock_tracking_enabled: true }, error: null }),
+        then: (ok: any) => Promise.resolve({ data: rows[table] ?? [], error: null }).then(ok),
+      };
+      for (const method of ['select', 'eq', 'is', 'gt', 'gte', 'order', 'limit']) query[method] = () => query;
+      return query;
+    },
   };
   const data: any = await fetchChatbotContextData({ supabase: client, getUserId: async () => 'user-1', timezone: 'America/Sao_Paulo' });
   const entry = data.stockSummary[0];

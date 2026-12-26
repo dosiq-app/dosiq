@@ -17,16 +17,17 @@ const getUser = vi.fn(async () => ({ data: { user: { id: 'user-1' } }, error: nu
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     auth: { getUser },
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: async () => {
-            if (settingsResult instanceof Error) throw settingsResult
-            return settingsResult
-          },
-        }),
-      }),
-    }),
+    from: (table: string) => {
+      const query: any = {
+        maybeSingle: async () => {
+          if (settingsResult instanceof Error) throw settingsResult
+          return settingsResult
+        },
+        then: (ok: any) => Promise.resolve({ data: [], error: null, count: 0, table }).then(ok),
+      }
+      for (const method of ['select', 'eq', 'is', 'gt', 'gte', 'lte', 'order', 'limit', 'range', 'abortSignal']) query[method] = () => query
+      return query
+    },
   }),
 }))
 
@@ -48,7 +49,9 @@ beforeEach(async () => {
   vi.resetModules()
   process.env.SUPABASE_URL = 'http://localhost'
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'service'
+  process.env.SUPABASE_ANON_KEY = 'anon'
   process.env.GROQ_API_KEY = 'groq'
+  vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   handler = (await import('../chatbot.js')).default
 })

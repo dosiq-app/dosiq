@@ -10,7 +10,7 @@ vi.mock('../../repositories/createDoseInstanceRepository', () => ({
       windowCalls.push([userId, from, to])
       return []
     },
-    countByStatus: async () => 0,
+    countByStatus: async () => ({ taken: 0, missed: 0 }),
   }),
 }))
 
@@ -19,7 +19,7 @@ import { fetchChatbotContextData } from '../fetchChatbotContextData'
 function fakeSupabase(gteCalls: Array<[string, unknown]>) {
   const result = { data: [], error: null }
   const chain: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'is', 'order', 'limit', 'lt', 'lte', 'in']) chain[m] = () => chain
+  for (const m of ['select', 'eq', 'is', 'order', 'limit', 'lt', 'lte', 'in', 'gt']) chain[m] = () => chain
   chain.gte = (col: string, val: unknown) => {
     gteCalls.push([col, val])
     return chain
@@ -36,7 +36,7 @@ describe('fetchChatbotContextData — janelas no fuso da agenda', () => {
     windowCalls.length = 0
   })
 
-  it('Tóquio: "ontem" e a janela de doses começam à meia-noite de Tóquio', async () => {
+  it('Tóquio: os registros de hoje e a janela de doses começam à meia-noite de Tóquio', async () => {
     vi.useFakeTimers({ now: new Date('2026-12-10T15:00:00Z'), toFake: ['Date'] }) // 00:00 de 11/12 em Tóquio
     const gteCalls: Array<[string, unknown]> = []
 
@@ -46,7 +46,7 @@ describe('fetchChatbotContextData — janelas no fuso da agenda', () => {
       timezone: 'Asia/Tokyo',
     })
 
-    expect(gteCalls).toContainEqual(['taken_at', '2026-12-09T15:00:00.000Z']) // 00:00 de 10/12 JST
+    expect(gteCalls).toContainEqual(['taken_at', '2026-12-10T15:00:00.000Z']) // 00:00 de 11/12 JST
     const [, from, to] = windowCalls[0]
     expect(from).toBe(getIso('2026-12-11', -2))
     expect(to).toBe(getIso('2026-12-11', 2))

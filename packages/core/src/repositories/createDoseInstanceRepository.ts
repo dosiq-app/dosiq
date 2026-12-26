@@ -33,6 +33,9 @@ const PROTOCOLS = 'protocols'
 const MAX_TOLERANCE_MINUTES = 120
 const MS_PER_MINUTE = 60 * 1000
 
+const COUNTED_STATUSES = ['taken', 'missed', 'pending', 'skipped_paused', 'skipped_user'] as const
+type CountedStatus = (typeof COUNTED_STATUSES)[number]
+
 /** Tamanho de página p/ paginar leituras (AP-186: PostgREST trunca em ~1000 sem erro). */
 const PAGE_SIZE = 1000
 
@@ -456,6 +459,7 @@ export function createDoseInstanceRepository({ client }: CreateDoseInstanceRepos
      * @param {string} [args.protocolId] - se presente, restringe ao protocolo
      * @param {Date|string} args.fromTs
      * @param {Date|string} args.toTs
+     * @param {string[]} [args.statuses] - status a contar (uma consulta por status); os demais voltam 0
      * @returns {Promise<{taken:number, missed:number, pending:number, skipped_paused:number, skipped_user:number}>}
      */
     async countByStatus({
@@ -463,13 +467,14 @@ export function createDoseInstanceRepository({ client }: CreateDoseInstanceRepos
       protocolId,
       fromTs,
       toTs,
+      statuses = COUNTED_STATUSES,
     }: {
       userId: string
       protocolId?: string
       fromTs: Date | string
       toTs: Date | string
+      statuses?: readonly CountedStatus[]
     }) {
-      const statuses = ['taken', 'missed', 'pending', 'skipped_paused', 'skipped_user'] as const
       const fromIso = toIso(fromTs)
       const toTsIso = toIso(toTs)
 
@@ -491,7 +496,7 @@ export function createDoseInstanceRepository({ client }: CreateDoseInstanceRepos
         }),
       )
 
-      const result: Record<(typeof statuses)[number], number> = {} as Record<(typeof statuses)[number], number>
+      const result: Record<CountedStatus, number> = { taken: 0, missed: 0, pending: 0, skipped_paused: 0, skipped_user: 0 }
       statuses.forEach((s, i) => { result[s] = counts[i] })
       return result
     },

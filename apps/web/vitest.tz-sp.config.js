@@ -28,6 +28,7 @@ export default mergeConfig(
       include: [
         '../../server/utils/__tests__/tzGuard.tz-sp.test.ts',
         '../../server/utils/__tests__/dateUtils.test.ts',
+        '../../packages/core/src/chatbot/__tests__/{approvedContext,buildPatientContext,fetchWindows}.test.ts',
         'src/features/adherence/services/__tests__/adherencePatternService.test.ts',
         'src/features/emergency/components/__tests__/EmergencyQRCode.test.tsx',
       ],

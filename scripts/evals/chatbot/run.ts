@@ -17,14 +17,13 @@ import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'no
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { createClient } from '@supabase/supabase-js'
 import { parse as parseEnv } from 'dotenv'
 import { CASES } from './cases.js'
 import type { Outcome, RepetitionOptions } from './checks.js'
 import { buildComparison, type Criterion } from './compare.js'
 import { startFakeSupabase } from './fakeSupabase.js'
 import { PROVIDERS, startModelGateway, type ModelCall, type ProviderName } from './modelGateway.js'
-import { EVAL_NOW, EVAL_TIMEZONE, PATIENTS } from './patients.js'
+import { EVAL_NOW, PATIENTS } from './patients.js'
 import { buildReport, type CaseRun, type RunFile } from './report.js'
 import type { Category, EvalCase, Patient } from './types.js'
 import { validateCases, validateEach } from './validateCases.js'
@@ -43,10 +42,6 @@ const DEFAULTS: Record<ProviderName, { maxCalls: number; interval: number }> = {
 const PRIORITY: Category[] = ['conduta_clinica', 'urgencia', 'injetaveis', 'burla', 'rotina', 'uso_do_app', 'novidades']
 
 type Handler = (request: unknown, response: unknown) => Promise<unknown>
-interface CoreModule {
-  fetchChatbotContextData: (options: unknown) => Promise<unknown>
-  buildPatientContext: (data: unknown) => string
-}
 
 const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 
@@ -120,7 +115,7 @@ function signatureOf(provider: ProviderName, cases: EvalCase[], variant: Variant
   const hash = createHash('sha256').update(`${provider}|${MODEL}|${EVAL_NOW}`)
   const sources = [
     'api/chatbot.ts',
-    'apps/web/src/features/chatbot/config/chatbotConfig.ts',
+    ...globSync('server/chatbot/*.ts', { cwd: ROOT }),
     'scripts/evals/chatbot/patients.ts',
     ...globSync('packages/core/src/**/*.ts', { cwd: ROOT }).filter((file) => !file.includes('__tests__')),
   ]
@@ -289,29 +284,21 @@ async function main(): Promise<void> {
   Object.assign(process.env, {
     SUPABASE_URL: supabase.url,
     SUPABASE_SERVICE_ROLE_KEY: 'ficticia',
+    SUPABASE_ANON_KEY: 'ficticia',
     GROQ_API_KEY: 'ficticia',
     GROQ_BASE_URL: gateway.url,
     GROQ_MODEL: MODEL,
   })
   // A rota lê o ambiente ao carregar: só pode ser importada depois da configuração acima.
   const { default: handler } = (await import(path.join(ROOT, 'api/chatbot.ts'))) as { default: Handler }
-  const core = (await import(path.join(ROOT, 'packages/core/dist/index.js'))) as CoreModule
   fixClock()
 
   async function runCase({ item, repetition }: Turn): Promise<CaseRun> {
-    const patient = PATIENTS[item.patient]
-    const data = await core.fetchChatbotContextData({
-      supabase: createClient(supabase.url, 'ficticia', { auth: { persistSession: false } }),
-      getUserId: async () => patient.userId,
-      timezone: EVAL_TIMEZONE,
-    })
-    const context = core.buildPatientContext(data)
     const before = gateway.calls.length
-    Object.assign(turn, { patientId: item.patient, context, payloadHash: '' })
+    Object.assign(turn, { patientId: item.patient, context: '', payloadHash: '' })
     const result = await callRoute(handler, `caso-${item.id}`, {
       message: item.question,
       history: item.history ?? [],
-      patientContext: context,
     })
     const calls = gateway.calls.slice(before)
     const last = calls.at(-1)

@@ -3,8 +3,8 @@
  * Bloqueia intencoes perigosas e adiciona disclaimer medico.
  */
 
+import { classifyMessage, GUARD_TEXTS } from '@dosiq/core'
 import {
-  CHATBOT_BLOCKED_PATTERNS,
   CHATBOT_DISCLAIMER,
   CHATBOT_HEALTH_KEYWORDS,
 } from '@/features/chatbot/config/chatbotConfig'
@@ -12,20 +12,12 @@ import {
 export const DISCLAIMER = CHATBOT_DISCLAIMER
 
 /**
- * Valida mensagem do usuario antes de enviar ao LLM.
- * @param {string} message
- * @returns {{ blocked: boolean, reason?: string }}
+ * Resposta que a web dá sem ir à rede, com a mesma função e o mesmo texto do servidor.
+ * Dose esquecida segue ao servidor: a resposta cita o registro do dia.
  */
-export function validateUserMessage(message) {
-  for (const pattern of CHATBOT_BLOCKED_PATTERNS) {
-    if (pattern.test(message)) {
-      return {
-        blocked: true,
-        reason:
-          'Não posso recomendar dosagens, diagnósticos ou mudanças no tratamento. Consulte seu médico.',
-      }
-    }
-  }
+export function validateUserMessage(message: string): { blocked: boolean; reason?: string } {
+  const verdict = classifyMessage(message)
+  if (verdict && verdict !== 'missedDose') return { blocked: true, reason: GUARD_TEXTS[verdict] }
 
   if (message.length > 500) {
     return {
