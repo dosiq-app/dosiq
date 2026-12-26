@@ -110,6 +110,13 @@ describe('doses de hoje', () => {
     expect(text({ doseInstances: [late] })).toContain('Nenhuma dose marcada para hoje')
   })
 
+  it('dose de ontem só conta como registrada hoje quando o registro é de hoje', () => {
+    const late = dose({ status: 'taken', scheduled_for: sp('12', '23:30') })
+    const log = (taken_at: string): ContextLog => ({ dose_instance_id: 'd-1', protocol_id: 'p-1', medicine_id: 'med-1', taken_at })
+    expect(text({ doseInstances: [late], logs: [log(sp('12', '23:35'))] })).toContain('Nenhuma dose marcada para hoje')
+    expect(text({ doseInstances: [late], logs: [log(sp('13', '00:20'))] })).toContain('Registradas: Losartana ontem 23:30 (registrada às 00:20)')
+  })
+
   it('registro 15 minutos ou mais fora do horário diz as duas horas', () => {
     const taken = dose({ status: 'taken' })
     const log = (time: string): ContextLog => ({ dose_instance_id: 'd-1', protocol_id: 'p-1', medicine_id: 'med-1', taken_at: sp('13', time) })
@@ -140,9 +147,17 @@ describe('arquivado não sai no texto', () => {
       ],
       logs: [{ protocol_id: 'p-off', medicine_id: 'med-off', taken_at: sp('13', '09:00'), medicine: archived }],
       doseInstances: [dose({ protocol_id: 'p-off', medicine_id: 'med-off', status: 'taken', medicine: archived })],
+      stockSummary: [{ medicine: archived, total: 3 }, { medicine: { ...archived, archived_at: undefined }, total: 3 }],
     })
     expect(context).toContain('TRATAMENTOS ATIVOS: 1')
+    expect(context).not.toContain('ESTOQUE')
     expect(context).not.toMatch(/Fluoxetina|TratamentoExcluido/)
+  })
+
+  it('tratamento cujo remédio foi excluído não vira "Remédio sem nome"', () => {
+    const context = text({ protocols: [protocol(), protocol({ id: 'p-off', medicine_id: 'med-off' })] })
+    expect(context).toContain('TRATAMENTOS ATIVOS: 1')
+    expect(context).not.toContain('Remédio sem nome')
   })
 
   it('último registro com remédio excluído não cita o nome', () => {
@@ -225,6 +240,24 @@ describe('último uso e próxima dose', () => {
     expect(lineOf(text({ protocols: [weeklyPen()], timezone: 'Asia/Tokyo' }), 'Próxima')).toContain('sábado, 16/01, às 09:00')
   })
 
+  it('início de etapa ilegível não derruba o contexto', () => {
+    const broken = step({ status: 'current', started_at: 'data ruim' })
+    expect(lineOf(text({ protocols: [weeklyPen({ titration_steps: [broken] })] }), 'Próxima')).toContain('sábado, 16/01, às 09:00')
+  })
+
+  it('dose da próxima data segue a etapa que rege aquela hora, em qualquer fuso de máquina', () => {
+    const line = (time: string) => {
+      const steps = [
+        step({ duration_days: 7, status: 'current', started_at: sp('06', time) }),
+        step({ position: 1, dose: 7.5 }),
+      ]
+      const night = weeklyPen({ weekdays: ['quarta'], time_schedule: ['22:30'], titration_steps: steps })
+      return lineOf(text({ protocols: [night] }), 'Próxima')
+    }
+    expect(line('22:00')).toMatch(/às 22:30, 7,5 mg$/)
+    expect(line('23:00')).toMatch(/às 22:30, 5 mg$/)
+  })
+
   it('tratamento que termina antes da próxima data não promete dose', () => {
     expect(text({ protocols: [weeklyPen({ end_date: '2027-01-15' })] })).not.toContain('Próxima dose')
   })
@@ -263,6 +296,12 @@ describe('medidas', () => {
     expect(line([weight(80, '10'), weight(80, '03')])).toContain('(sem mudança entre as duas)')
     expect(line([weight(81.2, '10'), weight(80, '03')], weight(85, '01')))
       .toBe('Peso: 81,2 kg em 10/01; 80 kg em 03/01 (aumentou 1,2 kg entre as duas); primeiro registro 85 kg em 01/01 (diminuiu 3,8 kg desde então)')
+  })
+
+  it('mesmo instante em outro formato não vira "primeiro registro"', () => {
+    const previous = { ...weight(80, '03'), measured_at: '2027-01-04T01:00:00Z' }
+    const first = { ...previous, measured_at: '2027-01-03T22:00:00-03:00' }
+    expect(lineOf(text({ measures: [weight(81, '10'), previous], firstWeight: first }), 'Peso')).not.toContain('primeiro registro')
   })
 
   it('data de mais de 11 meses leva o ano', () => {
@@ -367,5 +406,39 @@ describe('forma dos dados (CON-028)', () => {
     expect(validateChatbotContextData({ timezone: 'America/Sao_Paulo' })).toMatchObject({
       success: true, data: { stockTrackingEnabled: true, unavailable: [], measures: [] },
     })
+  })
+})
+
+describe('dose esquecida com nomes parecidos', () => {
+  const nph = { ...PILL, id: 'nph', name: 'Insulina NPH' }
+  const regular = { ...PILL, id: 'reg', name: 'Insulina Regular' }
+  const ask = (medicines: ContextMedicine[], message: string) =>
+    resolveMissedDose({
+      timezone: 'America/Sao_Paulo', medicines,
+      protocols: medicines.map((m) => protocol({ id: `p-${m.id}`, medicine_id: m.id ?? null })),
+      doseInstances: [dose({ protocol_id: `p-${medicines[0].id}`, medicine_id: medicines[0].id })],
+    }, message)?.medicine ?? null
+
+  it('cita só o remédio que a pergunta aponta', () => {
+    expect(ask([nph, regular], 'esqueci a insulina regular')).toBeNull()
+    expect(ask([nph, regular], 'esqueci a insulina')).toBeNull()
+    expect(ask([nph, regular], 'esqueci a insulina NPH')).toBe('Insulina NPH')
+    expect(ask([nph, regular], 'esqueci minha dose')).toBe('Insulina NPH')
+  })
+  it('nome curto não casa com pedaço de outra palavra', () => {
+    expect(ask([{ ...PILL, id: 'd', name: 'D 2000 UI' }, OTHER], 'esqueci a dose de sinvastatina')).toBeNull()
+    expect(ask([PILL, { ...OTHER, name: 'D3' }], 'esqueci a D3')).toBeNull()
+  })
+})
+
+describe('corte por espaço', () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ ...PILL, id: `m-${i}`, name: `${i + 10} ${'nome comprido '.repeat(6)}` }))
+  const crowded = (over: Partial<PatientContextInput>) =>
+    text({ medicines: many, protocols: many.map((m, i) =>
+      weeklyPen({ id: `p-${i}`, medicine_id: m.id, titration_steps: Array.from({ length: 6 }, (_, n) => step({ position: n })) })), ...over })
+  it('só diz que medidas ficaram de fora quando elas existem', () => {
+    expect(crowded({})).not.toContain('MEDIDAS')
+    expect(crowded({ measures: [weight(80, '10')] })).toContain('MEDIDAS: fora desta lista por falta de espaço')
+    expect(crowded({ unavailable: ['measures'] })).toContain('MEDIDAS: dado indisponível agora')
   })
 })

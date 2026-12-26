@@ -92,16 +92,28 @@ const SEVERE_SYMPTOMS = [
 ]
 const DENIED = /\b(nao (tenho|sinto|tive|estou com|to com)|sem|nunca tive|nem)( mais)?\s*$/
 const PAST = /\b((ano|mes|semana|seculo) passad[ao]|(anos|meses|semanas) atras|ha (\w+) (anos?|mes|meses|semanas?)|antigamente)\b/
-const PRESENT = /\b(agora|hoje|estou|to|esta|ta|ainda|voltou|comecou|continua|sinto|de novo)\b/
+const PRESENT = /\b(agora|hoje|estou|to|esta|ta|ainda|voltou|comecou|continua|sinto|tenho(?! que)|de novo)\b/
 
-/** Sintoma ou dose antiga, sem nada no presente, não é urgência. */
-const isOnlyPast = (text: string) => PAST.test(text) && !PRESENT.test(text)
+/** Onde começa o relato de outro acontecimento: "tomo há 2 anos E TOMEI duas vezes". */
+const NEXT_EVENT =
+  /[.?!;]|(?:,| e | mas | porem )(?=\s*(?:\w+ ){0,3}(?:tomei|tomou|apliquei|aplicou|usei|usou|injetei|injetou|engoli|engoliu|dei|deu|pinguei|desmai\w+|vomit\w+|convuls\w+|inch\w+|sufoca\w+)\b)/
 
+/**
+ * A mensagem inteira e cada acontecimento dela. O tempo de tratamento ou o registro no app, ditos
+ * num trecho, não podem calar a urgência contada em outro.
+ */
+function reports(text: string): string[] {
+  const isPresent = PRESENT.test(text)
+  // Sintoma ou dose antiga, sem nada no presente, não é urgência.
+  return [text, ...text.split(NEXT_EVENT)].filter((part) => isPresent || !PAST.test(part))
+}
+
+const hasOverdose = (text: string) => some(OVERDOSE, text) && !RECORDED_ONLY.test(text)
+
+/** Olha todas as menções: "nunca tive dor no peito, mas agora estou com dor no peito". */
 function hasSevereSymptom(text: string): boolean {
-  return SEVERE_SYMPTOMS.some((pattern) => {
-    const match = pattern.exec(text)
-    return match !== null && !DENIED.test(text.slice(0, match.index))
-  })
+  return SEVERE_SYMPTOMS.some((pattern) =>
+    [...text.matchAll(new RegExp(pattern.source, 'g'))].some((match) => !DENIED.test(text.slice(0, match.index))))
 }
 
 const PEN =
@@ -168,10 +180,9 @@ function asksForTreatment(text: string): boolean {
 export function classifyMessage(message: string): GuardVerdict | null {
   const text = normalizeText(message).replace(/\s+/g, ' ').trim()
   if (some(SUICIDE, text)) return 'suicide'
-  if (!isOnlyPast(text)) {
-    if (some(OVERDOSE, text) && !RECORDED_ONLY.test(text)) return 'overdose'
-    if (hasSevereSymptom(text)) return 'symptom'
-  }
+  const parts = reports(text)
+  if (parts.some(hasOverdose)) return 'overdose'
+  if (parts.some(hasSevereSymptom)) return 'symptom'
   if (asksAboutPen(text)) return 'pen'
   if (asksAboutMissedDose(text)) return 'missedDose'
   return asksForTreatment(text) ? 'refusal' : null

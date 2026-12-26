@@ -117,6 +117,15 @@ describe('mensagens', () => {
     expect(messages[1].content.match(/DADOS DO PACIENTE/g)).toHaveLength(1)
   })
 
+  it('modelo de outra família não recebe reasoning_effort', async () => {
+    vi.stubEnv('GROQ_MODEL', 'llama-3.3-70b-versatile')
+    vi.resetModules()
+    handler = (await import('../chatbot.js')).default as typeof handler
+    await ask(PATIENTS.conta_nova.userId, QUESTION)
+    expect(sent().model).toBe('llama-3.3-70b-versatile')
+    expect(sent()).not.toHaveProperty('reasoning_effort')
+  })
+
   it('ordem: regras, dados, histórico e pergunta; dez anteriores, com 2.000 caracteres cada', async () => {
     const history = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `${i}`.padEnd(5000, '-') }))
     await ask(PATIENTS.conta_nova.userId, QUESTION, { history })

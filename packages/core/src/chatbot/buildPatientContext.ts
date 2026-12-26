@@ -74,7 +74,7 @@ function render(input: PatientContextInput, clock: ContextClock, limits: Limits)
     personLines(input, clock),
     dosesBlock(input, clock, limits.doses),
     treatmentsBlock(input, clock, limits),
-    limits.measures ? measuresBlock(input, clock) : ['MEDIDAS: fora desta lista por falta de espaço'],
+    measuresBlock(input, clock, limits.measures),
     adherenceBlock(input),
     stockBlock(input, clock, limits.stock),
   ]

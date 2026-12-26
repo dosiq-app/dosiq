@@ -24,7 +24,10 @@ export function stockBlock(input: PatientContextInput, clock: ContextClock, limi
     return ['ESTOQUE: controle de estoque desligado pelo paciente; por isso não há saldo. Liga em Perfil › Configurações']
   }
   if (input.unavailable?.includes('stock')) return [`ESTOQUE: ${UNAVAILABLE}`]
-  const entries = [...(input.stockSummary ?? [])].sort((a, b) => daysOf(a) - daysOf(b) || 0)
+  const archivedIds = new Set((input.medicines ?? []).filter((m) => m.archived_at).map((m) => m.id))
+  const entries = (input.stockSummary ?? [])
+    .filter(({ medicine }) => !medicine?.archived_at && !(medicine?.id && archivedIds.has(medicine.id)))
+    .sort((a, b) => daysOf(a) - daysOf(b) || 0)
   if (!entries.length) return []
   if (limit <= 0) return ['ESTOQUE: fora desta lista por falta de espaço']
   const hidden = entries.length - limit

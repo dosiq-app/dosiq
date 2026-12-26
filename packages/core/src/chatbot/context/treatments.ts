@@ -88,10 +88,11 @@ function lastUseLine(protocol: ContextProtocol, medicine: ContextMedicine | null
  * o aparelho darem a mesma resposta.
  */
 function nextDose(protocol: ContextProtocol, input: PatientContextInput, clock: ContextClock) {
-  const steps = (protocol.titration_steps ?? []).map((step) => ({
-    ...step,
-    started_at: step.started_at ? getUserTime(parseISO(step.started_at), clock.timezone).toISOString() : null,
-  }))
+  const steps = (protocol.titration_steps ?? []).map((step) => {
+    const start = step.started_at ? parseISO(step.started_at) : null
+    const isValid = start !== null && !Number.isNaN(start.getTime())
+    return { ...step, started_at: isValid ? getUserTime(start, clock.timezone).toISOString() : null }
+  })
   const settled = new Set(
     (input.doseInstances ?? [])
       .filter((i) => i.protocol_id === protocol.id && i.status !== 'pending')

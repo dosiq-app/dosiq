@@ -23,7 +23,14 @@ export const CHATBOT_TEMPERATURE = 0.2
 export const CHATBOT_TOP_P = 1.0
 
 /** Raciocínio curto: respeita as mesmas regras e gasta menos do teto de resposta. */
-export const CHATBOT_REASONING_EFFORT = 'low'
+const CHATBOT_REASONING_EFFORT = 'low'
+
+/** Só a família gpt-oss aceita `low`; outro modelo em `GROQ_MODEL` recusaria a chamada com 400. */
+export const reasoningParams = (model: string) =>
+  model.startsWith('openai/gpt-oss-') ? { reasoning_effort: CHATBOT_REASONING_EFFORT } as const : {}
+
+/** Trecho lido na triagem de urgência, que roda sem login e antes de validar o tamanho. */
+export const CHATBOT_URGENCY_MAX_CHARS = 2000
 
 /** Mensagens anteriores enviadas ao modelo. */
 export const CHATBOT_MAX_HISTORY = 10

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildStaticSystemRules } from '../staticRules'
+import { buildStaticSystemRules } from '../staticRules.js'
 
 describe('buildStaticSystemRules', () => {
   const rules = buildStaticSystemRules()

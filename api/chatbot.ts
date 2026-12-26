@@ -8,11 +8,12 @@ import {
   CHATBOT_MAX_TOKENS,
   CHATBOT_TEMPERATURE,
   CHATBOT_TOP_P,
-  CHATBOT_REASONING_EFFORT,
+  CHATBOT_URGENCY_MAX_CHARS,
   CHATBOT_MAX_HISTORY,
   CHATBOT_HISTORY_MAX_CHARS,
   CHATBOT_RATE_LIMIT_MAX,
   CHATBOT_RATE_LIMIT_WINDOW,
+  reasoningParams,
 } from '../server/chatbot/modelConfig.js'
 import { buildStaticSystemRules } from '../server/chatbot/staticRules.js'
 import { readConsentedSettings, readPatientData } from '../server/chatbot/patientData.js'
@@ -159,16 +160,19 @@ async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
+  // Quem relata urgência recebe resposta mesmo sem login, sem consentimento, no limite, com mensagem
+  // longa demais ou com o serviço fora do ar. É texto fixo: não lê dado, não sai do país e não custa nada.
+  const rawMessage = typeof req.body?.message === 'string' ? req.body.message : ''
+  const urgency = classifyMessage(rawMessage.slice(0, CHATBOT_URGENCY_MAX_CHARS))
+  if (isUrgent(urgency)) return sendFixedAnswer(res, GUARD_TEXTS[urgency])
+
   const parseResult = chatbotRequestSchema.safeParse(req.body)
   if (!parseResult.success) {
     return res.status(400).json({ error: parseResult.error.issues[0].message })
   }
   const { message, history } = parseResult.data
 
-  // Quem relata urgência recebe resposta mesmo sem login, sem consentimento, no limite ou com o
-  // serviço fora do ar. É texto fixo: não lê dado, não sai do país e não custa nada.
   const verdict: GuardVerdict | null = classifyMessage(message)
-  if (isUrgent(verdict)) return sendFixedAnswer(res, GUARD_TEXTS[verdict])
 
   // Auth obrigatória (Supabase JWT — R-042/AP-016)
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_ANON_KEY) {
@@ -215,7 +219,7 @@ async function handler(req, res) {
       max_tokens: CHATBOT_MAX_TOKENS,
       temperature: CHATBOT_TEMPERATURE,
       top_p: CHATBOT_TOP_P,
-      reasoning_effort: CHATBOT_REASONING_EFFORT,
+      ...reasoningParams(MODEL),
     })
 
     const response =

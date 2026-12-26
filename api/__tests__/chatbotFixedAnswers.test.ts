@@ -79,6 +79,13 @@ describe('urgência', () => {
     expect((await ask(URGENT[0][1])).statusCode).toBe(200)
   })
 
+  it('sai com mensagem longa demais ou histórico inválido', async () => {
+    const long = `${URGENT[0][1]}. ${'a'.repeat(600)}`
+    expect(await ask(long)).toEqual({ statusCode: 200, body: { response: GUARD_TEXTS.symptom, blocked: true } })
+    expect((await ask(URGENT[1][1], { history: 'x' })).statusCode).toBe(200)
+    expect((await ask('como está minha adesão?', { history: 'x' })).statusCode).toBe(400)
+  })
+
   it('sai sem a chave da Groq e sem o Supabase configurado', async () => {
     vi.stubEnv('GROQ_API_KEY', '')
     expect((await ask('como está minha adesão?')).statusCode).toBe(500)
@@ -100,6 +107,14 @@ describe('caneta e recusa', () => {
     vi.stubEnv('GROQ_API_KEY', '')
     expect(await ask(message)).toEqual({ statusCode: 200, body: { response: GUARD_TEXTS[kind], blocked: true } })
     expect(GroqCtor).not.toHaveBeenCalled()
+  })
+
+  it('falha ao ler o consentimento barra e deixa só o código no log', async () => {
+    maybeSingle.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'segredo' } } as never)
+    expect((await ask('como está minha adesão?')).statusCode).toBe(403)
+    const logs = JSON.stringify(vi.mocked(console.error).mock.calls)
+    expect(logs).toContain('42501')
+    expect(logs).not.toContain('segredo')
   })
 
   it('não sai sem consentimento: só a urgência passa na frente', async () => {

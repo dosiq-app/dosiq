@@ -30,7 +30,10 @@ export interface DayDoses {
 }
 
 export function vigentProtocols(input: PatientContextInput, clock: ContextClock): ContextProtocol[] {
-  return (input.protocols ?? []).filter((p) => !p.archived_at && isProtocolVigentOn(p as AdherenceProtocol, clock.today))
+  const kept = keptMedicines(input)
+  return (input.protocols ?? []).filter(
+    (p) => !p.archived_at && kept.has(p.medicine_id ?? '') && isProtocolVigentOn(p as AdherenceProtocol, clock.today)
+  )
 }
 
 /** Remédios não arquivados, por id. */
@@ -77,7 +80,8 @@ export function groupDayDoses(input: PatientContextInput, clock: ContextClock): 
     if (moment.day !== clock.today && moment.day !== yesterday) continue
     const isYesterday = moment.day === yesterday
     const log = logByInstance.get(instance.id ?? '')
-    const group = groupOf(instance, isYesterday, activeById.has(instance.protocol_id ?? ''), Boolean(log), clock)
+    const hasLogToday = Boolean(log && localMoment(log.taken_at, clock.timezone)?.day === clock.today)
+    const group = groupOf(instance, isYesterday, activeById.has(instance.protocol_id ?? ''), hasLogToday, clock)
     if (!group) continue
     if (log) shownLogs.add(log)
     const { medicine } = resolveInstanceMedicine<ContextMedicine>(instance, { medicinesById })
@@ -165,6 +169,12 @@ export function dosesBlock(input: PatientContextInput, clock: ContextClock, limi
 const OTHER_MOMENT =
   /\b(anteontem|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|mes|manha|almoco|tarde|noite|jantar|dormir|se eu (esquecer|perder|pular))\b|\b\d{1,2}\/\d{1,2}\b/
 
+/** Palavras do nome que a pergunta traz; pedaços curtos ("D", "de") não identificam remédio. */
+function mentionedWords(name: string, text: string): number {
+  const words = normalizeText(name).split(/[^a-z0-9]+/).filter((w) => w.length > 2 || /[a-z]\d|\d[a-z]/.test(w))
+  return words.filter((word) => new RegExp(`\\b${word}s?\\b`).test(text)).length
+}
+
 /** Dose citável na resposta de dose esquecida: só quando há uma sem registro e a pergunta não aponta outra. */
 export function findMissedDose(
   input: PatientContextInput,
@@ -179,9 +189,10 @@ export function findMissedDose(
   if (OTHER_MOMENT.test(text) || /\bontem\b/.test(text) !== dose.isYesterday) return null
   const asked = /\b(\d{1,2})\s*(?:h|:)\s*(\d{2})?/.exec(text)
   if (asked && Number(asked[1]) * 60 + Number(asked[2] ?? 0) !== minutesOf(dose.time)) return null
-  const mentioned = (name: string) => text.includes(normalizeText(name).split(' ')[0])
-  const names = new Set((input.medicines ?? []).map((m) => medicineName(m)))
-  if (!mentioned(dose.medicine) && [...names].some(mentioned)) return null
+  // Outro remédio citado tanto quanto o da dose ("insulina" com duas insulinas) deixa dúvida: não cita.
+  const mentioned = mentionedWords(dose.medicine, text)
+  const others = (input.medicines ?? []).map((m) => medicineName(m)).filter((name) => name !== dose.medicine)
+  if (others.some((name) => mentionedWords(name, text) >= Math.max(mentioned, 1))) return null
   return { medicine: dose.medicine, time: dose.isYesterday ? `${dose.time} de ontem` : dose.time }
 }
 

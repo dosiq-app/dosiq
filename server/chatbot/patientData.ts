@@ -23,9 +23,12 @@ export async function readConsentedSettings(client: UserClient, userId: string):
       .eq('user_id', userId)
       .abortSignal(AbortSignal.timeout(SETTINGS_TIMEOUT_MS))
       .maybeSingle()
+    if (error) throw error
     const settings = data as unknown as Settings | null
-    return !error && settings?.international_transfer_granted_at ? settings : null
-  } catch {
+    return settings?.international_transfer_granted_at ? settings : null
+  } catch (error) {
+    const { code, name } = (error ?? {}) as { code?: string; name?: string }
+    console.error('[chatbot] leitura do consentimento falhou:', code || name || 'sem_codigo')
     return null
   }
 }
