@@ -39,6 +39,7 @@ function emptyRows(): PatientRows {
     medicine_logs: [],
     biomarkers_log: [],
     notification_devices: [],
+    device_activity: [],
   }
 }
 

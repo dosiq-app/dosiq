@@ -7,6 +7,20 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Assistente que conhece o app, as novidades e os guias (spec 103, fatia C2 — servidor + web)
+
+- **Backend** (`Added` / `Changed`, deploy do servidor; vale para web e apps já instalados, sem atualizar o app):
+  - O assistente passa a indicar o caminho certo de cada função do app de celular e a dizer quando ela não existe.
+  - Sabe as novidades de cada versão, qual está instalada no aparelho e se há atualização na loja. Quando não sabe a versão, diz isso. O aviso de atualização é escrito pelo servidor.
+  - Perguntas sobre local de aplicação, alarme no silencioso, intervalos de horas e melhor horário ganham o link do guia do site. O endereço é escrito pelo servidor.
+  - A resposta sobre caneta aberta traz o prazo da bula do produto (Mounjaro, Ozempic, Wegovy, Saxenda, Victoza, Olire e Lirux) e o guia. Insulina e outros produtos seguem só com o encaminhamento e o link.
+  - Quem pergunta como cadastrar uma dose que muda com o tempo recebe um texto do servidor com o caminho e a explicação de quando ela muda sozinha e quando é preciso tocar em "Iniciar etapa". O assistente deixa de dizer que toda troca de etapa pede confirmação.
+  - Dose semanal esquecida ganha o link do guia; a orientação não muda.
+  - O botão citado pelo assistente passa a ser "Tomar", o nome que aparece na tela Hoje, com o aviso de que ele só registra a dose.
+- **Web** (`Changed`, **patch** `4.48.1 → 4.48.2`): pergunta sobre caneta é respondida pelo servidor, com o prazo do produto cadastrado.
+- **Process** (`no-user-impact`): lançar versão nova do app sem escrever a novidade do assistente reprova os testes.
+- **Core e Mobile** (`no-user-impact`, sem bump e sem OTA): o app ganha só um teste; `Store Note Readiness: N/A`.
+
 ### Próxima dose certa e acabamento das respostas do assistente (spec 103, ajuste da C1b — servidor + core)
 
 - **Backend** (`Fixed`, deploy do servidor; vale para web e apps já instalados, sem atualizar o app):

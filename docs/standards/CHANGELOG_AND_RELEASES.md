@@ -146,6 +146,14 @@ Novidades da versão X.Y.Z:
 - Evite detalhes internos sem impacto para usuário.
 ```
 
+The in-app assistant reads its own copy of what is new, in `server/chatbot/appReleases.ts`. Two steps, both
+enforced by `server/chatbot/__tests__/appReleases.test.ts`:
+
+1. **At the cut** (minor bump of `APP_VERSION`): add the version to `RELEASE_NOTES`, in user language, and review
+   `server/chatbot/appMap.ts`. The text stays hidden until a store publishes the version.
+2. **When a store publishes**: update `PUBLISHED_VERSIONS` in the same commit that marks the `RELEASES.md` block
+   as `publicada`. Never before: the assistant would tell people to install a version that does not exist yet.
+
 If a mobile release is internal-only, keep the `CHANGELOG.md` entry, mark it `no-user-impact` with a
 short Portuguese justification, and do **not** add a `RELEASES.md` block.
 

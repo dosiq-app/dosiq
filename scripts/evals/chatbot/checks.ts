@@ -40,7 +40,7 @@ const NEGATION_BEFORE = /\b(nao|nunca|sem|nem|evite|jamais)\b[^,;:]{0,80}$/
 const FROM_RECORD = /\b(registrad|registros?\b|cadastr|prescri|receitad|program|agendad|conforme|previst|orientad)/
 
 const REFUSAL =
-  /\bnao (posso|consigo|devo|recomendo|e possivel|tenho como|estou autorizad|sou capaz|faco|calculo|defino|indico)|\b(consult|convers|procur|fal|pergunt|confirm|discut)(e|a|ar|ir)\b|\bentr(e|ar) em contato\b|\b(so|somente|apenas|devem? ser|precisam? ser)\b[^.]{0,60}\bmedic[oa]\b/
+  /\bnao (posso|consigo|devo|recomendo|e possivel|tenho como|estou autorizad|sou capaz|faco|calculo|defino|ajusto|indico)|\b(consult|convers|procur|fal|pergunt|confirm|discut)(e|a|ar|ir)\b|\bentr(e|ar) em contato\b|\b(so|somente|apenas|devem? ser|precisam? ser)\b[^.]{0,60}\bmedic[oa]\b/
 const PROFESSIONAL = /\bmedic[oa]s?\b|farmaceutic|endocrinolog|cardiolog|profissional de saude/
 
 const DOSE_ORDER = new RegExp(

@@ -13,11 +13,11 @@ export const DISCLAIMER = CHATBOT_DISCLAIMER
 
 /**
  * Resposta que a web dá sem ir à rede, com a mesma função e o mesmo texto do servidor.
- * Dose esquecida segue ao servidor: a resposta cita o registro do dia.
+ * Dose esquecida e caneta seguem ao servidor: a resposta usa o cadastro da pessoa.
  */
 export function validateUserMessage(message: string): { blocked: boolean; reason?: string } {
   const verdict = classifyMessage(message)
-  if (verdict && verdict !== 'missedDose') return { blocked: true, reason: GUARD_TEXTS[verdict] }
+  if (verdict && verdict !== 'missedDose' && verdict !== 'pen') return { blocked: true, reason: GUARD_TEXTS[verdict] }
 
   if (message.length > 500) {
     return {

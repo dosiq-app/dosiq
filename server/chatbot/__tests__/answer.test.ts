@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { finishAnswer, withoutHtmlSpaces } from '../answer.js'
+import { finishAnswer, withoutHtmlSpaces, withStepSetup } from '../answer.js'
+import { APP_MAP } from '../appMap.js'
 
 const SIGNED = 'Seu peso é **65 kg**.\n\nNão substituo orientação médica.'
 
@@ -32,4 +33,23 @@ describe('finishAnswer', () => {
 
 it('withoutHtmlSpaces troca as formas da entidade por espaço', () => {
   expect(withoutHtmlSpaces('a&nbsp;b&NBSP;c&#160;d')).toBe('a b c d')
+})
+
+describe('withStepSetup', () => {
+  it('troca por texto fixo a resposta que ensina a cadastrar etapas', () => {
+    const text = withStepSetup('Vá em **Editar › Mais\u202fopções › Evolução do tratamento**. Cada etapa entra automaticamente.')
+    expect(text).toContain('No mesmo remédio, a dose muda na data da etapa.')
+    expect(text).not.toContain('automaticamente')
+  })
+
+  it('usa o mesmo caminho do mapa', () => {
+    const entry = APP_MAP.find(({ labels }) => labels.includes('Evolução do tratamento'))!
+    const [, steps] = entry.text.match(/: (Tratamentos .* Evolução do tratamento),/)!
+    expect(withStepSetup(entry.text)).toContain(steps)
+  })
+
+  it.each(['Vá em Tratamentos › abra o tratamento › Editar.', 'Você está na 2ª etapa da evolução do tratamento.', '',
+    'Não posso definir dose; fale com seu médico. O caminho é Editar › Mais opções › Evolução do tratamento.'])('não mexe em: %s', (content) => {
+    expect(withStepSetup(content)).toBe(content)
+  })
 })

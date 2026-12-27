@@ -15,7 +15,10 @@ import {
   CHATBOT_RATE_LIMIT_WINDOW,
   reasoningParams,
 } from '../server/chatbot/modelConfig.js'
-import { finishAnswer, withoutHtmlSpaces } from '../server/chatbot/answer.js'
+import { appVersionText, travelModeText, updateLineFor } from '../server/chatbot/appReleases.js'
+import { readInstalledApp } from '../server/chatbot/appVersion.js'
+import { guideLineFor, penText, weeklyMissedDoseLine } from '../server/chatbot/guides.js'
+import { finishAnswer, withoutHtmlSpaces, withStepSetup } from '../server/chatbot/answer.js'
 import { fixMedicineNames } from '../server/chatbot/medicineSpelling.js'
 import { buildStaticSystemRules } from '../server/chatbot/staticRules.js'
 import { readConsentedSettings, readPatientData } from '../server/chatbot/patientData.js'
@@ -150,10 +153,21 @@ function sendFixedAnswer(res, text: string) {
 /** Dose esquecida: o registro do dia enriquece o texto, mas a orientação sai mesmo sem ele. */
 async function answerMissedDose(message: string, readData: () => ReturnType<typeof readPatientData>) {
   try {
-    return missedDoseText(resolveMissedDose(await readData(), message))
+    const data = await readData()
+    return [missedDoseText(resolveMissedDose(data, message)), weeklyMissedDoseLine(message, data)].filter(Boolean).join(' ')
   } catch (error) {
     console.error('[chatbot] dados indisponíveis para dose esquecida:', error?.code ?? error?.name)
     return missedDoseText(null)
+  }
+}
+
+/** Caneta: o prazo é do produto cadastrado; sem os dados, sai o texto sem prazo. */
+async function answerPen(message: string, readData: () => ReturnType<typeof readPatientData>) {
+  try {
+    return penText(message, (await readData()).medicines)
+  } catch (error) {
+    console.error('[chatbot] dados indisponíveis para caneta:', error?.code ?? error?.name)
+    return penText(message)
   }
 }
 
@@ -202,6 +216,7 @@ async function handler(req, res) {
 
   const readData = () => readPatientData(client, auth.userId, settings)
   if (verdict === 'missedDose') return sendFixedAnswer(res, await answerMissedDose(message, readData))
+  if (verdict === 'pen') return sendFixedAnswer(res, await answerPen(message, readData))
   if (verdict) return sendFixedAnswer(res, GUARD_TEXTS[verdict])
 
   if (!process.env.GROQ_API_KEY) {
@@ -212,8 +227,8 @@ async function handler(req, res) {
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
   try {
-    const patientData = await readData()
-    const patientContext = buildPatientContext(patientData)
+    const [patientData, installedApp] = await Promise.all([readData(), readInstalledApp(client, auth.userId)])
+    const patientContext = `${buildPatientContext(patientData)}\n\n${appVersionText(installedApp)}\n${travelModeText(installedApp)}`
     const messages = buildChatMessages({ history, patientContext, message })
 
     const completion = await groq.chat.completions.create({
@@ -228,8 +243,11 @@ async function handler(req, res) {
     // Só a fala da pessoa vale como nome conhecido: um erro antigo do assistente não se repete.
     const said = [message, ...history.slice(-CHATBOT_MAX_HISTORY).filter((h) => h.role === 'user').map((h) => h.content)]
     const medicineNames = (patientData.medicines ?? []).map((medicine) => medicine.name ?? '')
+    const content = withStepSetup(completion.choices[0]?.message?.content ?? '')
     const response = fixMedicineNames(
-      finishAnswer(completion.choices[0]?.message?.content), medicineNames, [patientContext, ...said]
+      finishAnswer(content, updateLineFor(message, installedApp, content), guideLineFor(message)),
+      medicineNames,
+      [patientContext, ...said]
     )
 
     logGroqUsage(completion)
