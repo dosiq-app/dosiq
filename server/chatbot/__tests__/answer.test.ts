@@ -45,11 +45,20 @@ describe('withStepSetup', () => {
   it('usa o mesmo caminho do mapa', () => {
     const entry = APP_MAP.find(({ labels }) => labels.includes('Evolução do tratamento'))!
     const [, steps] = entry.text.match(/: (Tratamentos .* Evolução do tratamento),/)!
-    expect(withStepSetup(entry.text)).toContain(steps)
+    const text = withStepSetup(entry.text)
+    expect(text).not.toBe(entry.text)
+    expect(text).toContain(steps)
   })
 
-  it.each(['Vá em Tratamentos › abra o tratamento › Editar.', 'Você está na 2ª etapa da evolução do tratamento.', '',
-    'Não posso definir dose; fale com seu médico. O caminho é Editar › Mais opções › Evolução do tratamento.'])('não mexe em: %s', (content) => {
+  it.each([
+    'Não posso definir dose.', 'Não confirmo nem altero dose.', 'Quem define a dose é o médico.', 'Para subir a dose, converse com seu médico.',
+    'Essa decisão deve ser feita pelo seu médico ou farmacêutico.',
+  ])('recusa com o caminho junto fica como está: %s', (refusal) => {
+    const content = `${refusal} Depois, cadastre em Editar › Mais opções › Evolução do tratamento.`
+    expect(withStepSetup(content)).toBe(content)
+  })
+
+  it.each(['Vá em Tratamentos › abra o tratamento › Editar.', 'Você está na 2ª etapa da evolução do tratamento.', ''])('não mexe em: %s', (content) => {
     expect(withStepSetup(content)).toBe(content)
   })
 })

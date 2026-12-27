@@ -50,7 +50,7 @@ export function guideLineFor(question: string): string | null {
 }
 
 const MARKDOWN_LINK = /\[([^\]]*)\]\([^)]*\)/g
-const WEB_ADDRESS = /(?:https?:\/\/|www\.)[^\s)]*[^\s).,;:!?]|\b(?:[\w.+-]+@)?[a-z0-9-]+\.(?:app|com|org|net|gov|br)\b(?:[./][^\s),;]*)?/gi
+const WEB_ADDRESS = /(?:https?:\/\/|www\.)[^\s)]*[^\s).,;:!?]|\b(?:[\w.+-]+@)?(?:[a-z0-9-]+\.)+(?:app|com|org|net|gov|br)\b(?:[./][^\s),;]*[^\s).,;:!?])?/gi
 
 /** Tira endereço escrito pelo modelo. Linha que só servia para apresentar o endereço sai junto. */
 export function withoutAddresses(text: string): string {
@@ -128,12 +128,14 @@ export function penText(question: string, medicines: ContextMedicines = []): str
 /** O guia de dose semanal só serve a quem perdeu uma dose de tratamento de uma vez por semana. */
 export function weeklyMissedDoseLine(question: string, data: Pick<PatientData, 'medicines' | 'protocols'>): string | null {
   const text = normalizeText(question)
-  const nameOf = new Map((data.medicines ?? []).map((medicine) => [medicine.id, medicine.name ?? '']))
-  const active = (data.protocols ?? []).filter((protocol) => protocol.active !== false)
-  const mentioned = active.filter((protocol) => {
-    const [firstWord = ''] = (nameOf.get(protocol.medicine_id ?? undefined) ?? '').split(/\s+/)
-    return firstWord.length > 3 && hasWord(text, firstWord.replace(/[^\p{L}\p{N}]/gu, ''))
+  const cited = (data.medicines ?? []).filter(({ name }) => {
+    const word = (name ?? '').trim().split(/\s+/)[0].replace(/[^\p{L}\p{N}]/gu, '')
+    return word.length > 3 && hasWord(text, word)
   })
+  const active = (data.protocols ?? []).filter((protocol) => protocol.active !== false)
+  const mentioned = active.filter((protocol) => cited.some(({ id }) => id === protocol.medicine_id))
+  // Citou remédio sem tratamento ativo: o guia dos outros tratamentos não serve a ele.
+  if (cited.length && !mentioned.length) return null
   const candidates = mentioned.length ? mentioned : active
   const isWeekly = candidates.length > 0 && candidates.every(
     ({ frequency, weekdays }) => frequency === 'semanal' && (weekdays?.length ?? 0) <= 1

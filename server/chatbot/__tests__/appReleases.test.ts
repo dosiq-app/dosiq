@@ -126,7 +126,7 @@ describe('latestInstalled', () => {
   it('ignora versão nula ou ilegível e plataforma que não é loja', () => {
     const rows = [
       row('ios', null, '2026-12-25T10:00:00Z'), row('ios', 'dev', '2026-12-24T10:00:00Z'), row('web', '4.48.1', '2026-12-23T10:00:00Z'),
-      row(null, '0.36.0', '2026-12-23T10:00:00Z'), row('ios', '0.34.4', null),
+      row(null, '0.36.0', '2026-12-23T10:00:00Z'), row('ios', '0.34.4', '2026-12-01T10:00:00Z'),
     ]
     expect(latestInstalled(rows)).toEqual({ platform: 'ios', version: '0.34.4' })
     expect(latestInstalled([])).toBeNull()

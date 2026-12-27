@@ -17,7 +17,15 @@ const STEP_SETUP = [
   'No mesmo remédio, a dose muda na data da etapa. Se mudar o remédio ou a concentração, ou se a etapa atual for contínua, ela só muda quando você tocar em Iniciar etapa.',
 ].join('\n\n')
 
-const REFUSAL = /\bnao (posso|consigo|devo|defino|calculo|ajusto|indico|recomendo|oriento)\b/
+/** Recusa ou encaminhamento, com os verbos das regras fixas. "Não faço alterações no app" não é recusa de conduta. */
+const REFUSAL = new RegExp(
+  [
+    '\\b(nao|nem) (posso|consigo|devo|defino|calculo|ajusto|indico|recomendo|oriento|confirmo|altero|mudo|sugiro|avalio|decido|libero|prescrevo|receito|aumento|reduzo|diminuo|troco)\\b',
+    '\\bquem (define|decide|determina|avalia|ajusta|indica|orienta)\\b',
+    '\\b(consult|convers|fal|procur|pergunt)(e|ar)\\b[^.]{0,30}\\b(medic[oa]|farmaceutic[oa])\\b',
+    '\\b(cabe|decisao|feit[ao]|tomada)\\b[^.]{0,40}\\b(medic[oa]|farmaceutic[oa])\\b',
+  ].join('|')
+)
 
 /**
  * Resposta que ensina a cadastrar as etapas é trocada por texto fixo. O modelo acerta o caminho, mas

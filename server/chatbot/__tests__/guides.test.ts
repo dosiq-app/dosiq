@@ -5,7 +5,6 @@ import { GUARD_TEXTS } from '@dosiq/core'
 import { GUIDE_TOPICS, guideLineFor, PEN_DEADLINES, penText, weeklyMissedDoseLine, withoutAddresses } from '../guides.js'
 
 const GUIDES = path.join(import.meta.dirname, '../../../apps/web/public/guia')
-const readGuide = (file: string) => readFileSync(path.join(GUIDES, file), 'utf8').replace(/<[^>]*>/g, ' ').replace(/®/g, '').replace(/\s+/g, ' ')
 
 describe('fonte única com o guia', () => {
   it('todo endereço tem página', () => {
@@ -16,7 +15,7 @@ describe('fonte única com o guia', () => {
 
   // No .md o prazo está na linha do produto; no .html, na linha da tabela.
   const markdown = readFileSync(path.join(GUIDES, 'validade-caneta-aberta.md'), 'utf8').replace(/®/g, '').split('\n')
-  const html = readGuide('validade-caneta-aberta.html')
+  const rows: string[] = readFileSync(path.join(GUIDES, 'validade-caneta-aberta.html'), 'utf8').match(/<tr[\s\S]*?<\/tr>/g) ?? []
   it.each(PEN_DEADLINES.flatMap(({ products, deadline, text }) => products.map((product) => [product, deadline, text(product)])))(
     '%s: %s', (product, deadline, text) => {
       const line = markdown.find((row) => row.startsWith('- **') && row.includes(product))
@@ -24,8 +23,8 @@ describe('fonte única com o guia', () => {
       expect(text).toContain(deadline)
       expect(text).toContain(product)
       expect(text.includes('30 °C')).toBe(line!.includes('30 °C'))
-      const row = html.slice(html.indexOf(product, html.indexOf('Prazo'))).slice(0, 400)
-      expect(row.toLowerCase()).toContain(deadline)
+      const row = rows.find((html) => html.includes(product))
+      expect(row?.toLowerCase()).toContain(deadline)
     }
   )
 })
@@ -63,6 +62,7 @@ describe('withoutAddresses', () => {
     ['Acesse www.exemplo.com.br, por favor.', 'Acesse, por favor.'],
     ['Escreva para ajuda@dositq.app se precisar.', 'Escreva para se precisar.'],
     ['Certo.\nE-mail: ajuda@dosiq.app', 'Certo.'],
+    ['Confira em consultas.anvisa.gov.br/#/bulario.', 'Confira em.'],
     ['Losartana 50 mg às 08:00. Depois, 1.000 mg.', 'Losartana 50 mg às 08:00. Depois, 1.000 mg.'],
     ['Tome nota.Comprimido registrado.', 'Tome nota.Comprimido registrado.'],
     ['**Doses**\n- Lantus 15:00\n\nTotal: **2**', '**Doses**\n- Lantus 15:00\n\nTotal: **2**'],
@@ -116,11 +116,18 @@ describe('weeklyMissedDoseLine', () => {
     expect(weeklyMissedDoseLine('esqueci o Mounjaro', { medicines, protocols: [weekly, daily] })).toContain('/esqueci-dose-semanal')
   })
 
+  it('nome com espaço ou pontuação não vira citação de tudo', () => {
+    const odd = [{ id: 'm', name: ' Mounjaro' }, { id: 'l', name: '---- (de)' }]
+    expect(weeklyMissedDoseLine('esqueci o Mounjaro', { medicines: odd, protocols: [weekly, daily] })).toContain('/esqueci-dose-semanal')
+    expect(weeklyMissedDoseLine('esqueci a dose', { medicines: odd, protocols: [weekly, daily] })).toBeNull()
+  })
+
   it.each([
     ['sem saber qual', 'esqueci a dose', [weekly, daily]],
     ['diário citado', 'esqueci a losartana', [weekly, daily]],
     ['três vezes por semana', 'esqueci a dose', [{ ...weekly, weekdays: ['segunda', 'quarta', 'sexta'] }]],
     ['pausado', 'esqueci a dose', [{ ...weekly, active: false }]],
+    ['diário pausado citado', 'esqueci a losartana', [weekly, { ...daily, active: false }]],
     ['nenhum tratamento', 'esqueci a dose', []],
   ])('sem guia: %s', (_case, question, protocols) => {
     expect(weeklyMissedDoseLine(question, { medicines, protocols })).toBeNull()

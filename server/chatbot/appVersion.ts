@@ -13,11 +13,11 @@ type UserClient = Parameters<typeof fetchChatbotContextData>[0]['supabase']
 export interface DeviceRow {
   platform: string | null
   app_version: string | null
-  last_seen_at: string | null
+  last_seen_at: string
 }
 
 const isPlatform = (platform: string | null): platform is AppPlatform => platform === 'ios' || platform === 'android'
-const seenAt = (row: DeviceRow) => Date.parse(row.last_seen_at ?? '') || 0
+const seenAt = (row: DeviceRow) => Date.parse(row.last_seen_at) || 0
 
 /** O aparelho visto por último com versão legível; nulo quando não há nenhum. */
 export function latestInstalled(rows: DeviceRow[]): InstalledApp | null {
