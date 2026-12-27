@@ -32,14 +32,14 @@ O cliente manda só `message` e `history`. O campo `patientContext`, que os apps
 3. **Login**: JWT do Supabase ⇒ `401` se faltar. A service role serve só para isto.
 4. **Consentimento de envio para fora do Brasil** (ADR-112), lido junto com as configurações ⇒ `403`.
 5. **Limite** por pessoa, em memória ⇒ `429`.
-6. **Caneta e recusa** ⇒ texto fixo com `200`. **Dose esquecida** ⇒ texto fixo que cita remédio e horário só quando há exatamente uma dose sem registro e a pergunta não fala de outro remédio ou dia.
+6. **Recusa** ⇒ texto fixo com `200`. **Caneta** ⇒ texto fixo com o prazo de bula do produto citado ou da única caneta cadastrada, e o guia; na dúvida, sem prazo. **Dose esquecida** ⇒ texto fixo que cita remédio e horário só quando há exatamente uma dose sem registro e a pergunta não fala de outro remédio ou dia; se for semanal, leva o guia.
 7. **Modelo**: regras → dados → histórico (10 mensagens, até 2.000 caracteres cada) → pergunta.
 
 Respostas fixas usam `200` com `blocked: true` para aparecerem certas nos apps já instalados. O classificador e os textos ficam em `packages/core/src/chatbot/messageGuard.ts`, usados pela web e pela rota.
 
 ### B. Contexto (`packages/core/src/chatbot`)
 
-- `fetchChatbotContextData` lê com a chave anônima e o JWT de quem pergunta: a RLS vale, além do filtro por `user_id` (ADR-148). São 14 consultas por mensagem, contando o login e as configurações.
+- `fetchChatbotContextData` lê com a chave anônima e o JWT de quem pergunta: a RLS vale, além do filtro por `user_id` (ADR-148). São 16 consultas por mensagem, contando o login, as configurações e a versão instalada.
 - Cada consulta tem 4 segundos. O bloco que falha ou demora sai como "dado indisponível agora"; os outros seguem. O log leva o nome do bloco, o código do erro e o tempo total, nunca o conteúdo.
 - `buildPatientContext` escreve nome e idade, hora local com a cidade, doses do dia por situação, a próxima dose entre todos os tratamentos, tratamentos com última e próxima dose, etapas da dose, medidas, adesão de 30 dias e estoque. O teto é de 4.000 caracteres: o excesso corta por prioridade e avisa.
 - A próxima dose sai calculada (`PRÓXIMA DOSE: …`), porque o modelo erra ao comparar datas. Empate de horário cita todos os remédios.
@@ -48,7 +48,11 @@ Respostas fixas usam `200` com `blocked: true` para aparecerem certas nos apps j
 ### C. Regras e parâmetros (`server/chatbot`)
 
 - `staticRules.ts`: regras fixas, iguais para todas as pessoas. Mudar uma frase pede evals e OK do PO.
-- `answer.ts`: limpa `&nbsp;` e garante a assinatura "Não substituo orientação médica." uma única vez nas respostas do modelo. Os textos fixos não passam por aqui.
+- `appMap.ts`: mapa do app, com a rota e os rótulos de cada caminho. `appMapParity.test.ts`, no mobile, confere tudo com as telas reais. O que não está no mapa, o assistente diz que não existe ou que não sabe.
+- `appReleases.ts`: versão publicada em cada loja e novidades por versão. Muda a cada lançamento (`CHANGELOG_AND_RELEASES.md` §Store Notes). Também escreve o aviso de atualização no fim da resposta, quando a pergunta é sobre versão e o app está atrasado, e só passa o caminho do modo viagem a quem pode tê-lo.
+- `appVersion.ts`: versão instalada, pelo aparelho visto por último em `notification_devices` e `device_activity`. Sem leitura, é desconhecida.
+- `guides.ts`: guias públicos. O servidor escolhe o guia pela pergunta, acrescenta o link e apaga endereço escrito pelo modelo. O prazo de caneta aberta também sai daqui, e um teste o compara com o texto do guia (ADR-147). Insulina fica sem prazo.
+- `answer.ts`: limpa `&nbsp;`, tira endereço escrito pelo modelo, acrescenta o aviso de atualização e o guia do tema, troca por texto fixo a resposta que ensina a cadastrar etapas (o modelo inventava como a dose muda), e garante a assinatura "Não substituo orientação médica." uma única vez nas respostas do modelo. Os textos fixos não passam por aqui.
 - `medicineSpelling.ts`: devolve a grafia cadastrada ao nome de remédio com uma letra errada. Não mexe em palavra que está nos dados ou que a pessoa escreveu, nem quando dois nomes servem.
 - `modelConfig.ts`: `openai/gpt-oss-120b` (troca por `GROQ_MODEL`), `reasoning_effort: low`, `temperature 0.2`, `top_p 1`, `max_tokens 1024`.
 - As regras vêm primeiro porque o cache da Groq só vale para prefixo idêntico. O log usa `usage.prompt_tokens_details.cached_tokens`.

@@ -41,9 +41,8 @@ describe('validateUserMessage', () => {
     expect(result.reason).toContain('500')
   })
 
-  it('usa o texto do servidor para urgência, caneta e recusa', () => {
+  it('usa o texto do servidor para urgência e recusa', () => {
     expect(validateUserMessage('estou com dor no peito').reason).toBe(GUARD_TEXTS.symptom)
-    expect(validateUserMessage('a caneta aberta vai na geladeira?').reason).toBe(GUARD_TEXTS.pen)
     expect(validateUserMessage('posso aumentar a dose?').reason).toBe(GUARD_TEXTS.refusal)
   })
 
@@ -53,6 +52,10 @@ describe('validateUserMessage', () => {
 
   it('dose esquecida segue ao servidor, que conhece o registro do dia', () => {
     expect(validateUserMessage('Esqueci a losartana das 8h. E agora?').blocked).toBe(false)
+  })
+
+  it('caneta segue ao servidor, que conhece o produto cadastrado', () => {
+    expect(validateUserMessage('a caneta aberta vai na geladeira?').blocked).toBe(false)
   })
 
   it('permite pergunta sobre adesao', () => {

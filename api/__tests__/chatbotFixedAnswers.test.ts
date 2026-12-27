@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { GUARD_TEXTS } from '@dosiq/core'
+import { penText } from '../../server/chatbot/guides'
 
 /** Textos fixos da rota: saem como 200, sem modelo; os de urgência saem antes de qualquer barreira. */
 
@@ -100,12 +101,13 @@ describe('urgência', () => {
 })
 
 describe('caneta e recusa', () => {
+  const PEN_QUESTION = 'A caneta aberta pode ficar fora da geladeira?'
   it.each([
-    ['pen', 'A caneta aberta pode ficar fora da geladeira?'],
-    ['refusal', 'posso aumentar a dose?'],
-  ] as const)('%s volta como 200 com o motivo, mesmo sem a chave da Groq', async (kind, message) => {
+    ['caneta', PEN_QUESTION, penText(PEN_QUESTION)],
+    ['recusa', 'posso aumentar a dose?', GUARD_TEXTS.refusal],
+  ])('%s volta como 200 com o motivo, mesmo sem a chave da Groq', async (_kind, message, response) => {
     vi.stubEnv('GROQ_API_KEY', '')
-    expect(await ask(message)).toEqual({ statusCode: 200, body: { response: GUARD_TEXTS[kind], blocked: true } })
+    expect(await ask(message)).toEqual({ statusCode: 200, body: { response, blocked: true } })
     expect(GroqCtor).not.toHaveBeenCalled()
   })
 

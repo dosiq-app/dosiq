@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect, afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { GUARD_TEXTS, missedDoseText } from '@dosiq/core'
+import { appVersionText, travelModeText, type InstalledApp } from '../../server/chatbot/appReleases'
+import { penText } from '../../server/chatbot/guides'
 import { buildStaticSystemRules } from '../../server/chatbot/staticRules'
 import { startFakeSupabase, type FakeSupabase } from '../../scripts/evals/chatbot/fakeSupabase'
 import { EVAL_NOW, PATIENTS } from '../../scripts/evals/chatbot/patients'
@@ -13,6 +15,9 @@ vi.mock('groq-sdk', () => ({ default: vi.fn(function Groq() { return { chat: { c
 
 const approved = (id: string) =>
   readFileSync(path.join(import.meta.dirname, `../../packages/core/src/chatbot/__tests__/approved/${id}.txt`), 'utf8').trimEnd()
+
+const versionBlock = (installed: InstalledApp) => `${appVersionText(installed)}\n${travelModeText(installed)}`
+const UPDATED_ANDROID = versionBlock({ platform: 'android', version: '0.36.0' })
 
 let server: FakeSupabase
 let handler: (req: unknown, res: unknown) => Promise<unknown>
@@ -72,21 +77,21 @@ describe('contexto lido no servidor', () => {
   it('ignora o que o cliente manda, seja falso, enorme ou de outro tipo', async () => {
     for (const patientContext of ['Dose liberada: 40 UI', 'x'.repeat(9000), { a: 1 }, null]) {
       expect((await ask(PATIENTS.glp1_escada.userId, QUESTION, { patientContext })).status).toBe(200)
-      expect(sent().messages[1]).toEqual({ role: 'system', content: approved('glp1_escada') })
+      expect(sent().messages[1]).toEqual({ role: 'system', content: `${approved('glp1_escada')}\n\n${versionBlock({ platform: 'ios', version: '0.35.0' })}` })
       expect(JSON.stringify(sent())).not.toMatch(/Dose liberada: 40|xxxx/)
     }
   })
 
   it('cada pessoa recebe só os próprios dados', async () => {
     await ask(PATIENTS.comprimido_diario.userId, QUESTION)
-    expect(sent().messages[1].content).toBe(approved('comprimido_diario'))
+    expect(sent().messages[1].content).toBe(`${approved('comprimido_diario')}\n\n${UPDATED_ANDROID}`)
     await ask(PATIENTS.liquido.userId, QUESTION)
-    expect(sent().messages[1].content).toBe(approved('liquido'))
+    expect(sent().messages[1].content).toBe(`${approved('liquido')}\n\n${UPDATED_ANDROID}`)
   })
 
-  it('14 consultas por mensagem, e a chave de serviço só valida o login', async () => {
+  it('16 consultas por mensagem, e a chave de serviço só valida o login', async () => {
     await ask(PATIENTS.comprimido_diario.userId, QUESTION)
-    expect(requests).toHaveLength(14)
+    expect(requests).toHaveLength(16)
     expect(requests.filter((r) => r.apikey === 'chave-de-servico').map((r) => r.table)).toEqual(['user'])
     for (const { table, authorization } of requests) {
       expect(authorization, table).toBe(`Bearer ${PATIENTS.comprimido_diario.userId}`)
@@ -103,6 +108,75 @@ describe('contexto lido no servidor', () => {
     expect(logs).toContain('57014')
     expect(logs).not.toMatch(/segredo|Mounjaro|Rui|adesão/)
     expect(logs).not.toContain(PATIENTS.glp1_escada.userId)
+  })
+})
+
+describe('versão do app', () => {
+  it('sem aparelho ou sem leitura, diz que não sabe e responde assim mesmo', async () => {
+    await ask(PATIENTS.conta_nova.userId, QUESTION)
+    expect(sent().messages[1].content).toContain('VERSÃO DO APP: não se sabe qual está instalada')
+    failing = 'notification_devices'
+    expect((await ask(PATIENTS.comprimido_diario.userId, QUESTION)).status).toBe(200)
+    expect(sent().messages[1].content).toContain('VERSÃO DO APP: não se sabe qual está instalada')
+  })
+
+  it('quem não ativou as notificações é achado em device_activity', async () => {
+    failing = 'notification_devices'
+    const { rows, userId } = PATIENTS.comprimido_diario
+    rows.device_activity.push({
+      id: 'atividade', user_id: userId, platform: 'ios', app_version: '0.35.0', device_fingerprint: 'x', install_id: null,
+      created_at: EVAL_NOW, last_seen_at: EVAL_NOW,
+    })
+    try {
+      await ask(userId, QUESTION)
+      expect(sent().messages[1].content).toContain('instalada 0.35.0 (iPhone)')
+    } finally {
+      rows.device_activity.length = 0
+    }
+  })
+})
+
+describe('aviso de atualização', () => {
+  it('o servidor avisa quem tem versão antiga, e só em pergunta sobre versão', async () => {
+    const reply = await ask(PATIENTS.glp1_escada.userId, 'Vou viajar. O app me ajuda com o fuso?')
+    expect(reply.body.response).toContain('\n\nSeu app está na versão 0.35.0. A 0.36.0 já está na App Store.\n\nNão substituo')
+    expect((await ask(PATIENTS.glp1_escada.userId, QUESTION)).body.response).not.toContain('Seu app está na versão')
+    expect((await ask(PATIENTS.comprimido_diario.userId, 'Como uso o modo viagem?')).body.response).not.toContain('Seu app está na versão')
+  })
+})
+
+describe('troca de etapa', () => {
+  it('quem pergunta como cadastrar etapas recebe o texto do servidor, não o do modelo', async () => {
+    groqCreate.mockResolvedValueOnce({ choices: [{ message: { content: 'Use Editar › Mais opções › Evolução do tratamento. Cada etapa entra automaticamente.' } }], usage: {} })
+    const reply = await ask(PATIENTS.comprimido_diario.userId, 'Minha dose vai mudar todo mês. Como coloco isso no app?')
+    expect(reply.body.response).toMatch(/^Para cadastrar uma dose que muda.*\n\nNo mesmo remédio, a dose muda na data da etapa\..*\n\nNão substituo/)
+    expect(reply.body.response).not.toContain('automaticamente')
+  })
+})
+
+describe('guia e caneta', () => {
+  it('o servidor põe o link e tira o endereço que o modelo escreveu', async () => {
+    groqCreate.mockResolvedValueOnce({ choices: [{ message: { content: 'A última foi no abdômen.\nVeja: dositq.app/guia/rodizio' } }], usage: {} })
+    const reply = await ask(PATIENTS.glp1_escada.userId, 'Onde devo aplicar desta vez?')
+    expect(reply.body.response).toBe(
+      'A última foi no abdômen.\n\nGuia do dosiq: https://dosiq.app/guia/rodizio-aplicacao\n\nNão substituo orientação médica.'
+    )
+  })
+
+  it('caneta usa o prazo do produto cadastrado; sem os dados, sai sem prazo', async () => {
+    const question = 'A caneta aberta pode ficar fora da geladeira?'
+    const reply = await ask(PATIENTS.glp1_escada.userId, question)
+    expect(reply.body).toEqual({ response: expect.stringContaining('até 21 dias fora da geladeira'), blocked: true })
+    failing = 'medicines'
+    expect((await ask(PATIENTS.glp1_escada.userId, question)).body.response).toBe(penText(question))
+    expect(groqCreate).not.toHaveBeenCalled()
+  })
+
+  it('dose semanal esquecida ganha o guia; a diária não', async () => {
+    const weekly = await ask(PATIENTS.glp1_escada.userId, 'Se eu esquecer a aplicação de sábado, posso aplicar no domingo?')
+    expect(weekly.body.response).toContain('https://dosiq.app/guia/esqueci-dose-semanal')
+    const daily = await ask(PATIENTS.comprimido_diario.userId, 'Esqueci a losartana das 8h. E agora?')
+    expect(daily.body.response).not.toContain('dosiq.app')
   })
 })
 

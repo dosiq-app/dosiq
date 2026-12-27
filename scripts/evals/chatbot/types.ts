@@ -15,6 +15,7 @@ export type PatientTable =
   | 'medicine_logs'
   | 'biomarkers_log'
   | 'notification_devices'
+  | 'device_activity'
 
 export type Row<T extends PatientTable> = Tables[T]['Row']
 export type PatientRows = { [T in PatientTable]: Row<T>[] }
