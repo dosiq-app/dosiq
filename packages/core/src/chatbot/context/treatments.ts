@@ -4,7 +4,7 @@ import { getKnownInjectionSiteLabel, isInjectable } from '../../utils/injectionS
 import { listUpcomingDoses, type UpcomingDoseProtocol } from '../../utils/upcomingDoses'
 import { formatFrequencyLabel } from '../../schemas/protocolSchema'
 import { normalizeText } from '../../services/anvisaDatabase'
-import { keptMedicines, vigentProtocols } from './doses'
+import { keptMedicines, vigentOrStartingProtocols, vigentProtocols } from './doses'
 import {
   cleanName, dateWithWeekday, daysAgo, describeDose, fullDose, joinPt, localMoment, lowerFirst, medicineName, shiftDay, shortDate,
 } from './format'
@@ -153,6 +153,36 @@ function stepsLine(
 }
 
 const countOut = (n: number) => (n === 1 ? '1 ficou de fora' : `${n} ficaram de fora`)
+
+/** Remédios ditos quando vários caem no mesmo horário. */
+const MAX_TIED = 5
+
+function dayLabel(day: string, clock: ContextClock): string {
+  if (day === clock.today) return 'hoje'
+  return day === shiftDay(clock.today, 1) ? `amanhã, ${shortDate(day, clock)}` : dateWithWeekday(day, clock)
+}
+
+/**
+ * A próxima dose entre todos os tratamentos com horário, já escolhida: o modelo erra ao comparar
+ * datas. Empate de horário cita todos os remédios.
+ */
+export function nextDoseBlock(input: PatientContextInput, clock: ContextClock): string[] {
+  if (input.unavailable?.some((block) => block === 'treatments' || block === 'doses')) return [`PRÓXIMA DOSE: ${UNAVAILABLE}`]
+  const scheduled = ordered(vigentOrStartingProtocols(input, clock))
+  if (!scheduled.length) return []
+  const medicinesById = keptMedicines(input)
+  const doses = scheduled.flatMap((protocol) => {
+    const next = nextDose(protocol, input, clock)
+    const medicine = medicineName(medicinesById.get(protocol.medicine_id ?? ''))
+    return next ? [{ medicine, date: next.date, time: next.time, key: `${next.date} ${next.time}` }] : []
+  })
+  if (!doses.length) return ['PRÓXIMA DOSE: nenhuma com horário marcado']
+  const first = doses.reduce((a, b) => (b.key < a.key ? b : a))
+  const names = [...new Set(doses.filter((dose) => dose.key === first.key).map((dose) => dose.medicine))]
+  const hidden = names.length - MAX_TIED
+  const shown = hidden > 0 ? `${names.slice(0, MAX_TIED).join(', ')} e mais ${hidden}` : joinPt(names)
+  return [`PRÓXIMA DOSE: ${shown}, ${dayLabel(first.date, clock)}, às ${first.time}`]
+}
 
 /** Com plano primeiro, na ordem de cadastro; tratamentos do mesmo plano ficam juntos. */
 function ordered(protocols: ContextProtocol[]): ContextProtocol[] {

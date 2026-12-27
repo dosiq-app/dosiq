@@ -138,6 +138,33 @@ describe('mensagens', () => {
   })
 })
 
+describe('acabamento da resposta', () => {
+  it('limpa a entidade HTML na resposta e no histórico, e assina', async () => {
+    groqCreate.mockResolvedValueOnce({ choices: [{ message: { content: 'Tudo certo.\n\n&nbsp;\nNão substituo orientação médica.' } }], usage: {} })
+    const history = [{ role: 'assistant', content: 'Oi.\n\n&nbsp;\nTchau.' }]
+    const reply = await ask(PATIENTS.conta_nova.userId, QUESTION, { history })
+    expect(reply.body.response).toBe('Tudo certo.\n\nNão substituo orientação médica.')
+    expect(JSON.stringify(sent())).not.toContain('&nbsp;')
+  })
+})
+
+describe('grafia do remédio', () => {
+  const answer = (content: string) => groqCreate.mockResolvedValueOnce({ choices: [{ message: { content } }], usage: {} })
+
+  it('volta à cadastrada, mesmo que o erro já esteja no histórico', async () => {
+    answer('Tome nota: **Losartina** às 20:00.')
+    const history = [{ role: 'assistant', content: 'Losartina às 08:00.' }]
+    const reply = await ask(PATIENTS.comprimido_diario.userId, QUESTION, { history })
+    expect(reply.body.response).toContain('**Losartana** às 20:00')
+  })
+
+  it('não troca o nome que a pessoa escreveu', async () => {
+    answer('Losartina não aparece nos registros.')
+    const reply = await ask(PATIENTS.comprimido_diario.userId, 'E a losartina?')
+    expect(reply.body.response).toContain('Losartina não aparece')
+  })
+})
+
 describe('log de uso', () => {
   it('mede o cache pelo campo que a Groq preenche', async () => {
     groqCreate.mockResolvedValueOnce({

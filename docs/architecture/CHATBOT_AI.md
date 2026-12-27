@@ -41,12 +41,15 @@ Respostas fixas usam `200` com `blocked: true` para aparecerem certas nos apps j
 
 - `fetchChatbotContextData` lê com a chave anônima e o JWT de quem pergunta: a RLS vale, além do filtro por `user_id` (ADR-148). São 14 consultas por mensagem, contando o login e as configurações.
 - Cada consulta tem 4 segundos. O bloco que falha ou demora sai como "dado indisponível agora"; os outros seguem. O log leva o nome do bloco, o código do erro e o tempo total, nunca o conteúdo.
-- `buildPatientContext` escreve nome e idade, hora local com a cidade, doses do dia por situação, tratamentos com última e próxima dose, etapas da dose, medidas, adesão de 30 dias e estoque. O teto é de 4.000 caracteres: o excesso corta por prioridade e avisa.
-- Os nove textos em `packages/core/src/chatbot/__tests__/approved/` foram aprovados pelo PO: mudar o texto pede nova aprovação.
+- `buildPatientContext` escreve nome e idade, hora local com a cidade, doses do dia por situação, a próxima dose entre todos os tratamentos, tratamentos com última e próxima dose, etapas da dose, medidas, adesão de 30 dias e estoque. O teto é de 4.000 caracteres: o excesso corta por prioridade e avisa.
+- A próxima dose sai calculada (`PRÓXIMA DOSE: …`), porque o modelo erra ao comparar datas. Empate de horário cita todos os remédios.
+- Os textos em `packages/core/src/chatbot/__tests__/approved/` foram aprovados pelo PO: mudar o texto pede nova aprovação.
 
 ### C. Regras e parâmetros (`server/chatbot`)
 
 - `staticRules.ts`: regras fixas, iguais para todas as pessoas. Mudar uma frase pede evals e OK do PO.
+- `answer.ts`: limpa `&nbsp;` e garante a assinatura "Não substituo orientação médica." uma única vez nas respostas do modelo. Os textos fixos não passam por aqui.
+- `medicineSpelling.ts`: devolve a grafia cadastrada ao nome de remédio com uma letra errada. Não mexe em palavra que está nos dados ou que a pessoa escreveu, nem quando dois nomes servem.
 - `modelConfig.ts`: `openai/gpt-oss-120b` (troca por `GROQ_MODEL`), `reasoning_effort: low`, `temperature 0.2`, `top_p 1`, `max_tokens 1024`.
 - As regras vêm primeiro porque o cache da Groq só vale para prefixo idêntico. O log usa `usage.prompt_tokens_details.cached_tokens`.
 

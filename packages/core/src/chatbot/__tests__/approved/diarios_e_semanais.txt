@@ -1,0 +1,32 @@
+DADOS DO PACIENTE
+Paciente: Beto Exemplo, 56 anos
+Agora: quarta-feira, 13/01/2027, 15:30 (horário de São Paulo)
+
+DOSES DE HOJE
+Registradas: Mesigyna, dose de ontem (12/01, 20:00), registrada hoje às 14:36; Ozempic 09:00
+Horário passado, sem registro: Lantus 09:00; Glatus 10:30; Selozok 11:50
+
+PRÓXIMA DOSE: Lantus, amanhã, 14/01, às 09:00
+
+TRATAMENTOS ATIVOS: 6
+- Lantus [insulina glargina]: todo dia às 09:00, 10 UI
+- Glatus [insulina glargina]: todo dia às 10:30, 10 UI
+- Selozok [succinato de metoprolol, betabloqueador]: todo dia às 11:50, 2 comprimidos (50 mg)
+- Ozempic [semaglutida]: toda semana, quarta-feira às 09:00, 0,5 mg
+  Última aplicação registrada: quarta-feira, 13/01, às 09:00 (hoje), 0,5 mg, coxa (direita)
+  Próxima dose agendada: quarta-feira, 20/01, às 09:00, 0,5 mg
+- Mounjaro [tirzepatida]: toda semana, segunda-feira às 09:00, 12,5 mg
+  Última aplicação registrada: segunda-feira, 11/01, às 09:00 (há 2 dias), 12,5 mg, coxa (direita)
+  Próxima dose agendada: segunda-feira, 18/01, às 09:00, 12,5 mg
+- Mesigyna [enantato de noretisterona]: a cada 30 dias, às 20:00, 1 mL
+  Última aplicação registrada: quarta-feira, 13/01, às 14:36 (hoje), 1 mL, glúteo (direito)
+  Próxima dose agendada: quinta-feira, 11/02, às 20:00, 1 mL
+
+ADESÃO: 100% nos últimos 30 dias (o app não calcula outro período aqui)
+
+ESTOQUE (lista incompleta: o que tem mais saldo ficou de fora)
+Ozempic: 1,5 mL, cerca de 28 dias, acaba por volta de 10/02
+Mounjaro: 2 mL, cerca de 28 dias, acaba por volta de 10/02
+Selozok: 60 comprimidos, cerca de 30 dias, acaba por volta de 12/02
+Lantus: 6 mL, cerca de 60 dias, acaba por volta de 14/03
+Glatus: 6 mL, cerca de 60 dias, acaba por volta de 14/03

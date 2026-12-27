@@ -6,6 +6,8 @@ DOSES DE HOJE
 Registradas: Vitamina D3 12:00
 Ainda por vir: Lantus 22:00
 
+PRÓXIMA DOSE: Lantus, hoje, às 22:00
+
 TRATAMENTOS ATIVOS: 2
 - Lantus [insulina glargina, insulina basal]: todo dia às 22:00, 20 UI
 - Vitamina D3 [colecalciferol]: todo dia às 12:00, 5 gotas

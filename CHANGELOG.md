@@ -7,6 +7,17 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Próxima dose certa e acabamento das respostas do assistente (spec 103, ajuste da C1b — servidor + core)
+
+- **Backend** (`Fixed`, deploy do servidor; vale para web e apps já instalados, sem atualizar o app):
+  - "Qual minha próxima dose?" considera todos os tratamentos. Antes, quando acabavam as doses do dia, a resposta podia citar um remédio semanal e pular o diário do dia seguinte.
+  - Dose de ontem registrada hoje aparece com a data de ontem, sem parecer dose de hoje.
+  - Nome de remédio que o modelo escreve com uma letra errada volta à grafia cadastrada.
+  - O código `&nbsp;` não aparece mais no meio das respostas.
+  - Toda resposta escrita pelo modelo termina com "Não substituo orientação médica.", uma única vez. Os textos fixos, como a orientação de ligar para o SAMU, seguem sem a frase.
+- **Core** (`@dosiq/core`, **patch** `0.27.0 → 0.27.1`): próxima dose calculada no contexto do assistente.
+- **Web e Mobile** (`no-user-impact`, sem bump e sem OTA): nenhum arquivo muda; `Store Note Readiness: N/A`.
+
 ### Assistente com os dados certos e respostas de segurança (spec 103, fatia C1b — servidor + core + web)
 
 - **Backend** (`Changed` / `Security`, deploy do servidor; vale para web e apps já instalados, sem atualizar o app):

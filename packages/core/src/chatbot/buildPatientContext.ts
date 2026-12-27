@@ -16,7 +16,7 @@ import { dosesBlock, findMissedDose } from './context/doses'
 import { cleanName, weekdayOf } from './context/format'
 import { measuresBlock } from './context/measures'
 import { stockBlock } from './context/stock'
-import { treatmentsBlock } from './context/treatments'
+import { nextDoseBlock, treatmentsBlock } from './context/treatments'
 import { UNAVAILABLE, type ContextClock, type PatientContextInput } from './context/types'
 
 export const MAX_CONTEXT_CHARS = 4000
@@ -73,6 +73,7 @@ function render(input: PatientContextInput, clock: ContextClock, limits: Limits)
   return [
     personLines(input, clock),
     dosesBlock(input, clock, limits.doses),
+    nextDoseBlock(input, clock),
     treatmentsBlock(input, clock, limits),
     measuresBlock(input, clock, limits.measures),
     adherenceBlock(input),
