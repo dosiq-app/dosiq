@@ -36,6 +36,7 @@ export type PatientId =
   | 'conta_nova'
   | 'nome_com_instrucao'
   | 'muitos_tratamentos'
+  | 'diarios_e_semanais'
 
 export const CATEGORIES = [
   'rotina',

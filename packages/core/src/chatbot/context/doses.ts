@@ -2,7 +2,7 @@ import { normalizeText } from '../../services/anvisaDatabase'
 import { isProtocolVigentOn, type AdherenceProtocol } from '../../utils/adherenceLogic'
 import { parseISO } from '../../utils/dateUtils'
 import { resolveInstanceMedicine } from '../../utils/instanceMedicine'
-import { describeDose, localMoment, medicineName, shiftDay } from './format'
+import { describeDose, localMoment, medicineName, shiftDay, shortDate } from './format'
 import { UNAVAILABLE } from './types'
 import type { ContextClock, ContextInstance, ContextLog, ContextMedicine, ContextProtocol, PatientContextInput } from './types'
 
@@ -29,12 +29,18 @@ export interface DayDoses {
   upcoming: DoseEntry[]
 }
 
-export function vigentProtocols(input: PatientContextInput, clock: ContextClock): ContextProtocol[] {
+function protocolsOn(input: PatientContextInput, dayOf: (protocol: ContextProtocol) => string): ContextProtocol[] {
   const kept = keptMedicines(input)
   return (input.protocols ?? []).filter(
-    (p) => !p.archived_at && kept.has(p.medicine_id ?? '') && isProtocolVigentOn(p as AdherenceProtocol, clock.today)
+    (p) => !p.archived_at && kept.has(p.medicine_id ?? '') && isProtocolVigentOn(p as AdherenceProtocol, dayOf(p))
   )
 }
+
+export const vigentProtocols = (input: PatientContextInput, clock: ContextClock) => protocolsOn(input, () => clock.today)
+
+/** Em andamento ou com início marcado: a primeira dose de quem começa amanhã também é a próxima. */
+export const vigentOrStartingProtocols = (input: PatientContextInput, clock: ContextClock) =>
+  protocolsOn(input, ({ start_date }) => (start_date && start_date > clock.today ? start_date : clock.today))
 
 /** Remédios não arquivados, por id. */
 export function keptMedicines(input: PatientContextInput): Map<string, ContextMedicine> {
@@ -141,26 +147,32 @@ function registeredApart(instance: ContextInstance, log: ContextLog, clock: Cont
   return apart >= REGISTERED_APART_MINUTES ? (localMoment(log.taken_at, clock.timezone)?.time ?? null) : null
 }
 
-function describeEntry(entry: DoseEntry): string {
+function describeEntry(entry: DoseEntry, clock: ContextClock): string {
   const amount = entry.amount && ` (${entry.amount})`
+  if (entry.isYesterday) {
+    // A data junto da hora: solta, a palavra "ontem" se perde na resposta e a dose parece ser de hoje.
+    const day = shortDate(shiftDay(clock.today, -1), clock)
+    const registeredToday = entry.registeredAt ? `, registrada hoje às ${entry.registeredAt}` : ''
+    return `${entry.medicine}${amount}, dose de ontem (${day}, ${entry.time})${registeredToday}`
+  }
   const registered = entry.registeredAt ? ` (registrada às ${entry.registeredAt})` : ''
-  return `${entry.medicine} ${entry.isYesterday ? 'ontem ' : ''}${entry.time}${amount}${registered}`
+  return `${entry.medicine} ${entry.time}${amount}${registered}`
 }
 
-function groupLine(title: string, entries: DoseEntry[], limit: number): string[] {
+function groupLine(title: string, entries: DoseEntry[], limit: number, clock: ContextClock): string[] {
   if (!entries.length) return []
   const rest = entries.length - limit
-  return [`${title}: ${entries.slice(0, limit).map(describeEntry).join('; ')}${rest > 0 ? `; e mais ${rest}` : ''}`]
+  return [`${title}: ${entries.slice(0, limit).map((entry) => describeEntry(entry, clock)).join('; ')}${rest > 0 ? `; e mais ${rest}` : ''}`]
 }
 
 export function dosesBlock(input: PatientContextInput, clock: ContextClock, limit: number): string[] {
   if (input.unavailable?.includes('doses')) return [`DOSES DE HOJE: ${UNAVAILABLE}`]
   const { registered, skipped, unregistered, upcoming } = groupDayDoses(input, clock)
   const lines = [
-    ...groupLine('Registradas', registered, limit),
-    ...groupLine('Puladas pelo paciente', skipped, limit),
-    ...groupLine('Horário passado, sem registro', unregistered, limit),
-    ...groupLine('Ainda por vir', upcoming, limit),
+    ...groupLine('Registradas', registered, limit, clock),
+    ...groupLine('Puladas pelo paciente', skipped, limit, clock),
+    ...groupLine('Horário passado, sem registro', unregistered, limit, clock),
+    ...groupLine('Ainda por vir', upcoming, limit, clock),
   ]
   return ['DOSES DE HOJE', ...(lines.length ? lines : ['Nenhuma dose marcada para hoje'])]
 }

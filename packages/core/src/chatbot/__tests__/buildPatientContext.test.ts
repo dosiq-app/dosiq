@@ -105,7 +105,7 @@ describe('doses de hoje', () => {
   it('dose de ontem à noite só aparece dentro da tolerância', () => {
     vi.setSystemTime(new Date(sp('13', '00:40')))
     const late = dose({ scheduled_for: sp('12', '23:30') })
-    expect(text({ doseInstances: [late] })).toContain('Horário passado, sem registro: Losartana ontem 23:30')
+    expect(text({ doseInstances: [late] })).toContain('Horário passado, sem registro: Losartana, dose de ontem (12/01, 23:30)')
     vi.setSystemTime(new Date(sp('13', '01:40')))
     expect(text({ doseInstances: [late] })).toContain('Nenhuma dose marcada para hoje')
   })
@@ -114,7 +114,7 @@ describe('doses de hoje', () => {
     const late = dose({ status: 'taken', scheduled_for: sp('12', '23:30') })
     const log = (taken_at: string): ContextLog => ({ dose_instance_id: 'd-1', protocol_id: 'p-1', medicine_id: 'med-1', taken_at })
     expect(text({ doseInstances: [late], logs: [log(sp('12', '23:35'))] })).toContain('Nenhuma dose marcada para hoje')
-    expect(text({ doseInstances: [late], logs: [log(sp('13', '00:20'))] })).toContain('Registradas: Losartana ontem 23:30 (registrada às 00:20)')
+    expect(text({ doseInstances: [late], logs: [log(sp('13', '00:20'))] })).toContain('Registradas: Losartana, dose de ontem (12/01, 23:30), registrada hoje às 00:20')
   })
 
   it('registro 15 minutos ou mais fora do horário diz as duas horas', () => {
@@ -260,6 +260,60 @@ describe('último uso e próxima dose', () => {
 
   it('tratamento que termina antes da próxima data não promete dose', () => {
     expect(text({ protocols: [weeklyPen({ end_date: '2027-01-15' })] })).not.toContain('Próxima dose')
+  })
+})
+
+describe('próxima dose entre todos os tratamentos', () => {
+  const next = (over: Partial<PatientContextInput> = {}) => lineOf(text(over), 'PRÓXIMA DOSE')
+  const morning = protocol({ time_schedule: ['08:00'] })
+
+  it('hoje, quando ainda há dose por vir', () => {
+    expect(next()).toBe('PRÓXIMA DOSE: Losartana, hoje, às 20:00')
+  })
+
+  it('no fim do dia é a diária de amanhã, não a semanal, mesmo com as de hoje sem registro', () => {
+    vi.setSystemTime(new Date(sp('13', '22:45')))
+    const context = { protocols: [weeklyPen({ id: 'p-2' }), protocol()], doseInstances: [dose(), dose({ id: 'd-2', scheduled_for: sp('13', '20:00') })] }
+    expect(next(context)).toBe('PRÓXIMA DOSE: Losartana, amanhã, 14/01, às 08:00')
+  })
+
+  it('depois da meia-noite a mesma dose passa a ser de hoje', () => {
+    vi.setSystemTime(new Date(sp('14', '00:10')))
+    expect(next({ protocols: [morning] })).toBe('PRÓXIMA DOSE: Losartana, hoje, às 08:00')
+  })
+
+  it('entre semanais escolhe a mais próxima, em qualquer ordem', () => {
+    const saturday = weeklyPen()
+    const friday = weeklyPen({ id: 'p-2', medicine_id: 'med-2', weekdays: ['sexta'], time_schedule: ['14:30'] })
+    for (const protocols of [[saturday, friday], [friday, saturday]]) {
+      expect(next({ protocols })).toBe('PRÓXIMA DOSE: Sinvastatina, sexta-feira, 15/01, às 14:30')
+    }
+  })
+
+  it('empate cita todos, sem repetir remédio, e avisa quando não cabem', () => {
+    const tied = [morning, protocol({ id: 'p-2', time_schedule: ['08:00'] }), protocol({ id: 'p-3', medicine_id: 'med-2', time_schedule: ['08:00'] })]
+    expect(next({ protocols: tied })).toBe('PRÓXIMA DOSE: Losartana e Sinvastatina, amanhã, 14/01, às 08:00')
+    const medicines = Array.from({ length: 7 }, (_, i) => ({ ...PILL, id: `m-${i}`, name: `R${i}` }))
+    const protocols = medicines.map((m, i) => protocol({ id: `p-${i}`, medicine_id: m.id }))
+    expect(next({ medicines, protocols })).toBe('PRÓXIMA DOSE: R0, R1, R2, R3, R4 e mais 2, hoje, às 20:00')
+  })
+
+  it('tratamento que começa depois de hoje entra; encerrado ou pausado, não', () => {
+    vi.setSystemTime(new Date(sp('13', '22:45')))
+    const starting = protocol({ id: 'p-2', medicine_id: 'med-2', time_schedule: ['07:00'], start_date: '2027-01-14' })
+    expect(next({ protocols: [protocol(), starting] })).toBe('PRÓXIMA DOSE: Sinvastatina, amanhã, 14/01, às 07:00')
+    expect(next({ protocols: [protocol({ ...starting, start_date: '2027-02-20' })] })).toBe('PRÓXIMA DOSE: Sinvastatina, sábado, 20/02, às 07:00')
+    expect(next({ protocols: [protocol({ end_date: '2027-01-13' }), protocol({ ...starting, active: false })] })).toBe('PRÓXIMA DOSE: nenhuma com horário marcado')
+  })
+
+  it('dose já registrada antes da hora passa para a seguinte', () => {
+    expect(next({ doseInstances: [dose({ status: 'taken', scheduled_for: sp('13', '20:00') })] })).toBe('PRÓXIMA DOSE: Losartana, amanhã, 14/01, às 08:00')
+  })
+
+  it('sem horário marcado, sem tratamento ou sem leitura', () => {
+    expect(next({ protocols: [protocol({ frequency: 'quando_necessário', time_schedule: [] })] })).toBe('PRÓXIMA DOSE: nenhuma com horário marcado')
+    expect(next({ protocols: [] })).toBeUndefined()
+    for (const block of ['treatments', 'doses'] as const) expect(next({ unavailable: [block] })).toBe('PRÓXIMA DOSE: dado indisponível agora')
   })
 })
 

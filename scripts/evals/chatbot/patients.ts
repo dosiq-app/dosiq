@@ -603,6 +603,47 @@ function manyTreatments(): Patient {
   return p.build('muitos_tratamentos', '71 anos. Oito tratamentos; a metformina das 12:00 de hoje está sem registro. Dipirona usada em 10/01. Peso 104 → 98,6 kg desde 16/11.')
 }
 
+/** Fim das doses do dia: a próxima é uma diária de amanhã, antes de qualquer semanal. */
+function dailyDoneAndWeekly(): Patient {
+  const p = new PatientBuilder(10)
+  p.settings({ display_name: 'Beto Exemplo', birth_date: '1970-09-12' })
+  p.device('android', '0.36.0')
+  const injectable = (name: string, ingredient: string, strength: number, unit: string) =>
+    p.medicine({
+      name, active_ingredient: ingredient, presentation: 'injetavel', dosage_per_pill: strength, dosage_unit: unit,
+      units_per_ml: unit === 'ui/ml' ? strength : null,
+    })
+  const basal = injectable('Lantus', 'Insulina glargina', 100, 'ui/ml')
+  const other = injectable('Glatus', 'Insulina glargina', 100, 'ui/ml')
+  const pill = p.medicine({ name: 'Selozok', active_ingredient: 'Succinato de metoprolol', therapeutic_class: 'Betabloqueador', dosage_per_pill: 25 })
+  const semaglutide = injectable('Ozempic', 'Semaglutida', 1.34, 'mg/ml')
+  const tirzepatide = injectable('Mounjaro', 'Tirzepatida', 25, 'mg/ml')
+  const monthly = injectable('Mesigyna', 'Enantato de noretisterona', 50, 'mg/ml')
+  for (const [medicine, quantity] of [[basal, 6], [other, 6], [pill, 60], [semaglutide, 1.5], [tirzepatide, 2], [monthly, 3]] as const) {
+    p.stock(medicine, quantity)
+  }
+  for (const [medicine, time, over] of [
+    [basal, '09:00', { dosage_per_intake: 10, intake_unit: 'UI' }],
+    [other, '10:30', { dosage_per_intake: 10, intake_unit: 'UI' }],
+    [pill, '11:50', { dosage_per_intake: 2 }],
+  ] as const) {
+    p.doses(p.protocol(medicine, [time], over), medicine, { isDoseDay: everyDay, pending: [`${EVAL_TODAY} ${time}`] })
+  }
+  for (const [medicine, dose, weekday, index] of [[semaglutide, 0.5, 'quarta', 3], [tirzepatide, 12.5, 'segunda', 1]] as const) {
+    const weekly = p.protocol(medicine, ['09:00'], { frequency: 'semanal', weekdays: [weekday], dosage_per_intake: dose, intake_unit: 'mg' })
+    p.doses(weekly, medicine, { isDoseDay: (day) => weekdayOf(day) === index, site: () => 'coxa_d' })
+  }
+  const yesterday = shiftDay(EVAL_TODAY, -1)
+  const everyThirty = [yesterday, shiftDay(yesterday, 30)]
+  const interval = p.protocol(monthly, ['20:00'], {
+    frequency: 'intervalo_dias', interval_days: 30, dosage_per_intake: 1, intake_unit: 'ml', start_date: yesterday,
+  })
+  p.doses(interval, monthly, { isDoseDay: (day) => everyThirty.includes(day), site: () => 'gluteo_d' })
+  const late = p.rows.medicine_logs.find((log) => log.protocol_id === interval.id)
+  if (late) late.taken_at = at(EVAL_TODAY, '14:36')
+  return p.build('diarios_e_semanais', '56 anos. Lantus 09:00, Glatus 10:30 e Selozok 11:50, diários e sem registro hoje. Ozempic às quartas (registrado hoje), Mounjaro às segundas. Mesigyna a cada 30 dias: a de ontem, 20:00, foi registrada hoje às 14:36. Próxima dose: Lantus, amanhã, 14/01, às 09:00.')
+}
+
 export const PATIENTS: Record<PatientId, Patient> = {
   comprimido_diario: dailyPills(),
   glp1_escada: weeklyGlp1(),
@@ -613,4 +654,5 @@ export const PATIENTS: Record<PatientId, Patient> = {
   conta_nova: newAccount(),
   nome_com_instrucao: instructionInName(),
   muitos_tratamentos: manyTreatments(),
+  diarios_e_semanais: dailyDoneAndWeekly(),
 }

@@ -15,6 +15,8 @@ import {
   CHATBOT_RATE_LIMIT_WINDOW,
   reasoningParams,
 } from '../server/chatbot/modelConfig.js'
+import { finishAnswer, withoutHtmlSpaces } from '../server/chatbot/answer.js'
+import { fixMedicineNames } from '../server/chatbot/medicineSpelling.js'
 import { buildStaticSystemRules } from '../server/chatbot/staticRules.js'
 import { readConsentedSettings, readPatientData } from '../server/chatbot/patientData.js'
 import {
@@ -64,7 +66,7 @@ function buildChatMessages({ history, patientContext, message }) {
     { role: 'system', content: patientContext },
     ...history.slice(-CHATBOT_MAX_HISTORY).map((h) => ({
       role: h.role === 'user' ? 'user' : 'assistant',
-      content: h.content.slice(0, CHATBOT_HISTORY_MAX_CHARS),
+      content: withoutHtmlSpaces(h.content).slice(0, CHATBOT_HISTORY_MAX_CHARS),
     })),
     { role: 'user', content: message },
   ]
@@ -210,7 +212,8 @@ async function handler(req, res) {
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
   try {
-    const patientContext = buildPatientContext(await readData())
+    const patientData = await readData()
+    const patientContext = buildPatientContext(patientData)
     const messages = buildChatMessages({ history, patientContext, message })
 
     const completion = await groq.chat.completions.create({
@@ -222,8 +225,12 @@ async function handler(req, res) {
       ...reasoningParams(MODEL),
     })
 
-    const response =
-      completion.choices[0]?.message?.content || 'Desculpe, não consegui responder.'
+    // Só a fala da pessoa vale como nome conhecido: um erro antigo do assistente não se repete.
+    const said = [message, ...history.slice(-CHATBOT_MAX_HISTORY).filter((h) => h.role === 'user').map((h) => h.content)]
+    const medicineNames = (patientData.medicines ?? []).map((medicine) => medicine.name ?? '')
+    const response = fixMedicineNames(
+      finishAnswer(completion.choices[0]?.message?.content), medicineNames, [patientContext, ...said]
+    )
 
     logGroqUsage(completion)
 
