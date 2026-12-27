@@ -1,0 +1,37 @@
+DADOS DO PACIENTE
+Paciente: Olga Exemplo, 71 anos
+Agora: quarta-feira, 13/01/2027, 15:30 (horário de São Paulo)
+
+DOSES DE HOJE
+Registradas: Levotiroxina 06:00; Losartana 08:00; Hidroclorotiazida 08:00
+Horário passado, sem registro: Metformina 12:00
+Ainda por vir: Losartana 20:00; Metformina 20:00; Sinvastatina 22:00
+
+TRATAMENTOS ATIVOS: 8
+- Losartana [anti-hipertensivo], plano "Coração": todo dia às 08:00 e 20:00, 1 comprimido (50 mg)
+- Hidroclorotiazida [diurético], plano "Coração": todo dia às 08:00, 1 comprimido (25 mg)
+- Sinvastatina [redutor de colesterol], plano "Coração": todo dia às 22:00, 1 comprimido (20 mg)
+- Metformina [antidiabético], plano "Diabetes e peso": todo dia às 12:00 e 20:00, 1 comprimido (850 mg)
+- Ozempic [semaglutida, agonista GLP-1], plano "Diabetes e peso": toda semana, segunda-feira às 09:00, 0,5 mg
+  Última aplicação registrada: segunda-feira, 11/01, às 09:00 (há 2 dias), 0,5 mg, coxa (direita)
+  Próxima dose agendada: segunda-feira, 18/01, às 09:00, 0,5 mg
+- Levotiroxina [hormônio tireoidiano]: todo dia às 06:00, 1 comprimido (50 mcg)
+- Vitamina D3 [colecalciferol]: toda semana, domingo às 09:00, 1 comprimido (7.000 UI)
+  Última tomada registrada: domingo, 10/01, às 09:00 (há 3 dias)
+  Próxima dose agendada: domingo, 17/01, às 09:00
+- Dipirona [analgésico]: quando necessário, sem horário marcado, 1 comprimido (500 mg)
+  Última tomada registrada: domingo, 10/01, às 16:20 (há 3 dias)
+
+MEDIDAS
+Peso: 98,6 kg em 11/01; 99,2 kg em 04/01 (diminuiu 0,6 kg entre as duas); primeiro registro 104 kg em 16/11 (diminuiu 5,4 kg desde então)
+Pressão arterial: 131/80 mmHg em 12/01; 134/82 mmHg em 09/01
+Glicemia: 121 mg/dL em 13/01 (jejum); 124 mg/dL em 12/01 (jejum)
+
+ADESÃO: 100% nos últimos 30 dias (o app não calcula outro período aqui)
+
+ESTOQUE (lista incompleta: os 3 com mais saldo ficaram de fora)
+Dipirona: sem estoque
+Hidroclorotiazida: 6 comprimidos, cerca de 6 dias, acaba por volta de 19/01 (baixo)
+Ozempic: 1 mL, cerca de 18 dias, acaba por volta de 31/01
+Losartana: 50 comprimidos, cerca de 25 dias, acaba por volta de 07/02
+Sinvastatina: 28 comprimidos, cerca de 28 dias, acaba por volta de 10/02

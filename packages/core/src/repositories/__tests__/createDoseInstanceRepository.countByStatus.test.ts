@@ -71,6 +71,14 @@ describe('countByStatus', () => {
     expect(client.from).toHaveBeenCalledTimes(5)
   })
 
+  it('com `statuses`, consulta só os pedidos e devolve 0 nos demais', async () => {
+    const client = makeMultiClient([{ count: 3, error: null }, { count: 7, error: null }])
+    const out = await createDoseInstanceRepository({ client })
+      .countByStatus({ userId: USER, fromTs: FROM, toTs: TO, statuses: ['taken', 'missed'] })
+    expect(out).toEqual({ taken: 3, missed: 7, pending: 0, skipped_paused: 0, skipped_user: 0 })
+    expect(client.from).toHaveBeenCalledTimes(2)
+  })
+
   it('inclui .eq("protocol_id", ...) quando protocolId é fornecido', async () => {
     const client = makeClient({ count: 2, error: null })
     const repo = createDoseInstanceRepository({ client })

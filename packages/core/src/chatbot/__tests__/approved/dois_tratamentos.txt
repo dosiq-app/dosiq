@@ -1,0 +1,16 @@
+DADOS DO PACIENTE
+Paciente: Davi Exemplo, 61 anos
+Agora: quarta-feira, 13/01/2027, 15:30 (horário de São Paulo)
+
+DOSES DE HOJE
+Registradas: Metformina 08:00 (1 comprimido)
+Ainda por vir: Metformina 20:00 (2 comprimidos)
+
+TRATAMENTOS ATIVOS: 2
+- Metformina [antidiabético], tratamento "Metformina manhã": todo dia às 08:00, 1 comprimido (500 mg)
+- Metformina [antidiabético], tratamento "Metformina noite": todo dia às 20:00, 2 comprimidos (1.000 mg)
+
+ADESÃO: 100% nos últimos 30 dias (o app não calcula outro período aqui)
+
+ESTOQUE
+Metformina: 90 comprimidos, cerca de 30 dias, acaba por volta de 12/02

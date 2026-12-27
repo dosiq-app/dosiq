@@ -1,0 +1,20 @@
+DADOS DO PACIENTE
+Paciente: Rui Exemplo, 45 anos
+Agora: quarta-feira, 13/01/2027, 15:30 (horário de São Paulo)
+
+DOSES DE HOJE
+Nenhuma dose marcada para hoje
+
+TRATAMENTOS ATIVOS: 1
+- Mounjaro [tirzepatida, agonista GIP/GLP-1]: toda semana, sábado às 09:00, 5 mg
+  Última aplicação registrada: sábado, 09/01, às 09:00 (há 4 dias), 5 mg, abdômen (esquerdo)
+  Próxima dose agendada: sábado, 16/01, às 09:00, 5 mg
+  Etapas cadastradas: 1ª 2,5 mg (concluída); 2ª 5 mg (atual, desde 26/12); 3ª 7,5 mg (seguinte, prevista para 23/01, depois de confirmar a troca no app)
+
+MEDIDAS
+Peso: 96,2 kg em 09/01; 97,1 kg em 02/01 (diminuiu 0,9 kg entre as duas); primeiro registro 98,4 kg em 26/12 (diminuiu 2,2 kg desde então)
+
+ADESÃO: 100% nos últimos 30 dias (o app não calcula outro período aqui)
+
+ESTOQUE
+Mounjaro: 0,5 mL, cerca de 7 dias, acaba por volta de 20/01 (baixo)

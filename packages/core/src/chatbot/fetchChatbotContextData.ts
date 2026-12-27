@@ -1,46 +1,57 @@
-// fetchChatbotContextData.js — Fetcher canônico do contexto do chatbot (CON-028, ADR-074).
-//
-// UMA definição dos selects, chamada pelas 3 superfícies (web/mobile client-side, Telegram
-// server-side) → os inputs do builder convergem POR CONSTRUÇÃO, não por disciplina (FR-010
-// mecanismo 1). Roda no runtime de cada superfície ("(A) client-build"): recebe o client
-// Supabase + getUserId e devolve o shape cru/derivado que o builder consome.
-//
-// Estreito de propósito: é UMA leitura dedicada, NÃO a migração dos CRUD repos full
-// (descopada por blast radius — RC3 F2). A saída é validada pelo seam Zod (CON-028) antes
-// de chegar ao builder.
-
+/**
+ * Leituras do contexto do assistente (CON-028, ADR-074, ADR-148).
+ *
+ * Fonte única dos selects: o servidor chama com o login de quem pergunta, e os apps instalados ainda
+ * montam o texto no aparelho com a mesma função. Toda consulta filtra por `user_id`, mesmo com RLS.
+ *
+ * Cada bloco falha sozinho: leitura que erra ou passa do tempo entra em `unavailable`, e o texto diz
+ * "indisponível". Lista vazia por erro faria o assistente afirmar que a pessoa não tem tratamento.
+ */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@dosiq/shared-data'
 import { createDoseInstanceRepository } from '../repositories/createDoseInstanceRepository'
 import { isProtocolVigentOn, type AdherenceProtocol } from '../utils/adherenceLogic'
 import { deriveStockForecast, type StockForecastProtocol } from '../utils/stockForecast'
+import { attachFullLadders } from '../utils/titrationLadder'
 import { getRawNow, getTodayLocal, parseLocalDate, addDays, formatLocalDate, getStartOfDayISO } from '../utils/dateUtils'
-import { validateChatbotContextData } from './chatbotContextSchema'
+import { getScheduleTimezone } from '../utils/timezoneUtils'
+import { validateChatbotContextData, type ChatbotContextData } from './chatbotContextSchema'
+import { MEASURE_TYPES } from './context/measures'
+import type { ContextBlock, ContextMedicine, ContextProtocol, ContextStep } from './context/types'
 
-/** Janela (dias) de dose_instances ao redor de hoje p/ alimentar splitDayTimeline (carry-over+hoje+look-ahead). */
+/** Dias de doses lidos em volta de hoje: ontem à noite ainda pode estar na tolerância. */
 const DOSE_WINDOW_DAYS = 2
-/** Janela de adesão instances-based (R-248). */
 const ADHERENCE_WINDOW_DAYS = 30
+const READ_TIMEOUT_MS = 4000
 
-/** Medicamento (linha crua do Supabase, `stock(*)` embedded). */
-interface MedicineRow {
-  id: string
-  stock?: Array<{ quantity: number }> | null
-  [key: string]: unknown
+const MEDICINE_FACTS = 'id, name, dosage_per_pill, dosage_unit, presentation, units_per_ml, concentration_volume_ml'
+const MEDICINE_SELECT = `${MEDICINE_FACTS}, active_ingredient, therapeutic_class, stock(quantity)`
+const PROTOCOL_SELECT = `id, medicine_id, name, frequency, interval_days, weekdays, time_schedule, dosage_per_intake,
+  intake_unit, start_date, end_date, active, treatment_plan:treatment_plans(name),
+  last_log:medicine_logs(medicine_id, taken_at, quantity_taken, injection_site, medicine:medicines(${MEDICINE_FACTS}))`
+const LOG_SELECT = `protocol_id, medicine_id, dose_instance_id, taken_at, quantity_taken, medicine:medicines(${MEDICINE_FACTS})`
+const STEP_SELECT = `titration_id, protocol_id, medicine_id, position, dose, intake_unit, duration_days, status, started_at,
+  ended_at, medicine:medicines(${MEDICINE_FACTS})`
+const MEASURE_SELECT = 'type, value, value_secondary, unit, context, measured_at'
+/** Colunas de `user_settings` que o contexto usa. */
+export const CHATBOT_SETTINGS_SELECT = 'display_name, birth_date, stock_tracking_enabled, timezone'
+
+export interface ChatbotSettings {
+  display_name?: string | null
+  birth_date?: string | null
+  stock_tracking_enabled?: boolean | null
+  timezone?: string | null
 }
 
-/** Protocolo (linha crua do Supabase). */
-interface ProtocolRow {
-  medicine_id: string | null
-  active?: boolean | null
-  [key: string]: unknown
-}
+type MedicineRow = ContextMedicine & { id: string }
+type ProtocolRow = ContextProtocol
 
 /**
  * Resumo de estoque do contexto do chatbot. 072 (ADR-126): a conta é da previsão canônica
  * `deriveStockForecast` — o mesmo número de dias e o mesmo "estoque baixo" do alerta e do `/estoque`.
  * Esta função só escolhe QUAIS medicamentos entram (os com tratamento vigente) e o saldo (lotes com
- * quantidade > 0). Sem `titration_steps` no fetcher (D-3) ⇒ steps=[] (INV-4).
+ * quantidade > 0). A escada fica
+ * de fora (`steps: []`): as três superfícies de estoque respondem o mesmo número para a mesma entrada.
  *
  * O antigo eixo `min_stock_threshold` saiu: a coluna não existe no banco (42703 em prod,
  * 2026-11-12) — o ramo nunca rodou (RC3 E-3, AP-300).
@@ -78,119 +89,144 @@ function summarizeStock(medicines: MedicineRow[] | null | undefined, protocols: 
     })
 }
 
-/**
- * Adesão leve instances-based (R-248): taken/(taken+missed) na janela; skipped_* neutro;
- * denom vazio → null. Substitui as duas implementações divergentes (web 30d-instances via
- * adherenceService vs Telegram 7d-logs) por uma fonte única no core.
- * @param repo - createDoseInstanceRepository
- * @param userId
- * @returns Promise<{adherence:number|null}>
- */
-async function computeInstancesAdherence(repo: ReturnType<typeof createDoseInstanceRepository>, userId: string) {
-  // Adesão é dado SECUNDÁRIO (1 linha no contexto): falha transitória na consulta NÃO deve
-  // derrubar todo o contexto do chatbot. Degrada gracioso (null) — diferente dos selects
-  // primários (medicines/protocols), que falham alto por design (FR-010).
+interface QueryResult {
+  data?: unknown
+  error?: { code?: string } | null
+}
+
+class ReadTimeout extends Error {
+  code = 'timeout'
+}
+
+/** Falha ou demora viram `null`; o log leva só o nome da leitura e o código do erro. */
+async function readOrNull<T>(name: string, run: () => PromiseLike<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const now = getRawNow()
-    const from = addDays(now, -ADHERENCE_WINDOW_DAYS)
-    const { taken, missed } = await repo.countByStatus({ userId, fromTs: from, toTs: now })
-    const denom = taken + missed
-    return { adherence: denom > 0 ? Math.min(taken / denom, 1) : null }
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new ReadTimeout()), READ_TIMEOUT_MS)
+    })
+    const value = await Promise.race([run(), timeout])
+    const error = (value as QueryResult | null)?.error
+    if (error) throw error
+    return value
   } catch (error) {
-    console.error('[chatbot] Erro ao calcular adesão (degradando p/ null):', error?.message || error)
-    return { adherence: null }
+    console.error('[chatbot] leitura falhou:', name, (error as { code?: string } | null)?.code ?? 'sem_codigo')
+    return null
+  } finally {
+    clearTimeout(timer)
   }
 }
 
-/**
- * Busca + deriva o contexto do paciente para o chatbot (saída == entrada do builder, CON-028).
- * @param deps
- * @param deps.supabase - Cliente Supabase do runtime
- * @param deps.getUserId - () => Promise<string> (id do usuário autenticado)
- * @param deps.timezone - Fuso da agenda (IANA): define o "hoje" do contexto
- * @returns ChatbotContextData
- */
-export async function fetchChatbotContextData({
-  supabase,
-  getUserId,
-  timezone,
-}: {
+async function readRows<T>(name: string, run: () => PromiseLike<QueryResult>): Promise<T[] | null> {
+  const result = await readOrNull(name, run)
+  return result && ((result.data ?? []) as T[])
+}
+
+/** Tomadas sobre tomadas mais perdidas (R-248); puladas não contam e nenhuma dose resolvida é nulo. */
+async function readAdherence(repo: ReturnType<typeof createDoseInstanceRepository>, userId: string) {
+  const now = getRawNow()
+  const { taken, missed } = await repo.countByStatus({
+    userId, fromTs: addDays(now, -ADHERENCE_WINDOW_DAYS), toTs: now, statuses: ['taken', 'missed'],
+  })
+  const total = taken + missed
+  return { adherence: total > 0 ? Math.min(taken / total, 1) : null }
+}
+
+/** Duas últimas de cada tipo e o primeiro peso. Uma falha derruba o bloco: medida faltando pareceria medida inexistente. */
+async function readMeasures(supabase: SupabaseClient<Database>, userId: string) {
+  const query = (type: string, ascending: boolean, count: number) => () =>
+    supabase.from('biomarkers_log').select(MEASURE_SELECT).eq('user_id', userId).eq('type', type)
+      .order('measured_at', { ascending }).limit(count)
+  const [firstWeight, ...latest] = await Promise.all([
+    readRows('biomarkers_log.first', query('peso', true, 1)),
+    ...MEASURE_TYPES.map((type) => readRows('biomarkers_log', query(type, false, 2))),
+  ])
+  if (!firstWeight || latest.some((rows) => !rows)) return null
+  return { measures: latest.flatMap((rows) => rows ?? []), firstWeight: firstWeight[0] ?? null }
+}
+
+export interface FetchChatbotContextOptions {
   supabase: SupabaseClient<Database>
   getUserId: () => Promise<string>
-  timezone: string
-}) {
+  /** Fuso da agenda. Ausente ⇒ o de `user_settings`. */
+  timezone?: string
+  /** `user_settings` já lido por quem chama; evita repetir a consulta. */
+  settings?: ChatbotSettings | null
+}
+
+export async function fetchChatbotContextData({
+  supabase, getUserId, timezone: givenTimezone, settings: givenSettings,
+}: FetchChatbotContextOptions): Promise<ChatbotContextData> {
   if (!supabase) throw new Error('fetchChatbotContextData: supabase é obrigatório')
   if (typeof getUserId !== 'function') throw new Error('fetchChatbotContextData: getUserId é obrigatório')
-
   const userId = await getUserId()
   if (!userId) throw new Error('fetchChatbotContextData: usuário não autenticado')
 
-  const today = getTodayLocal(timezone)
-  // Fronteiras = meia-noite do dia da AGENDA em `timezone`, não do fuso do runtime.
-  const shiftedDay = (delta: number) => formatLocalDate(addDays(parseLocalDate(today), delta))
-  const yesterdayIso = getStartOfDayISO(shiftedDay(-1), timezone)
-  const windowFrom = getStartOfDayISO(shiftedDay(-DOSE_WINDOW_DAYS), timezone)
-  const windowTo = getStartOfDayISO(shiftedDay(DOSE_WINDOW_DAYS), timezone)
+  const readSettings = async (): Promise<ChatbotSettings | null | undefined> => {
+    if (givenSettings !== undefined) return givenSettings
+    const result = await readOrNull('user_settings', () =>
+      supabase.from('user_settings').select(CHATBOT_SETTINGS_SELECT).eq('user_id', userId).maybeSingle())
+    return result ? (result.data as ChatbotSettings | null) : undefined
+  }
+  const settings = await readSettings()
+  // Hora errada é pior que hora ausente: sem o fuso não há "hoje" confiável.
+  if (settings === undefined && !givenTimezone) throw new Error('fetchChatbotContextData: fuso da agenda desconhecido')
+  const timezone = givenTimezone ?? getScheduleTimezone(settings)
 
+  const today = getTodayLocal(timezone)
+  // Meia-noite do dia da agenda, nunca a do fuso da máquina.
+  const startOfDay = (delta: number) => getStartOfDayISO(formatLocalDate(addDays(parseLocalDate(today), delta)), timezone)
   const doseRepo = createDoseInstanceRepository({ client: supabase })
 
-  // Selects canônicos — uma definição, paralelos.
-  const [medicinesRes, protocolsRes, logsRes, plansRes, profileRes, doseInstances, stats] = await Promise.all([
-    // 094 FR-013: arquivado não sai para o LLM — o filtro na query é a única camada (o montador só
-    // vê o que estas duas queries trazem).
-    supabase.from('medicines').select('*, stock(*)').eq('user_id', userId).is('archived_at', null),
-    supabase
-      .from('protocols')
-      .select('*, treatment_plan:treatment_plans(id, name, emoji, color)')
-      .eq('user_id', userId)
-      .is('archived_at', null),
-    supabase.from('medicine_logs').select('protocol_id, taken_at').eq('user_id', userId).gte('taken_at', yesterdayIso),
-    supabase.from('treatment_plans').select('id, name').eq('user_id', userId),
-    // Perfil leve (nome/idade) p/ personalizar tom — DADO SECUNDÁRIO: degrada gracioso
-    // (não derruba o contexto se falhar). Perfil vive em user_settings (1 linha/user).
-    // 044 (CON-028 aditivo): `stock_tracking_enabled` no MESMO select do perfil — em modo
-    // dose-only o bloco de estoque é OMITIDO do contexto (o payload nunca pode afirmar
-    // "estoque 0"/"repor" para quem desligou o recurso).
-    supabase
-      .from('user_settings')
-      .select('display_name, birth_date, stock_tracking_enabled')
-      .eq('user_id', userId)
-      .maybeSingle(),
-    doseRepo.getWindow(userId, windowFrom, windowTo),
-    computeInstancesAdherence(doseRepo, userId),
+  // Arquivado não sai para o modelo: o filtro mora aqui, na origem.
+  const [medicines, protocols, logs, steps, doseInstances, measures, stats] = await Promise.all([
+    readRows<MedicineRow>('medicines', () =>
+      supabase.from('medicines').select(MEDICINE_SELECT).eq('user_id', userId).is('archived_at', null).gt('stock.quantity', 0)),
+    readRows<ProtocolRow>('protocols', () =>
+      supabase.from('protocols').select(PROTOCOL_SELECT).eq('user_id', userId).is('archived_at', null)
+        .order('taken_at', { referencedTable: 'last_log', ascending: false })
+        .limit(1, { referencedTable: 'last_log' })),
+    readRows('medicine_logs', () =>
+      supabase.from('medicine_logs').select(LOG_SELECT).eq('user_id', userId).gte('taken_at', startOfDay(0))),
+    readRows<ContextStep>('titration_steps', () =>
+      supabase.from('titration_steps').select(STEP_SELECT).eq('user_id', userId)),
+    readOrNull('dose_instances', () => doseRepo.getWindow(userId, startOfDay(-DOSE_WINDOW_DAYS), startOfDay(DOSE_WINDOW_DAYS))),
+    readMeasures(supabase, userId),
+    readOrNull('dose_instances.adherence', () => readAdherence(doseRepo, userId)),
   ])
 
-  // Falha alto: erro de select PRIMÁRIO não pode gerar contexto silenciosamente parcial (FR-010).
-  for (const res of [medicinesRes, protocolsRes, logsRes, plansRes]) {
-    if (res.error) throw res.error
+  const hasTreatments = Boolean(medicines && protocols)
+  const failed: Record<ContextBlock, boolean> = {
+    treatments: !hasTreatments,
+    doses: !hasTreatments || !logs || !doseInstances,
+    steps: !hasTreatments || !steps,
+    stock: !hasTreatments,
+    measures: !measures,
+    adherence: !stats,
   }
-
-  const medicines = medicinesRes.data || []
-  const protocols = protocolsRes.data || []
-  // Fail-safe (AP-277): perfil ausente / erro no select secundário → estoque LIGADO (default do
-  // DB, FR-009). Só o `false` explícito omite o bloco.
-  const stockTrackingEnabled = profileRes.error ? true : profileRes.data?.stock_tracking_enabled !== false
-  const data = {
-    medicines,
-    protocols,
-    logs: logsRes.data || [],
-    // Dose-only: array vazio → o builder não emite nenhuma linha de estoque.
-    stockSummary: stockTrackingEnabled ? summarizeStock(medicines, protocols, today) : [],
+  const ladders = attachFullLadders(protocols, steps)
+  if (ladders.orphanTitrationIds.length) {
+    console.error('[chatbot] escadas sem tratamento ligado:', ladders.orphanTitrationIds.length)
+  }
+  // Preferência ilegível conta como ligada: só o `false` explícito esconde o saldo.
+  const stockTrackingEnabled = settings?.stock_tracking_enabled !== false
+  const validation = validateChatbotContextData({
+    medicines: medicines ?? [],
+    protocols: ladders.protocols,
+    logs: logs ?? [],
+    stockSummary: stockTrackingEnabled && hasTreatments ? summarizeStock(medicines, protocols, today) : [],
     stats,
-    doseInstances: doseInstances || [],
-    treatmentPlans: plansRes.data || [],
-    // Secundário: erro → null (não bloqueia o contexto).
-    profile: profileRes.error ? null : profileRes.data || null,
+    doseInstances: doseInstances ?? [],
+    measures: measures?.measures ?? [],
+    firstWeight: measures?.firstWeight ?? null,
+    profile: settings ? { display_name: settings.display_name, birth_date: settings.birth_date } : null,
     stockTrackingEnabled,
     timezone,
-  }
-
-  // Seam Zod (CON-028) — valida o shape antes do builder (FR-010 mecanismo 3).
-  const validation = validateChatbotContextData(data)
-  // `=== false` (não `!`): consumidores non-strict (mobile) só estreitam a união com literal
+    unavailable: (Object.keys(failed) as ContextBlock[]).filter((block) => failed[block]),
+  })
   if (validation.success === false) {
     const detail = validation.errors.map((e) => `${e.field}: ${e.message}`).join('; ')
-    throw new Error(`fetchChatbotContextData: shape inválido (CON-028) — ${detail}`)
+    throw new Error(`fetchChatbotContextData: shape inválido (CON-028): ${detail}`)
   }
   return validation.data
 }

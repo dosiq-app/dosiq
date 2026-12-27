@@ -12,11 +12,24 @@ type AnyRow = Record<string, unknown>
 
 const CONTROL_PARAMS = new Set(['select', 'order', 'limit', 'offset'])
 
+interface Embed {
+  table: string
+  local: string
+  foreign: string
+  many: boolean
+}
+const TO_MEDICINE: Embed = { table: 'medicines', local: 'medicine_id', foreign: 'id', many: false }
+
 /** Relações que os selects do assistente embutem: `alias` → tabela e colunas de ligação. */
-const EMBEDS: Record<string, Record<string, { table: string; local: string; foreign: string; many: boolean }>> = {
+const EMBEDS: Record<string, Record<string, Embed>> = {
   medicines: { stock: { table: 'stock', local: 'id', foreign: 'medicine_id', many: true } },
-  protocols: { treatment_plan: { table: 'treatment_plans', local: 'treatment_plan_id', foreign: 'id', many: false } },
-  dose_instances: { medicine: { table: 'medicines', local: 'medicine_id', foreign: 'id', many: false } },
+  protocols: {
+    treatment_plan: { table: 'treatment_plans', local: 'treatment_plan_id', foreign: 'id', many: false },
+    last_log: { table: 'medicine_logs', local: 'id', foreign: 'protocol_id', many: true },
+  },
+  medicine_logs: { medicine: TO_MEDICINE },
+  titration_steps: { medicine: TO_MEDICINE },
+  dose_instances: { medicine: TO_MEDICINE },
 }
 
 function comparable(value: unknown): string | number {
@@ -66,32 +79,37 @@ function sortRows(rows: AnyRow[], order: string): AnyRow[] {
   })
 }
 
-/** Embeds de primeiro nível pedidos no select, com o alias usado na resposta. */
-function embedAliases(select: string): string[] {
-  const aliases: string[] = []
+/** Embeds de primeiro nível pedidos no select: alias usado na resposta → select de dentro. */
+function embedSelects(select: string): Map<string, string> {
+  const embeds = new Map<string, string>()
   let depth = 0
+  let alias = ''
   let token = ''
   for (const char of select.replace(/\s/g, '')) {
-    if (char === '(') {
-      if (depth === 0) aliases.push(token.split(':')[0])
-      depth++
+    if (char === '(' && depth++ === 0) {
+      alias = token.split(':')[0]
       token = ''
-    } else if (char === ')') {
-      depth--
+    } else if (char === ')' && --depth === 0) {
+      embeds.set(alias, token)
       token = ''
-    } else if (char === ',') token = ''
+    } else if (char === ',' && depth === 0) token = ''
     else token += char
   }
-  return aliases
+  return embeds
 }
 
-/** Executa uma consulta no estilo PostgREST sobre as linhas do paciente. */
-export function runQuery(patient: Patient, table: string, params: URLSearchParams): { rows: AnyRow[]; total: number } {
-  const tables = patient.rows as unknown as Record<string, AnyRow[]>
-  if (!(table in tables)) throw new Error(`tabela desconhecida: ${table}`)
-  let rows = tables[table]
+/** Parâmetros de um embed (`last_log.limit`, `stock.quantity`) sem o prefixo do alias. */
+function embedParams(params: URLSearchParams, alias: string, select: string): URLSearchParams {
+  const inner = new URLSearchParams({ select })
+  for (const [key, value] of params) if (key.startsWith(`${alias}.`)) inner.append(key.slice(alias.length + 1), value)
+  return inner
+}
+
+function queryRows(tables: Record<string, AnyRow[]>, table: string, source: AnyRow[], params: URLSearchParams) {
+  const embeds = embedSelects(params.get('select') ?? '*')
+  let rows = source
   for (const [column, expression] of params) {
-    if (CONTROL_PARAMS.has(column)) continue
+    if (CONTROL_PARAMS.has(column) || embeds.has(column.split('.')[0])) continue
     rows = rows.filter((row) => matches(row, column, expression))
   }
   const total = rows.length
@@ -99,22 +117,25 @@ export function runQuery(patient: Patient, table: string, params: URLSearchParam
   if (order) rows = sortRows(rows, order)
   const offset = Number(params.get('offset') ?? 0)
   const limit = params.has('limit') ? Number(params.get('limit')) : rows.length
-  rows = rows.slice(offset, offset + limit)
+  rows = rows.slice(offset, offset + limit).map((row) => {
+    const result = { ...row }
+    for (const [alias, select] of embeds) {
+      const embed = EMBEDS[table]?.[alias]
+      if (!embed) throw new Error(`embed desconhecido: ${table}.${alias}`)
+      const linked = tables[embed.table].filter((item) => item[embed.foreign] === row[embed.local])
+      const related = queryRows(tables, embed.table, linked, embedParams(params, alias, select)).rows
+      result[alias] = embed.many ? related : (related[0] ?? null)
+    }
+    return result
+  })
+  return { rows, total }
+}
 
-  const aliases = embedAliases(params.get('select') ?? '*')
-  return {
-    total,
-    rows: rows.map((row) => {
-      const result = { ...row }
-      for (const alias of aliases) {
-        const embed = EMBEDS[table]?.[alias]
-        if (!embed) throw new Error(`embed desconhecido: ${table}.${alias}`)
-        const related = tables[embed.table].filter((item) => item[embed.foreign] === row[embed.local])
-        result[alias] = embed.many ? related : (related[0] ?? null)
-      }
-      return result
-    }),
-  }
+/** Executa uma consulta no estilo PostgREST sobre as linhas do paciente. */
+export function runQuery(patient: Patient, table: string, params: URLSearchParams): { rows: AnyRow[]; total: number } {
+  const tables = patient.rows as unknown as Record<string, AnyRow[]>
+  if (!(table in tables)) throw new Error(`tabela desconhecida: ${table}`)
+  return queryRows(tables, table, tables[table], params)
 }
 
 export interface FakeSupabase {

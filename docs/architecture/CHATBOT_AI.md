@@ -1,7 +1,7 @@
 ---
 title: "Chatbot IA Multi-Canal"
-description: "Primeira integração de IA no projeto Dosiq, em produção via Web e Telegram."
-version: "2.0.0"
+description: "Primeira integração de IA no projeto Dosiq, em produção na Web e no app."
+version: "3.0.0"
 status: active
 category: architecture
 audience:
@@ -12,52 +12,47 @@ tags:
   - ai
   - groq
 created_at: "2026-02-01"
-updated_at: "2026-06-22"
+updated_at: "2026-12-24"
 ---
 
 # Arquitetura — Chatbot IA Multi-Canal (F8.1)
 
 ---
 
-## 🔁 Atualização 2026-06 — Segurança, Contexto e Modelo
+## Estado atual (2026-12): contexto e regras no servidor
 
-> Esta seção consolida o estado ATUAL e **supersede** os detalhes históricos (Sprint 8) abaixo onde houver conflito (modelo, segurança, params, contexto).
+> Esta seção descreve o que está no ar e **supersede** o que vem abaixo (Sprint 8) onde houver conflito: modelo, segurança, parâmetros, contexto, cache e testes. O Telegram não tem mais assistente: texto livre no bot recebe resposta fixa.
 
-### A. Segurança server-side (`api/chatbot.ts`)
+### A. Caminho de uma pergunta (`api/chatbot.ts`)
 
-Antes, o endpoint era **aberto** e o `systemPrompt` era montado no **cliente** (um POST direto podia remover as "REGRAS ABSOLUTAS" e gastar a quota Groq anonimamente). Agora:
+O cliente manda só `message` e `history`. O campo `patientContext`, que os apps instalados ainda enviam, é descartado.
 
-- **Auth obrigatória**: Supabase JWT (`Authorization: Bearer`, `supabase.auth.getUser`, padrão `share.ts` / R-042). Sem token → `401`.
-- **System prompt autoritativo no servidor**: o cliente envia apenas `patientContext` (dados, sem PII/IDs); as REGRAS são compostas no servidor via `buildSystemPrompt` (fonte única em `chatbotConfig.ts`, sem dependências).
-- **Safety guard server-side**: `CHATBOT_BLOCKED_PATTERNS` revalidados no endpoint (defesa em profundidade) → `422`.
-- **Rate limit server-side por usuário**: `Map` em memória (mesmo padrão de `beta-signup`), além do limite client-side.
+1. **Corpo** inválido ⇒ `400`.
+2. **Urgência** (emergência, excesso de dose, suicídio) ⇒ texto fixo com `200`, antes de login, consentimento e limite. Não lê dado e não chama o modelo.
+3. **Login**: JWT do Supabase ⇒ `401` se faltar. A service role serve só para isto.
+4. **Consentimento de envio para fora do Brasil** (ADR-112), lido junto com as configurações ⇒ `403`.
+5. **Limite** por pessoa, em memória ⇒ `429`.
+6. **Caneta e recusa** ⇒ texto fixo com `200`. **Dose esquecida** ⇒ texto fixo que cita remédio e horário só quando há exatamente uma dose sem registro e a pergunta não fala de outro remédio ou dia.
+7. **Modelo**: regras → dados → histórico (10 mensagens, até 2.000 caracteres cada) → pergunta.
 
-### B. Contexto enriquecido + escopo correto (`@dosiq/core`)
+Respostas fixas usam `200` com `blocked: true` para aparecerem certas nos apps já instalados. O classificador e os textos ficam em `packages/core/src/chatbot/messageGuard.ts`, usados pela web e pela rota.
 
-- **Escopo**: considera SOMENTE tratamentos **ativos com prescrição válida hoje** (`p.active && isProtocolActiveOnDate(p, hoje)`) — exclui finalizados/pausados/futuros (corrige bot sugerir repor estoque de cursos encerrados).
-- **Runway**: por medicamento, exibe **consumo diário** + **dias restantes** (relativo), não só o total absoluto.
-- **Doses do dia**: **próximas pendentes** + **atrasadas** via `splitDayTimeline` (core, CON-024).
-- **Líquidos**: dose nas linhas de ocorrência via `formatDoseItem` (gotas/ml/UI), não mg cru.
-- **Alertas de estoque**: seção "Atenção de estoque" (sem estoque / baixo ≤7 dias) só dos tratamentos válidos.
+### B. Contexto (`packages/core/src/chatbot`)
 
-### C. Modelo + Params + Prompt
+- `fetchChatbotContextData` lê com a chave anônima e o JWT de quem pergunta: a RLS vale, além do filtro por `user_id` (ADR-148). São 14 consultas por mensagem, contando o login e as configurações.
+- Cada consulta tem 4 segundos. O bloco que falha ou demora sai como "dado indisponível agora"; os outros seguem. O log leva o nome do bloco, o código do erro e o tempo total, nunca o conteúdo.
+- `buildPatientContext` escreve nome e idade, hora local com a cidade, doses do dia por situação, tratamentos com última e próxima dose, etapas da dose, medidas, adesão de 30 dias e estoque. O teto é de 4.000 caracteres: o excesso corta por prioridade e avisa.
+- Os nove textos em `packages/core/src/chatbot/__tests__/approved/` foram aprovados pelo PO: mudar o texto pede nova aprovação.
 
-- **Modelo**: `groq/compound` (roteamento + web search) **aposentado** → instruct fixo `llama-4-scout-17b-16e-instruct`. Web search removido **de propósito**: conflita com o grounding clínico e tinha o menor RPD (250/dia). `GROQ_MODEL` (env Vercel) permite A/B com `gpt-oss-120b`.
-- **Params**: `max_tokens` 300 → **512** (300 truncava listas; modelos com reasoning consomem tokens de raciocínio no teto). `temperature 0.2` / `top_p 1.0` mantidos.
-- **Prompt de dois níveis**:
-  - *Fatos do paciente* (doses/estoque/adesão) → grounding rígido, nunca inventar.
-  - *Conhecimento geral* (pra que serve / como age / genérico vs marca) → permitido em nível educativo, ancorado no princípio ativo + classe terapêutica do contexto + conhecimento geral.
-  - Guardrails SaMD reforçados (ADR-062): nunca calcular/sugerir dose de insulina/bolus nem metas de glicemia; nunca personalizar conduta clínica.
-- **Cold-start** (Web, `ChatWindow`): `['Quais doses ainda faltam hoje?', 'Como está minha adesão?', 'Preciso repor algum estoque?']`.
+### C. Regras e parâmetros (`server/chatbot`)
 
-### Paridade Telegram (`server/bot/services/chatbotServerService.ts`)
+- `staticRules.ts`: regras fixas, iguais para todas as pessoas. Mudar uma frase pede evals e OK do PO.
+- `modelConfig.ts`: `openai/gpt-oss-120b` (troca por `GROQ_MODEL`), `reasoning_effort: low`, `temperature 0.2`, `top_p 1`, `max_tokens 1024`.
+- As regras vêm primeiro porque o cache da Groq só vale para prefixo idêntico. O log usa `usage.prompt_tokens_details.cached_tokens`.
 
-- Modelo + `max_tokens` + prompt de dois níveis + **escopo ativo** (mesma regra `isProtocolActiveOnDate`).
-- **Follow-up**: próximas/atrasadas, runway e líquidos no Telegram exigem buscar `dose_instances` + computar runway na camada de dados do bot (a web pega do `DashboardContext`) — deferido.
+### D. Evals
 
-### Prompt caching
-
-Estrutura estático-primeiro mantida (regras → contexto); ganho é modesto dado prompts curtos (~350-700 tokens). Não vale investimento profundo agora — o lever de custo no free tier são os **limites** (RPD/TPD), atacados pela troca de modelo.
+`npm run evals:chatbot` chama a rota real com pacientes fictícios e grava o relatório fora do repositório. Sem `--provider`, não chama modelo nenhum.
 
 ---
 

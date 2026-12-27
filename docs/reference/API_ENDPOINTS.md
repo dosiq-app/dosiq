@@ -85,7 +85,7 @@ A API emprega três estratégias de autenticação, dependendo da origem da requ
 |---|---|---|---|
 | `/api/notify` | Cron Secret | Vercel Cron / Scheduler | Valida `CRON_SECRET`. Nega se variável estiver ausente (fail-closed). |
 | `/api/admin` | JWT Bearer | Administrador (`ADMIN_USER_ID`) | Compara `user.id` do JWT com `ADMIN_USER_ID` (ADR-091). Fail-closed se env ausente. |
-| `/api/chatbot` | JWT Bearer | Usuário Autenticado | Valida JWT via Supabase Auth + Rate limit (5 req/min). |
+| `/api/chatbot` | JWT Bearer | Usuário Autenticado | Valida JWT via Supabase Auth, consentimento de transferência e limite de 30 mensagens por hora. Relato de urgência recebe texto fixo sem login. |
 | `/api/telegram` | Bot Token | Servidores Telegram | Valida existência do `TELEGRAM_BOT_TOKEN`. |
 | `/api/generate-doses` | Cron Secret | Cron Externo / Vercel | Valida `CRON_SECRET`. Nega se variável estiver ausente (fail-closed). |
 | `/api/users?action=beta-signup` | Pública | Qualquer Origem | Sem auth JWT. Protegido por rate limit por IP (5 req/min). |
@@ -297,7 +297,7 @@ Endpoint do assistente de saúde IA integrado ao Groq SDK.
 - **Método**: `POST`
 - **Autenticação**: Supabase JWT (usuário autenticado)
 - **Modelo de IA**: `openai/gpt-oss-120b` (ou via env `GROQ_MODEL`)
-- **Rate Limit**: 5 requisições por minuto por `user.id`
+- **Rate Limit**: 30 mensagens por hora por `user.id` (em memória, por instância)
 
 #### Esquema de Entrada (Zod)
 
@@ -306,31 +306,26 @@ Endpoint do assistente de saúde IA integrado ao Groq SDK.
 const chatbotRequestSchema = z.object({
   message: z.string().min(1).max(500),
   history: z.array(
-    z.object({
-      role: z.enum(['user', 'assistant']),
-      content: z.string()
-    })
+    z.object({ role: z.enum(['user', 'assistant']), content: z.string() })
   ).optional().default([]),
-  patientContext: z.string().max(4000).optional().default('')
 });
 ```
 
-#### Segurança e Caching de Prompts
+`patientContext`, enviado pelos apps instalados, é ignorado: o servidor lê os dados com o JWT de quem chama (chave anon, RLS; ADR-148). Do histórico entram as últimas 10 mensagens, com até 2.000 caracteres cada.
 
-O endpoint possui duas camadas adicionais de proteção:
+#### Respostas
 
-1. **Filtro de Segurança Server-Side**: Analisa a mensagem com `CHATBOT_BLOCKED_PATTERNS`. Bloqueia solicitações de dosagem médica ou diagnósticos antes de enviar ao provedor de IA.
-2. **Otimização de Caching do Groq**: Organiza as mensagens colocando as regras estáticas do sistema em primeiro lugar, promovendo reaproveitamento de cache de prompt no provedor.
+| Status | Corpo | Quando |
+|---|---|---|
+| `200` | `{ response, model, usage }` | Resposta do modelo |
+| `200` | `{ response, blocked: true }` | Texto fixo: urgência (antes do login), dose esquecida, caneta ou pedido de conduta |
+| `400` | `{ error }` | Corpo inválido |
+| `401` | `{ error }` | Sem login válido |
+| `403` | `{ error: 'transfer_consent_required' }` | Sem consentimento de envio para fora do Brasil (ADR-112) |
+| `429` | `{ error }` | Limite da pessoa ou da Groq |
+| `500` | `{ error }` | Falta de configuração ou falha ao responder |
 
-```typescript
-// api/chatbot.ts
-if (isBlockedMessage(message)) {
-  return res.status(422).json({
-    error: 'Não posso recomendar dosagens, diagnósticos ou mudanças no tratamento. Consulte seu médico.',
-    blocked: true
-  });
-}
-```
+Variáveis: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (só valida o login), `GROQ_API_KEY`.
 
 ---
 

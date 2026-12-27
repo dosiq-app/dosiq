@@ -1,6 +1,5 @@
 import { validateUserMessage, addDisclaimerIfNeeded } from './safetyGuard'
-import { buildPatientContext } from '@dosiq/core'
-import { DEFAULT_TIMEZONE, getNow } from '@utils/dateUtils'
+import { getNow } from '@utils/dateUtils'
 import { supabase } from '@shared/utils/supabase'
 import {
   CHATBOT_MAX_HISTORY,
@@ -20,7 +19,6 @@ const RATE_LIMIT_MAX = CHATBOT_RATE_LIMIT_MAX
  * @param {Object} params
  * @param {string} params.message - Mensagem do usuario
  * @param {Array} params.history - Historico de mensagens [{role, content}]
- * @param {Object} params.patientData - Dados do DashboardContext para contexto
  * @returns {Promise<{
  *   response: string,
  *   blocked: boolean,
@@ -28,8 +26,18 @@ const RATE_LIMIT_MAX = CHATBOT_RATE_LIMIT_MAX
  *   rateLimited: boolean
  * }>}
  */
-export async function sendChatMessage({ message, history = [], patientData }) {
-  // 1. Rate limiting (client-side)
+export async function sendChatMessage({ message, history = [] }) {
+  // 1. Textos fixos primeiro: quem relata urgência recebe resposta mesmo no limite ou sem login
+  const validation = validateUserMessage(message)
+  if (validation.blocked) {
+    return {
+      response: validation.reason,
+      blocked: true,
+      rateLimited: false,
+    }
+  }
+
+  // 2. Limite local de mensagens
   if (isRateLimited()) {
     return {
       response: '',
@@ -40,20 +48,7 @@ export async function sendChatMessage({ message, history = [], patientData }) {
     }
   }
 
-  // 2. Safety guard
-  const validation = validateUserMessage(message)
-  if (validation.blocked) {
-    return {
-      response: validation.reason,
-      blocked: true,
-      rateLimited: false,
-    }
-  }
-
-  // 3. Build context (apenas DADOS — as REGRAS são compostas no servidor, não confiáveis do cliente)
-  const patientContext = buildPatientContext({ ...patientData, timezone: DEFAULT_TIMEZONE })
-
-  // 4. Token de sessão — endpoint exige autenticação (sem token = 401, evita abuso anônimo da quota Groq)
+  // 3. Token de sessão — endpoint exige autenticação (sem token = 401, evita abuso anônimo da quota Groq)
   // Destructure defensivo: getSession() pode devolver data nulo sob falha de init do cliente (evita TypeError).
   const { data } = await supabase.auth.getSession()
   const accessToken = data?.session?.access_token
@@ -66,7 +61,7 @@ export async function sendChatMessage({ message, history = [], patientData }) {
     }
   }
 
-  // 5. Enviar para serverless function
+  // 4. O servidor lê os dados da pessoa; daqui só vão a pergunta e a conversa
   try {
     const response = await fetch('/api/chatbot', {
       method: 'POST',
@@ -77,7 +72,6 @@ export async function sendChatMessage({ message, history = [], patientData }) {
       body: JSON.stringify({
         message,
         history: history.slice(-MAX_HISTORY),
-        patientContext,
       }),
     })
 
@@ -92,13 +86,14 @@ export async function sendChatMessage({ message, history = [], patientData }) {
     }
 
     const data = await response.json()
-    const safeResponse = addDisclaimerIfNeeded(data.response)
+    // Texto fixo do servidor já traz o encaminhamento.
+    const safeResponse = data.blocked ? data.response : addDisclaimerIfNeeded(data.response)
 
     incrementRateCounter()
 
     return {
       response: safeResponse,
-      blocked: false,
+      blocked: data.blocked === true,
       rateLimited: false,
       error: false,
     }

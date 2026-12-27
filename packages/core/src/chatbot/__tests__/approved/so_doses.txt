@@ -1,0 +1,14 @@
+DADOS DO PACIENTE
+Paciente: Nina Exemplo
+Agora: quarta-feira, 13/01/2027, 15:30 (horário de São Paulo)
+
+DOSES DE HOJE
+Registradas: Enalapril 07:00
+Ainda por vir: Enalapril 19:00
+
+TRATAMENTOS ATIVOS: 1
+- Enalapril [anti-hipertensivo]: todo dia às 07:00 e 19:00, 1 comprimido (10 mg)
+
+ADESÃO: 100% nos últimos 30 dias (o app não calcula outro período aqui)
+
+ESTOQUE: controle de estoque desligado pelo paciente; por isso não há saldo. Liga em Perfil › Configurações

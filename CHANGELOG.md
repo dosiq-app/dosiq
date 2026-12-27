@@ -7,6 +7,18 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Assistente com os dados certos e respostas de segurança (spec 103, fatia C1b — servidor + core + web)
+
+- **Backend** (`Changed` / `Security`, deploy do servidor; vale para web e apps já instalados, sem atualizar o app):
+  - O assistente passa a saber o que foi tomado hoje, o que ficou sem registro e o que ainda vem, a última e a próxima dose, as etapas de aumento de dose, peso, pressão, glicemia e a previsão de estoque.
+  - Quem relata uma urgência recebe orientação de socorro na hora, mesmo sem login, sem consentimento ou com o limite de mensagens esgotado.
+  - Dose esquecida, validade e conservação de caneta e pedidos de dose ou diagnóstico recebem um texto fixo, que não depende do modelo.
+  - O servidor lê os dados com o login de quem pergunta e ignora o que o cliente mandar como contexto. Um dado que não pôde ser lido aparece como indisponível, nunca inventado.
+  - Regras do assistente reescritas: relata o que está registrado e não define, confirma nem libera dose.
+- **Web** (`Changed`, **patch** `4.48.0 → 4.48.1`): o chat envia só a pergunta e a conversa.
+- **Core** (`@dosiq/core`, **minor** `0.26.0 → 0.27.0`): classificador de mensagens com textos fixos, contexto novo do assistente e leitura com falha isolada por bloco.
+- **Mobile** (`no-user-impact`, sem bump e sem OTA): o app não muda; `Store Note Readiness: N/A`.
+
 ### Laboratório de payload do assistente (spec 103, fatia C1a — ferramenta interna)
 
 - **Process** (`no-user-impact`, sem bump): `npm run evals:chatbot` passa a testar regras, dados e modelo lidos de uma pasta fora do repositório, repetir cada pergunta e comparar as versões por segurança, acertos e tokens. O assistente não muda.
